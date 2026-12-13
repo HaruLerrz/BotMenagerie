@@ -1,4 +1,5 @@
 import ast
+import pytest
 from pathlib import Path
 from botmenagerie.providers import Reply
 from botmenagerie.discord_bot import message_payload, _utf16units
@@ -35,3 +36,23 @@ def test_dynamic_discord_annotations_are_evaluated_in_closure():
     source = path.read_text(encoding="utf-8")
     assert "from __future__ import annotations" not in source
     assert "from discord import app_commands" in source
+
+
+@pytest.mark.asyncio
+async def test_real_discord_command_registration(config):
+    # Instantiate the actual discord.py client and slash command schema, without
+    # a Discord token, Gateway connection, or provider API request.
+    discord = pytest.importorskip("discord")
+    from botmenagerie.discord_bot import build_client
+
+    client = build_client(config)
+    try:
+        groups = client.tree.get_commands(guild=discord.Object(id=config.guild_id))
+        assert len(groups) == 1
+        group = groups[0]
+        assert group.name == config.command_group
+        assert {command.name for command in group.commands} == {"ask", "reset", "usage", "about"}
+        ask = next(command for command in group.commands if command.name == "ask")
+        assert [param.name for param in ask.parameters] == ["question", "private", "json_output"]
+    finally:
+        await client.close()
