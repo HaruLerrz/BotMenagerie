@@ -1,0 +1,41 @@
+# Provider adapters / API 供應商
+
+The items below describe **text-generation adapter implementations in v0.1.0**, not live integration certification. The base protocols were checked against official documentation on 2026-12-14; model-specific restrictions and the actual availability of regions/models remain to be tested by operators. Images, documents, built-in search, tool execution, streaming and audio are **not yet implemented in this framework**.
+
+| Service / 服務 | `PROVIDER` | Transport / 方式 | Configuration / 設定 | Status / 狀態 |
+| --- | --- | --- | --- | --- |
+| 1min.AI | `onemin` | OpenAI-compatible `/chat/completions` | `API_KEY`, `MODEL` | Text adapter mock-tested; original advanced Unified functions pending |
+| OpenAI | `openai` | Chat Completions | `API_KEY`, `MODEL` | Text adapter mock-tested |
+| Azure AI Foundry / Azure OpenAI | `azure` | Foundry/OpenAI v1 Chat Completions | `BASE_URL` to `/openai/v1`, API key, **deployment name** as `MODEL` | Text adapter mock-tested |
+| AWS / Amazon Bedrock | `bedrock` | Boto3 `bedrock-runtime.converse` | `AWS_REGION`, model ID, AWS credential chain, `[bedrock]` extra | Mock client tested; live IAM pending |
+| Google Cloud / Vertex AI | `vertex` | REST `generateContent` + Google ADC token | `GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`, model ID, `[vertex]` extra | HTTP and fake-token tested; live ADC pending |
+| Google AI Studio / Gemini | `gemini` | Gemini REST `generateContent` | `API_KEY`, model ID | HTTP mock-tested |
+| Anthropic | `anthropic` | Messages API | `API_KEY`, model ID | HTTP mock-tested |
+| OpenRouter | `openrouter` | OpenAI-compatible Chat Completions | `API_KEY`, model ID | HTTP mock-tested |
+| DeepSeek | `deepseek` | OpenAI-compatible Chat Completions | `API_KEY`, model ID | HTTP mock-tested |
+| Groq | `groq` | OpenAI-compatible Chat Completions | `API_KEY`, model ID | HTTP mock-tested |
+| Ollama | `ollama` | Local OpenAI-compatible Chat Completions | Local model name and optional `BASE_URL` | HTTP mock-tested; local service must already run |
+| LM Studio | `lmstudio` | Local OpenAI-compatible Chat Completions | Loaded model name and optional `BASE_URL` | HTTP mock-tested; local server must already run |
+| Other compatible services | `openai_compatible` | Custom Chat Completions | HTTPS `BASE_URL`, API key if required, model ID | Operator-specified contract; mock-tested |
+
+**Important limitations:**
+
+1. The OpenAI-compatible adapters use `/chat/completions`, not OpenAI Responses. Some newer models or special endpoints may require different parameters; this is not automatically handled. `max_completion_tokens` is sent to OpenAI/1min/Azure; `max_tokens` to other compatible gateways.
+2. Azure Foundry accepts a resource-specific `/openai/v1` URL; a **deployment name** (not necessarily a base model name) goes into `MODEL`.
+3. AWS Bedrock uses regional IAM credentials, not a generic API key. Vertex AI uses Application Default Credentials. A Docker image does not automatically inherit host cloud credentials.
+4. `BASE_URL` requires HTTPS by default. Plain HTTP is allowed on loopback for self-hosted providers. To use a Docker host's local Ollama/LM Studio server at `host.docker.internal`, set `ALLOW_INSECURE_HTTP=true` deliberately and **never** transmit internet API credentials over plaintext HTTP.
+5. The general `onemin` text adapter does not yet integrate the Unified Chat API, which is needed for advanced attachment and provider-side search. Don't assume the private reference bot implementation has been imported.
+6. All providers default to conservative text-only capability flags. `json_output=true` instructs the model and parses the response as a JSON object, rejecting invalid or duplicate keys. It is not schema enforcement and does not retry on malformed JSON.
+
+## Official documentation checked
+
+- [OpenAI Chat Completions](https://platform.openai.com/docs/api-reference/chat)
+- [1min.AI OpenAI-compatible](https://docs.1min.ai/docs/api/openai-compatible)
+- [1min.AI feature API](https://docs.1min.ai/docs/api/ai-feature-api)
+- [Microsoft Foundry Models v1 endpoints](https://learn.microsoft.com/en-us/azure/ai-foundry/foundry-models/concepts/endpoints?tabs=python)
+- [Gemini API](https://ai.google.dev/gemini-api/docs)
+- [Google GenAI / Vertex](https://docs.cloud.google.com/python/docs/reference/vertexai/latest)
+- [AWS Bedrock Converse](https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html)
+- [Anthropic Messages](https://docs.anthropic.com/en/api/messages)
+
+Official documentation for compatible gateways should be rechecked against current provider SDK changes before claiming live support.

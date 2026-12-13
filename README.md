@@ -1,0 +1,83 @@
+# BotMenagerie
+
+**A configurable, multi-provider Discord AI bot framework.**
+
+繁體中文使用說明見下方；[English quickstart](docs/README.en.md) | [Provider matrix](docs/PROVIDERS.md) | [Architecture](docs/ARCHITECTURE.md) | [Deployment](docs/DEPLOY.md) | [Roadmap](docs/ROADMAP.md)
+
+> **Development release v0.1.0** — Tested text adapters and Discord transport source, not a complete replacement for advanced multimodal bots. This package has **not been published publicly or live-tested with paid provider credentials**. Provider support means an adapter is implemented and mock-tested, not that every model, tool or region has been verified.
+
+## 設計目的
+
+讓一個人不需要修改 Python 程式碼，就能替自己的 Discord 伺服器建立 AI 機器人：設定名稱、角色 Prompt、指令群組、可用頻道、使用限制及 AI API 供應商。既有 Bot 的身分、素材、對話、金鑰或部署資料都**不會**成為這個專案的預設值。
+
+**這版已具備：**
+
+- `/menagerie ask`（可改指令群組）、`reset`、`usage`、`about`；斜線指令可選私人回覆與經本機驗證的 JSON 物件檔案；直接 @ Bot 可公開提問。
+- 個人／頻道／公開或私人脈絡隔離，對話記憶預設只存在程序記憶體；重啟即消失。SQLite 只記錄提問次數，不儲存內容。
+- 預設只允許擁有者在指定頻道使用；若要開放其他成員，需主動設定 `ALLOW_MEMBERS=true`，可搭配 Discord Role ID。
+- 13 個供應商選項，透過四種通訊方式實作文字聊天。依實際 model、區域、部署及驗證情況，支援性不同；對話 API 失敗不自動重試。
+- Windows、macOS、Linux、Linux VPS、一般雲端 VM、Raspberry Pi 64 位元及 Docker 的建置方式。這些是部署路徑，不代表已在每種設備實機測試。
+- **預設不需要聲音／攝影機權限、不抓取任意連結、不開放 Shell 或遠端程式執行。**
+
+**這版尚未具備：**圖片、PDF、Word、Excel、網頁搜尋、YouTube 逐字稿、模型函式工具、回覆 Bot 而未提及、原生結構化 Schema、串流輸出、多個同時運作的不同角色。這些列入後續階段，不能因為原供應商有相關 API 就宣稱本框架已支援。
+
+## 快速開始（Windows）
+
+1. 安裝 Python 3.11 或更新版本，下載此專案並解壓縮；在含 `pyproject.toml` 的資料夾開啟 PowerShell。
+2. 建立隔離環境與安裝：
+
+   ```powershell
+   py -3 -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -e ".[test]"
+   Copy-Item .env.example .env
+   ```
+
+3. 用純文字編輯器開啟 `.env`，至少設定 `DISCORD_TOKEN`、`DISCORD_GUILD_ID`、`DISCORD_CHANNEL_ID`、`OWNER_USER_ID`、`PROVIDER`、`MODEL` 及依供應商所需的 `API_KEY`。`persona.txt` 是角色 Prompt，可自行編輯。
+4. 先檢查，再啟動：
+
+   ```powershell
+   .\.venv\Scripts\botmenagerie.exe check
+   .\.venv\Scripts\python.exe -m pytest -q
+   .\.venv\Scripts\botmenagerie.exe run
+   ```
+
+5. 邀請 Discord Bot 到測試伺服器，授予 View Channel、Send Messages、Use Application Commands 及 Attach Files（長回覆會附檔）；在指定頻道測試 `/<COMMAND_GROUP> ask`。應先用擁有者身分測試。
+
+API 帳單由你選擇的供應商管理，`/usage` 顯示的是**呼叫次數**，不是模型 Credits 或費用。
+
+## 快速開始（macOS／Linux）
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e '.[test]'
+cp .env.example .env
+# Edit .env before the next two commands.
+botmenagerie check
+botmenagerie run
+```
+
+若使用 AWS Bedrock 或 Google Vertex AI，分別安裝 `pip install -e '.[bedrock]'` 或 `pip install -e '.[vertex]'`。其身分驗證使用 AWS credentials chain／Google Application Default Credentials，無須把長期金鑰寫入本專案的設定檔。詳見 [PROVIDERS.md](docs/PROVIDERS.md)。
+
+## Docker（Linux VPS／雲端 VM）
+
+1. 在獨立主機／目錄複製專案、建立 `.env` 並填寫。
+2. Linux 主機上安裝 Docker Engine 和 Docker Compose，執行：
+
+   ```bash
+   docker compose build
+   docker compose up -d
+   docker compose ps
+   docker compose logs --tail=30 bot
+   ```
+
+3. 以 `.env` 設定對應的 API 憑證。每日額度重置時區可設 `TIMEZONE=Asia/Taipei` 等 IANA 名稱（預設 UTC）。需要 Bedrock／Vertex 的 Docker 依賴時，設 `INSTALL_EXTRAS=all` 後重新建置。**不要使用 `docker compose down -v`**，以免刪除用量記錄的 volume。
+4. 本專案不需要公開任何對外連接埠，Discord Bot 主動建立到 Discord Gateway 的連線。
+
+若使用 Bedrock 或 Vertex，還需要把雲端身分憑證以**最小權限**提供給容器（例如適當的工作負載身分）；本套 Docker 範例不會自動注入這些權限。Raspberry Pi 請使用 64 位元 Linux 與可用的 Python/Docker 基底映像。
+
+## 安全與隱私
+
+`ALLOW_MEMBERS=false` 是刻意的安全預設。只要 Bot 被加入伺服器，不代表所有成員已被授權產生費用。開放班群或公眾前先確認服務商條款、費用上限、隱私告知與 Discord 權限。不要提交個資、API Key、Discord Token、私有 `.env`、對話資料、SQLite 檔案或金鑰備份。程式不自動保留對話內容，但**模型供應商與 Discord 可能依各自政策儲存資料**。
+
+[MIT 授權](LICENSE)。對外正式發布前，仍需進行一次人工程式碼、依賴授權及秘密掃描。本版本的程式打包與單元測試不代表該公開發布稽核已完成。
