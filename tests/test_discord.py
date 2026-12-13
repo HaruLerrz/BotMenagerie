@@ -1,0 +1,37 @@
+import ast
+from pathlib import Path
+from botmenagerie.providers import Reply
+from botmenagerie.discord_bot import message_payload, _utf16units
+
+
+def test_message_payload_small():
+    assert message_payload(Reply("Hello")) == ("Hello", None)
+
+
+def test_message_payload_json():
+    text, attached = message_payload(Reply('{"ok":true}'), json_output=True)
+    assert attached == ("answer.json", b'{"ok":true}')
+
+
+def test_message_payload_long_unicode():
+    assert _utf16units("🐿️") > 1
+    text, attached = message_payload(Reply("🐿️" * 1000))
+    assert attached[0] == "answer.txt"
+
+
+def test_discord_transport_parses_without_network():
+    path = Path(__file__).parents[1] / "src" / "botmenagerie" / "discord_bot.py"
+    source = path.read_text(encoding="utf-8")
+    ast.parse(source)
+    assert "AllowedMentions.none()" in source
+    assert "message.author.bot" in source
+    assert "message.webhook_id" in source
+
+
+def test_dynamic_discord_annotations_are_evaluated_in_closure():
+    # Discord and app_commands are imported inside build_client. Deferred string
+    # annotations would lose those local names when discord.py resolves parameters.
+    path = Path(__file__).parents[1] / "src" / "botmenagerie" / "discord_bot.py"
+    source = path.read_text(encoding="utf-8")
+    assert "from __future__ import annotations" not in source
+    assert "from discord import app_commands" in source

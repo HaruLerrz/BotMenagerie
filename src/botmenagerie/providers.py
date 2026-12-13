@@ -1,0 +1,284 @@
+"""Provider contract and text adapters. No implicit capabilities or retries.
+
+Only server endpoints chosen by the operator are contacted. Model-generated URLs
+are never fetched. Optional cloud credentials are loaded by their SDKs.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+from dataclasses import dataclass
+from typing import Protocol
+from urllib.parse import quote
+
+import httpx
+
+from .config import Config
+
+
+class ProviderError(Exception):
+    """Sanitized provider failure; secrets and response bodies are never logged."""
+
+
+class UnsupportedFeature(Exception):
+    """Feature is not implemented for this adapter."""
+
+
+@dataclass(frozen=True)
+class Message:
+    role: str  # "user" or "assistant"
+    content: str
+
+    def __post_init__(self):
+        if self.role not in ("user", "assistant") or not isinstance(self.content, str):
+            raise ValueError("Invalid message")
+
+
+@dataclass(frozen=True)
+class Capabilities:
+    text: bool = True
+    validated_json: bool = True  # prompt + parse, not necessarily native JSON schema
+    images: bool = False
+    documents: bool = False
+    web_search: bool = False
+    tools: bool = False
+    streaming: bool = False
+
+
+@dataclass(frozen=True)
+class Reply:
+    text: str
+    tokens_in: int | None = None
+    tokens_out: int | None = None
+
+
+class Provider(Protocol):
+    name: str
+    capabilities: Capabilities
+
+    async def complete(self, system: str, history: list[Message], question: str, *, json_output: bool = False) -> Reply: ...
+    async def close(self) -> None: ...
+
+
+def _ensure_answer(text: object, usage: dict | None = None) -> Reply:
+    if not isinstance(text, str) or not text.strip():
+        raise ProviderError("Provider returned an empty response")
+    usage = usage if isinstance(usage, dict) else {}
+    return Reply(text=text, tokens_in=usage.get("prompt_tokens") or usage.get("input_tokens"), tokens_out=usage.get("completion_tokens") or usage.get("output_tokens"))
+
+
+def _json_instruction(prompt: str, flag: bool) -> str:
+    if flag:
+        return prompt + "\nFinal answer MUST be exactly one valid JSON object, without Markdown fences or comments."
+    return prompt
+
+
+def checked_json(reply: Reply, *, json_output: bool) -> Reply:
+    if not json_output:
+        return reply
+    try:
+        def reject_constant(value):
+            raise ValueError("non-standard JSON number")
+        def reject_duplicates(pairs):
+            obj = {}
+            for k, v in pairs:
+                if k in obj:
+                    raise ValueError("duplicate key")
+                obj[k] = v
+            return obj
+        obj = json.loads(reply.text, parse_constant=reject_constant, object_pairs_hook=reject_duplicates)
+        if not isinstance(obj, dict):
+            raise ValueError("object expected")
+    except (ValueError, RecursionError) as exc:
+        raise ProviderError("Model did not return a valid JSON object") from exc
+    return reply
+
+
+class HttpAdapter:
+    def __init__(self, client: httpx.AsyncClient | None = None):
+        self.client = client or httpx.AsyncClient(timeout=httpx.Timeout(65.0, connect=8.0), follow_redirects=False)
+
+    async def close(self) -> None:
+        await self.client.aclose()
+
+    async def _post(self, url: str, headers: dict, payload: dict) -> dict:
+        try:
+            response = await self.client.post(url, headers=headers, json=payload)
+        except httpx.HTTPError as exc:
+            raise ProviderError("Provider network request failed") from exc
+        if not 200 <= response.status_code < 300:
+            # Deliberately omit provider response bodies: they sometimes include PII.
+            raise ProviderError(f"Provider HTTP {response.status_code}")
+        try:
+            answer = response.json()
+        except ValueError as exc:
+            raise ProviderError("Provider returned malformed JSON") from exc
+        if not isinstance(answer, dict):
+            raise ProviderError("Provider returned an unexpected response")
+        return answer
+
+
+class OpenAICompatible(HttpAdapter):
+    """Text chat/completions for OpenAI, 1min.AI and compatible gateways."""
+
+    capabilities = Capabilities()
+
+    def __init__(self, config: Config, client: httpx.AsyncClient | None = None):
+        super().__init__(client)
+        self.cfg = config
+        self.name = config.provider
+
+    async def complete(self, system: str, history: list[Message], question: str, *, json_output: bool = False) -> Reply:
+        messages = [{"role": "system", "content": _json_instruction(system, json_output)}]
+        messages.extend({"role": m.role, "content": m.content} for m in history)
+        messages.append({"role": "user", "content": question})
+        auth = {"Authorization": f"Bearer {self.cfg.api_key}"} if self.cfg.api_key else {}
+        limit_key = "max_completion_tokens" if self.cfg.provider in ("openai", "onemin", "azure") else "max_tokens"
+        data = await self._post(
+            self.cfg.base_url + "/chat/completions", auth,
+            {"model": self.cfg.model, "messages": messages, limit_key: self.cfg.max_output_tokens, "stream": False},
+        )
+        try:
+            choice = data["choices"][0]
+            if choice.get("finish_reason") == "length":
+                raise ProviderError("Response reached the output token limit")
+            reply = _ensure_answer(choice["message"]["content"], data.get("usage"))
+        except (KeyError, IndexError, TypeError) as exc:
+            raise ProviderError("Unexpected chat/completions response") from exc
+        return checked_json(reply, json_output=json_output)
+
+
+class AnthropicMessages(HttpAdapter):
+    capabilities = Capabilities()
+
+    def __init__(self, config: Config, client: httpx.AsyncClient | None = None):
+        super().__init__(client)
+        self.cfg = config
+        self.name = "anthropic"
+
+    async def complete(self, system: str, history: list[Message], question: str, *, json_output: bool = False) -> Reply:
+        messages = [{"role": m.role, "content": m.content} for m in history]
+        messages.append({"role": "user", "content": question})
+        data = await self._post(
+            "https://api.anthropic.com/v1/messages",
+            {"x-api-key": self.cfg.api_key, "anthropic-version": "2023-06-01"},
+            {"model": self.cfg.model, "max_tokens": self.cfg.max_output_tokens,
+             "system": _json_instruction(system, json_output), "messages": messages},
+        )
+        try:
+            if data.get("stop_reason") == "max_tokens":
+                raise ProviderError("Response reached the output token limit")
+            blocks = [x.get("text", "") for x in data["content"] if x.get("type") == "text"]
+            return checked_json(_ensure_answer("\n".join(blocks), data.get("usage")), json_output=json_output)
+        except (KeyError, TypeError) as exc:
+            raise ProviderError("Unexpected Anthropic Messages response") from exc
+
+
+class GeminiAPI(HttpAdapter):
+    capabilities = Capabilities()
+
+    def __init__(self, config: Config, client: httpx.AsyncClient | None = None, *, google_token_getter=None):
+        super().__init__(client)
+        self.cfg = config
+        self.name = config.provider
+        self.google_token_getter = google_token_getter
+
+    def _url(self) -> str:
+        model = quote(self.cfg.model, safe=".-_")
+        if self.cfg.provider == "gemini":
+            return f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        region = self.cfg.google_location
+        base = "https://aiplatform.googleapis.com" if region == "global" else f"https://{region}-aiplatform.googleapis.com"
+        return (f"{base}/v1/projects/{quote(self.cfg.google_project, safe='-._')}/locations/"
+                f"{quote(region, safe='-._')}/publishers/google/models/{model}:generateContent")
+
+    async def _token(self):
+        if self.google_token_getter is not None:
+            value = self.google_token_getter()
+            return await value if asyncio.iscoroutine(value) else value
+        try:
+            import google.auth
+            from google.auth.transport.requests import Request
+        except ImportError as exc:
+            raise ProviderError("Vertex AI requires pip install 'botmenagerie[vertex]'") from exc
+
+        def load():
+            creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+            if not creds.valid:
+                creds.refresh(Request())
+            return creds.token
+        try:
+            return await asyncio.to_thread(load)
+        except Exception as exc:
+            raise ProviderError("Vertex AI Application Default Credentials unavailable") from exc
+
+    async def complete(self, system: str, history: list[Message], question: str, *, json_output: bool = False) -> Reply:
+        contents = [{"role": "model" if m.role == "assistant" else "user", "parts": [{"text": m.content}]} for m in history]
+        contents.append({"role": "user", "parts": [{"text": question}]})
+        headers = {"x-goog-api-key": self.cfg.api_key} if self.cfg.provider == "gemini" else {"Authorization": f"Bearer {await self._token()}"}
+        data = await self._post(self._url(), headers,
+            {"systemInstruction": {"parts": [{"text": _json_instruction(system, json_output)}]},
+             "contents": contents, "generationConfig": {"maxOutputTokens": self.cfg.max_output_tokens}})
+        try:
+            candidate = data["candidates"][0]
+            if candidate.get("finishReason") == "MAX_TOKENS":
+                raise ProviderError("Response reached the output token limit")
+            parts = candidate["content"]["parts"]
+            usage = data.get("usageMetadata") or {}
+            translated = {"prompt_tokens": usage.get("promptTokenCount"), "completion_tokens": usage.get("candidatesTokenCount")}
+            return checked_json(_ensure_answer("\n".join(x.get("text", "") for x in parts), translated), json_output=json_output)
+        except (KeyError, IndexError, TypeError) as exc:
+            raise ProviderError("Unexpected Gemini response") from exc
+
+
+class BedrockConverse:
+    capabilities = Capabilities()
+
+    def __init__(self, config: Config, *, client=None):
+        self.cfg = config
+        self.name = "bedrock"
+        self.client = client
+
+    async def close(self) -> None:
+        pass
+
+    async def complete(self, system: str, history: list[Message], question: str, *, json_output: bool = False) -> Reply:
+        messages = [{"role": m.role, "content": [{"text": m.content}]} for m in history]
+        messages.append({"role": "user", "content": [{"text": question}]})
+        try:
+            if self.client is None:
+                try:
+                    import boto3
+                except ImportError as exc:
+                    raise ProviderError("Bedrock requires pip install 'botmenagerie[bedrock]'") from exc
+                self.client = boto3.client("bedrock-runtime", region_name=self.cfg.aws_region)
+            response = await asyncio.to_thread(
+                self.client.converse, modelId=self.cfg.model,
+                system=[{"text": _json_instruction(system, json_output)}],
+                messages=messages, inferenceConfig={"maxTokens": self.cfg.max_output_tokens},
+            )
+        except ProviderError:
+            raise
+        except Exception as exc:
+            raise ProviderError("Bedrock Converse request failed") from exc
+        try:
+            if response.get("stopReason") == "max_tokens":
+                raise ProviderError("Response reached the output token limit")
+            blocks = response["output"]["message"]["content"]
+            usage = response.get("usage") or {}
+            translated = {"input_tokens": usage.get("inputTokens"), "output_tokens": usage.get("outputTokens")}
+            return checked_json(_ensure_answer("\n".join(x.get("text", "") for x in blocks), translated), json_output=json_output)
+        except (KeyError, TypeError) as exc:
+            raise ProviderError("Unexpected Bedrock Converse response") from exc
+
+
+def create_provider(config: Config, *, client: httpx.AsyncClient | None = None, bedrock_client=None, google_token_getter=None) -> Provider:
+    if config.provider in ("openai", "openrouter", "deepseek", "groq", "ollama", "lmstudio", "openai_compatible", "onemin", "azure"):
+        return OpenAICompatible(config, client)
+    if config.provider == "anthropic":
+        return AnthropicMessages(config, client)
+    if config.provider in ("gemini", "vertex"):
+        return GeminiAPI(config, client, google_token_getter=google_token_getter)
+    if config.provider == "bedrock":
+        return BedrockConverse(config, client=bedrock_client)
+    raise ValueError("Provider is unsupported")

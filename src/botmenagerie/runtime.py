@@ -1,0 +1,153 @@
+"""Private, bounded conversation state and request quotas."""
+from __future__ import annotations
+
+import asyncio
+import sqlite3
+import time
+from collections import OrderedDict
+from datetime import datetime
+from zoneinfo import ZoneInfo
+from pathlib import Path
+
+from .config import Config
+from .providers import Message, Provider, Reply
+
+
+class BusyError(Exception):
+    pass
+
+
+class AccessError(Exception):
+    pass
+
+
+class QuotaError(Exception):
+    pass
+
+
+class RequestError(Exception):
+    pass
+
+
+class History:
+    def __init__(self, *, turns: int = 20, ttl: int = 86400, capacity: int = 500, max_chars: int = 35000):
+        self.turns, self.ttl, self.capacity, self.max_chars = turns, ttl, capacity, max_chars
+        self.items: OrderedDict[tuple[int, int, int, bool], tuple[float, list[Message]]] = OrderedDict()
+
+    def get(self, key: tuple[int, int, int, bool]) -> list[Message]:
+        self.expire()
+        value = self.items.get(key)
+        return list(value[1]) if value else []
+
+    def add(self, key: tuple[int, int, int, bool], question: str, answer: str) -> None:
+        messages = self.get(key) + [Message("user", question), Message("assistant", answer)]
+        messages = messages[-self.turns * 2:]
+        while messages and sum(len(m.content) for m in messages) > self.max_chars:
+            messages = messages[2:]
+        self.items[key] = (time.monotonic(), messages)
+        self.items.move_to_end(key)
+        while len(self.items) > self.capacity:
+            self.items.popitem(last=False)
+
+    def expire(self) -> None:
+        now = time.monotonic()
+        for key, (ts, _) in list(self.items.items()):
+            if now - ts >= self.ttl:
+                self.items.pop(key, None)
+
+    def reset(self, guild_id: int, channel_id: int, user_id: int) -> None:
+        for private in (True, False):
+            self.items.pop((guild_id, channel_id, user_id, private), None)
+
+
+class Quota:
+    """Daily attempted generation count, NOT provider billing or token cost."""
+
+    def __init__(self, path: Path | str, *, timezone_name: str = "UTC"):
+        if str(path) != ":memory:":
+            p = Path(path)
+            p.parent.mkdir(parents=True, exist_ok=True)
+        self.timezone = ZoneInfo(timezone_name)
+        self.db = sqlite3.connect(path, timeout=10.0, isolation_level=None)
+        self.db.execute("CREATE TABLE IF NOT EXISTS usage (day TEXT, uid TEXT, n INTEGER NOT NULL, PRIMARY KEY(day, uid))")
+
+    def today(self) -> str:
+        return datetime.now(self.timezone).date().isoformat()
+
+    def counts(self, uid: int) -> tuple[int, int]:
+        day = self.today()
+        row = self.db.execute("SELECT n FROM usage WHERE day=? AND uid=?", (day, str(uid))).fetchone()
+        total = self.db.execute("SELECT COALESCE(SUM(n),0) FROM usage WHERE day=?", (day,)).fetchone()[0]
+        return (row[0] if row else 0, total)
+
+    def reserve(self, uid: int, user_limit: int, group_limit: int) -> bool:
+        day = self.today()
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            row = self.db.execute("SELECT n FROM usage WHERE day=? AND uid=?", (day, str(uid))).fetchone()
+            own = row[0] if row else 0
+            total = self.db.execute("SELECT COALESCE(SUM(n),0) FROM usage WHERE day=?", (day,)).fetchone()[0]
+            if (user_limit and own >= user_limit) or (group_limit and total >= group_limit):
+                self.db.execute("ROLLBACK")
+                return False
+            self.db.execute("INSERT INTO usage(day,uid,n) VALUES(?,?,1) ON CONFLICT(day,uid) DO UPDATE SET n=n+1", (day, str(uid)))
+            self.db.execute("COMMIT")
+            return True
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
+
+    def close(self) -> None:
+        self.db.close()
+
+
+class Runtime:
+    def __init__(self, cfg: Config, provider: Provider, *, quota: Quota | None = None):
+        self.cfg = cfg
+        self.provider = provider
+        self.quota = quota or Quota(cfg.data_dir / "usage.sqlite3", timezone_name=cfg.timezone_name)
+        self.history = History(turns=cfg.history_turns, ttl=cfg.history_ttl_seconds)
+        self._active: set[int] = set()
+        self._last: OrderedDict[int, float] = OrderedDict()
+
+    def authorized(self, guild_id: int | None, channel_id: int | None, user_id: int, roles: set[int]) -> bool:
+        if (guild_id, channel_id) != (self.cfg.guild_id, self.cfg.channel_id):
+            return False
+        if user_id == self.cfg.owner_id:
+            return True
+        return self.cfg.allow_members and (self.cfg.allowed_role_id == 0 or self.cfg.allowed_role_id in roles)
+
+    async def ask(self, *, guild_id: int, channel_id: int, user_id: int, private: bool, question: str, json_output: bool = False,
+                  role_ids: set[int] | None = None) -> Reply:
+        if not self.authorized(guild_id, channel_id, user_id, role_ids or set()):
+            raise AccessError("Not authorized")
+        question = question.strip()
+        if not question or len(question) > 6000:
+            raise RequestError("Question must be 1..6000 characters")
+        now = time.monotonic()
+        if user_id in self._active or len(self._active) >= self.cfg.max_concurrent:
+            raise BusyError("Service is currently busy")
+        if now - self._last.get(user_id, -1e12) < self.cfg.cooldown_seconds:
+            raise BusyError("Cooldown in effect")
+        self._active.add(user_id)
+        self._last[user_id] = now
+        self._last.move_to_end(user_id)
+        while len(self._last) > 10000:
+            self._last.popitem(last=False)
+        try:
+            history_key = (guild_id, channel_id, user_id, private)
+            context = self.history.get(history_key)
+            # Trim old rounds, not the current question, to stay below provider budget.
+            while context and sum(len(m.content) for m in context) + len(question) > 35000:
+                context = context[2:]
+            if not self.quota.reserve(user_id, self.cfg.user_daily_limit, self.cfg.group_daily_limit):
+                raise QuotaError("Daily request limit reached")
+            answer = await self.provider.complete(self.cfg.system_prompt, context, question, json_output=json_output)
+            self.history.add(history_key, question, answer.text)
+            return answer
+        finally:
+            self._active.discard(user_id)
+
+    async def close(self) -> None:
+        await self.provider.close()
+        self.quota.close()
