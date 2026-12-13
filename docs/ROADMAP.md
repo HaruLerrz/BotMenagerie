@@ -15,7 +15,7 @@
 - [ ] Windows/macOS/Linux/ARM64 hardware smoke tests.
 - [ ] Dependency license and third-party packaging audit.
 
-## v0.2 — Qli-compatible capability layer (planned, not delivered)
+## v0.2 — Advanced capability layer (planned, not delivered)
 
 - [ ] 1min.AI complete Unified Chat route: remote assets, on-demand web search and YouTube transcript attempt; preserve source evidence separately from JSON.
 - [ ] Attachment ingestion with safe MIME/extension/size checks, image/document/text adapters selected only when supported.
