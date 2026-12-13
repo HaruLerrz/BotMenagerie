@@ -43,6 +43,7 @@ class Capabilities:
     web_search: bool = False
     tools: bool = False
     streaming: bool = False
+    youtube: bool = False
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,9 @@ class Reply:
     text: str
     tokens_in: int | None = None
     tokens_out: int | None = None
+    sources: tuple[str, ...] = ()
+    search_status: str | None = None
+    search_entries: int = 0
 
 
 class Provider(Protocol):
@@ -273,7 +277,10 @@ class BedrockConverse:
 
 
 def create_provider(config: Config, *, client: httpx.AsyncClient | None = None, bedrock_client=None, google_token_getter=None) -> Provider:
-    if config.provider in ("openai", "openrouter", "deepseek", "groq", "ollama", "lmstudio", "openai_compatible", "onemin", "azure"):
+    if config.provider == "onemin":
+        from .onemin import OneminAdapter
+        return OneminAdapter(config, client=client)
+    if config.provider in ("openai", "openrouter", "deepseek", "groq", "ollama", "lmstudio", "openai_compatible", "azure"):
         return OpenAICompatible(config, client)
     if config.provider == "anthropic":
         return AnthropicMessages(config, client)

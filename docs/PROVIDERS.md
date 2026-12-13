@@ -1,10 +1,10 @@
 # Provider adapters / API 供應商
 
-The items below describe **text-generation adapter implementations in v0.1.0**, not live integration certification. The base protocols were checked against official documentation on 2026-12-14; model-specific restrictions and the actual availability of regions/models remain to be tested by operators. Images, documents, built-in search, tool execution, streaming and audio are **not yet implemented in this framework**.
+The items below describe **v0.2.0.dev1 development adapter implementations**, not live integration certification. The base protocols were checked against official documentation on 2026-12-14; model-specific restrictions and the actual availability of regions/models remain to be tested by operators. Only the `onemin` adapter has a new **mock-tested** remote image/document/Unified-search path. Local text/XLSX extraction works across text adapters. Other native multimodal paths, local function tools, streaming and audio remain pending.
 
 | Service / 服務 | `PROVIDER` | Transport / 方式 | Configuration / 設定 | Status / 狀態 |
 | --- | --- | --- | --- | --- |
-| 1min.AI | `onemin` | OpenAI-compatible `/chat/completions` | `API_KEY`, `MODEL` | Text adapter mock-tested; original advanced Unified functions pending |
+| 1min.AI | `onemin` | OpenAI-compatible `/chat/completions` | `API_KEY`, `MODEL` | Text plus asset upload / Unified API web / YouTube attempt mock-tested; live upstream and billing pending |
 | OpenAI | `openai` | Chat Completions | `API_KEY`, `MODEL` | Text adapter mock-tested |
 | Azure AI Foundry / Azure OpenAI | `azure` | Foundry/OpenAI v1 Chat Completions | `BASE_URL` to `/openai/v1`, API key, **deployment name** as `MODEL` | Text adapter mock-tested |
 | AWS / Amazon Bedrock | `bedrock` | Boto3 `bedrock-runtime.converse` | `AWS_REGION`, model ID, AWS credential chain, `[bedrock]` extra | Mock client tested; live IAM pending |
@@ -24,8 +24,8 @@ The items below describe **text-generation adapter implementations in v0.1.0**, 
 2. Azure Foundry accepts a resource-specific `/openai/v1` URL; a **deployment name** (not necessarily a base model name) goes into `MODEL`.
 3. AWS Bedrock uses regional IAM credentials, not a generic API key. Vertex AI uses Application Default Credentials. A Docker image does not automatically inherit host cloud credentials.
 4. `BASE_URL` requires HTTPS by default. Plain HTTP is allowed on loopback for self-hosted providers. To use a Docker host's local Ollama/LM Studio server at `host.docker.internal`, set `ALLOW_INSECURE_HTTP=true` deliberately and **never** transmit internet API credentials over plaintext HTTP.
-5. The general `onemin` text adapter does not yet integrate the Unified Chat API, which is needed for advanced attachment and provider-side search. Don't assume the private reference bot implementation has been imported.
-6. All providers default to conservative text-only capability flags. `json_output=true` instructs the model and parses the response as a JSON object, rejecting invalid or duplicate keys. It is not schema enforcement and does not retry on malformed JSON.
+5. `onemin` alone uses its additional `/api/assets` and `/api/chat-with-ai` endpoints for supported remote media, search and YouTube URLs. It never fetches URLs supplied by a model. Enabling web search or uploading remote assets may add cost. Automatic web mode uses freshness-keyword routing, not the prior model-selected tool mechanism.
+6. Other providers retain conservative text-only remote capability flags. `json_output=true` rejects invalid/duplicate-key objects. For `onemin` Unified mode only, a valid object is returned as-is; otherwise at most one additional JSON-formatting API call is made. It is not schema enforcement or a full semantic guarantee. Search-source metadata is a separate Discord attachment in JSON mode.
 
 ## Official documentation checked
 

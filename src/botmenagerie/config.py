@@ -84,6 +84,13 @@ class Config:
     google_project: str
     google_location: str
     timezone_name: str
+    # Independent administrator switches; feature support is additionally provider gated.
+    extra_enabled: bool = True
+    search_enabled: bool = True
+    attachments_enabled: bool = True
+    youtube_enabled: bool = True
+    json_enabled: bool = True
+    history_enabled: bool = True
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None, *, root: Path | None = None, require_discord: bool = True) -> "Config":
@@ -161,6 +168,12 @@ class Config:
             google_project=read("GOOGLE_CLOUD_PROJECT"),
             google_location=read("GOOGLE_CLOUD_LOCATION", "us-central1"),
             timezone_name=timezone_name,
+            extra_enabled=_bool(read("EXTRA_ENABLED", "true"), "EXTRA_ENABLED"),
+            search_enabled=_bool(read("SEARCH_ENABLED", "true"), "SEARCH_ENABLED"),
+            attachments_enabled=_bool(read("ATTACHMENTS_ENABLED", "true"), "ATTACHMENTS_ENABLED"),
+            youtube_enabled=_bool(read("YOUTUBE_ENABLED", "true"), "YOUTUBE_ENABLED"),
+            json_enabled=_bool(read("JSON_ENABLED", "true"), "JSON_ENABLED"),
+            history_enabled=_bool(read("HISTORY_ENABLED", "true"), "HISTORY_ENABLED"),
         )
 
     def public_description(self) -> str:

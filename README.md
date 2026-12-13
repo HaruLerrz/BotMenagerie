@@ -4,7 +4,7 @@
 
 繁體中文使用說明見下方；[English quickstart](docs/README.en.md) | [Provider matrix](docs/PROVIDERS.md) | [Architecture](docs/ARCHITECTURE.md) | [Deployment](docs/DEPLOY.md) | [Roadmap](docs/ROADMAP.md)
 
-> **Development release v0.1.0** — Tested text adapters and Discord transport source, not a complete replacement for advanced multimodal bots. This package has **not been published publicly or live-tested with paid provider credentials**. Provider support means an adapter is implemented and mock-tested, not that every model, tool or region has been verified.
+> **Development preview v0.2.0.dev1** — v0.1 multi-provider text kernel plus mock-tested optional 1min.AI Unified media/search and bounded local files; not a production-ready multimodal release. This package has **not been published publicly or live-tested with paid provider credentials**. Provider support means an adapter is implemented and mock-tested, not that every model, tool or region has been verified.
 
 ## 設計目的
 
@@ -12,14 +12,21 @@
 
 **這版已具備：**
 
-- `/menagerie ask`（可改指令群組）、`reset`、`usage`、`about`；斜線指令可選私人回覆與經本機驗證的 JSON 物件檔案；直接 @ Bot 可公開提問。
+- `/menagerie ask`（可改指令群組）、`reset`、`usage`、`about`、`help`；斜線指令可選私人回覆、經驗證的 JSON 物件、`web=auto/on/off`、兩份附件；直接 @ Bot 也可公開提問並附檔。
 - 個人／頻道／公開或私人脈絡隔離，對話記憶預設只存在程序記憶體；重啟即消失。SQLite 只記錄提問次數，不儲存內容。
 - 預設只允許擁有者在指定頻道使用；若要開放其他成員，需主動設定 `ALLOW_MEMBERS=true`，可搭配 Discord Role ID。
 - 13 個供應商選項，透過四種通訊方式實作文字聊天。依實際 model、區域、部署及驗證情況，支援性不同；對話 API 失敗不自動重試。
 - Windows、macOS、Linux、Linux VPS、一般雲端 VM、Raspberry Pi 64 位元及 Docker 的建置方式。這些是部署路徑，不代表已在每種設備實機測試。
 - **預設不需要聲音／攝影機權限、不抓取任意連結、不開放 Shell 或遠端程式執行。**
 
-**這版尚未具備：**圖片、PDF、Word、Excel、網頁搜尋、YouTube 逐字稿、模型函式工具、回覆 Bot 而未提及、原生結構化 Schema、串流輸出、多個同時運作的不同角色。這些列入後續階段，不能因為原供應商有相關 API 就宣稱本框架已支援。
+**v0.2 開發分支新增（皆已做無金鑰 mock 測試，尚未經真實 1min.AI 帳號驗證）：**
+
+- 所有文字供應商可處理本機擷取的文字、程式碼、CSV 與 XLSX；Excel 使用受限制的解壓量、列數、工作表數及字元預算，超出時明確標示截斷。
+- `PROVIDER=onemin` 專用 Unified API：可上傳 PNG/JPG/WEBP/GIF、PDF、Word，支援強制搜尋、根據時效性關鍵字觸發的自動搜尋、YouTube 網址逐字稿嘗試，以及與 JSON 輸出的組合。來源 metadata 由供應商回傳並獨立存放；格式整理最多增加一次相容 API 呼叫。**上游結果與實際費用均待實測。**
+- 可設定 `EXTRA_ENABLED` 總開關及 `SEARCH_ENABLED`、`ATTACHMENTS_ENABLED`、`YOUTUBE_ENABLED`、`JSON_ENABLED`、`HISTORY_ENABLED` 個別開關；不支援的能力在扣除本機每日額度前拒絕。
+- 對其他供應商不假定有圖片／遠端文件／內建搜尋能力。本機可解析的文字和 XLSX 仍可作為一般文字輸入。
+
+**後續階段：**跨供應商原生多模態、模型函式工具、原生 JSON Schema、串流輸出、YouTube 結果的真實帳號核對、回覆 Bot 而未提及、多角色同時運作，以及跨平台 Docker／ARM64 實機驗收。
 
 ## 快速開始（Windows）
 
@@ -41,7 +48,7 @@
    .\.venv\Scripts\botmenagerie.exe run
    ```
 
-5. 邀請 Discord Bot 到測試伺服器，授予 View Channel、Send Messages、Use Application Commands 及 Attach Files（長回覆會附檔）；在指定頻道測試 `/<COMMAND_GROUP> ask`。應先用擁有者身分測試。
+5. 邀請 Discord Bot 到測試伺服器，授予 View Channel、Send Messages、Use Application Commands 及 Attach Files（長回覆與 JSON 會附檔）；在指定頻道測試 `/<COMMAND_GROUP> ask`（搜尋與遠端附件僅在對應 provider 支援時可用）。應先用擁有者身分測試。
 
 API 帳單由你選擇的供應商管理，`/usage` 顯示的是**呼叫次數**，不是模型 Credits 或費用。
 

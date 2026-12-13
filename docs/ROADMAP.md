@@ -15,12 +15,12 @@
 - [ ] Windows/macOS/Linux/ARM64 hardware smoke tests.
 - [ ] Dependency license and third-party packaging audit.
 
-## v0.2 — Advanced capability layer (planned, not delivered)
+## v0.2 — Advanced capability layer (in progress, preview branch)
 
-- [ ] 1min.AI complete Unified Chat route: remote assets, on-demand web search and YouTube transcript attempt; preserve source evidence separately from JSON.
-- [ ] Attachment ingestion with safe MIME/extension/size checks, image/document/text adapters selected only when supported.
-- [ ] Capability flags per provider/model: image, file, web, tools, native structured output, video, audio.
-- [ ] Model-specific JSON/schema behavior; no unvalidated claims about universal support.
+- [x] Mock-tested 1min.AI asset upload + Unified search / YouTube routing, with source evidence separated from JSON; live account tests remain pending.
+- [x] Bounded local attachment ingestion, format signatures, XLSX/text extraction and 1min.AI remote media route, with explicit unsupported-provider errors.
+- [x] Provider-level image/file/web/YouTube flags and independent administrator switches; per-model refinements and other modalities remain pending.
+- [x] Validated JSON object and at-most-one 1min.AI Unified formatter stage; native per-model JSON Schema still pending.
 - [ ] Better cancellation/error reporting, cost/time budget limits and controlled rate gates.
 - [ ] Discord reply-to-bot with mention and relevant channel permissions.
 - [ ] Integration test matrix with permitted real API keys, minimal spend, logged request metadata not sensitive payloads.

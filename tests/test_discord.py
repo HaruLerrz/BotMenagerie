@@ -51,8 +51,8 @@ async def test_real_discord_command_registration(config):
         assert len(groups) == 1
         group = groups[0]
         assert group.name == config.command_group
-        assert {command.name for command in group.commands} == {"ask", "reset", "usage", "about"}
+        assert {command.name for command in group.commands} == {"ask", "reset", "usage", "about", "help"}
         ask = next(command for command in group.commands if command.name == "ask")
-        assert [param.name for param in ask.parameters] == ["question", "private", "json_output"]
+        assert [param.name for param in ask.parameters] == ["question", "private", "json_output", "attachment", "attachment2", "web"]
     finally:
         await client.close()

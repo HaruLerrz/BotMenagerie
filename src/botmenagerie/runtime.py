@@ -11,6 +11,8 @@ from pathlib import Path
 
 from .config import Config
 from .providers import Message, Provider, Reply
+from .assets import InputFile, prepare_files, AttachmentError
+from .web_evidence import web_requested, FRESH, YOUTUBE
 
 
 class BusyError(Exception):
@@ -117,13 +119,50 @@ class Runtime:
             return True
         return self.cfg.allow_members and (self.cfg.allowed_role_id == 0 or self.cfg.allowed_role_id in roles)
 
-    async def ask(self, *, guild_id: int, channel_id: int, user_id: int, private: bool, question: str, json_output: bool = False,
-                  role_ids: set[int] | None = None) -> Reply:
+    async def ask(self, *, guild_id: int, channel_id: int, user_id: int, private: bool,
+                  question: str, json_output: bool = False, role_ids: set[int] | None = None,
+                  files: tuple[InputFile, ...] = (), web: str = "auto") -> Reply:
         if not self.authorized(guild_id, channel_id, user_id, role_ids or set()):
             raise AccessError("Not authorized")
         question = question.strip()
         if not question or len(question) > 6000:
             raise RequestError("Question must be 1..6000 characters")
+        if web not in ("auto", "on", "off"):
+            raise RequestError("Invalid web mode")
+        if json_output and not self.cfg.json_enabled:
+            raise RequestError("JSON output is disabled by the administrator")
+        if files and not (self.cfg.extra_enabled and self.cfg.attachments_enabled):
+            raise RequestError("Attachments are disabled by the administrator")
+        youtube = bool(YOUTUBE.search(question))
+        if youtube and not (self.cfg.extra_enabled and self.cfg.youtube_enabled):
+            raise RequestError("YouTube processing is disabled by the administrator")
+        if web == "on" and not (self.cfg.extra_enabled and self.cfg.search_enabled):
+            raise RequestError("Web search is disabled by the administrator")
+        caps = self.provider.capabilities
+        if web == "on" and not caps.web_search:
+            raise RequestError("This provider does not support web search")
+        if youtube and not caps.youtube:
+            raise RequestError("This provider does not support YouTube processing")
+        if not caps.validated_json and json_output:
+            raise RequestError("This provider does not support validated JSON")
+        # Auto is capability-gated; when search is unavailable it remains a text request.
+        use_web = (self.cfg.extra_enabled and self.cfg.search_enabled and caps.web_search
+                   and web_requested(web, question))
+        try:
+            prepared = await asyncio.to_thread(prepare_files, files)
+        except AttachmentError as exc:
+            raise RequestError(str(exc)) from exc
+        for file in prepared.remote:
+            suffix = file.name.rsplit('.', 1)[-1].lower()
+            image = suffix in ('png', 'jpg', 'jpeg', 'webp', 'gif')
+            if image and not caps.images or not image and not caps.documents:
+                raise RequestError("This provider cannot process the attached media")
+        combined = question + ('\n\n' + prepared.local_text if prepared.local_text else '')
+        if len(combined) > 80_000:
+            raise RequestError("Combined question and attachments exceed limit")
+        use_advanced = bool(prepared.remote or use_web or youtube)
+        if use_advanced and not callable(getattr(self.provider, 'complete_advanced', None)):
+            raise RequestError("Provider has no advanced request route")
         now = time.monotonic()
         if user_id in self._active or len(self._active) >= self.cfg.max_concurrent:
             raise BusyError("Service is currently busy")
@@ -136,14 +175,27 @@ class Runtime:
             self._last.popitem(last=False)
         try:
             history_key = (guild_id, channel_id, user_id, private)
-            context = self.history.get(history_key)
+            context = self.history.get(history_key) if self.cfg.history_enabled else []
             # Trim old rounds, not the current question, to stay below provider budget.
-            while context and sum(len(m.content) for m in context) + len(question) > 35000:
+            while context and sum(len(m.content) for m in context) + len(combined) > 90_000:
                 context = context[2:]
             if not self.quota.reserve(user_id, self.cfg.user_daily_limit, self.cfg.group_daily_limit):
                 raise QuotaError("Daily request limit reached")
-            answer = await self.provider.complete(self.cfg.system_prompt, context, question, json_output=json_output)
-            self.history.add(history_key, question, answer.text)
+            if use_advanced:
+                answer = await self.provider.complete_advanced(
+                    self.cfg.system_prompt, context, combined,
+                    web=use_web, files=prepared.remote, json_output=json_output)
+            else:
+                system = self.cfg.system_prompt
+                if web == "auto" and FRESH.search(question) and not use_web:
+                    system += ("\nNo live search is available for this request. "
+                               "Do not claim to have checked current information or cite invented sources.")
+                answer = await self.provider.complete(system, context, combined,
+                                                      json_output=json_output)
+            if self.cfg.history_enabled:
+                self.history.add(history_key, combined +
+                                 ('\n[Remote attachment bytes are not retained]' if prepared.remote else ''),
+                                 answer.text)
             return answer
         finally:
             self._active.discard(user_id)
