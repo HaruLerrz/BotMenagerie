@@ -5,7 +5,7 @@ import os
 import re
 import json
 from string import Formatter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -125,15 +125,15 @@ def _hint_template(raw: str) -> str:
 class Config:
     provider: str
     model: str
-    api_key: str
+    api_key: str = field(repr=False)
     base_url: str
-    discord_token: str
+    discord_token: str = field(repr=False)
     guild_id: int
     channel_id: int
     owner_id: int
     bot_name: str
     command_group: str
-    system_prompt: str
+    system_prompt: str = field(repr=False)
     allow_members: bool
     allowed_role_id: int
     message_content_intent: bool
@@ -209,6 +209,8 @@ class Config:
         if not model or model.startswith("replace_"):
             raise ValueError("MODEL must be configured")
         api_key = read("API_KEY")
+        if api_key.startswith("replace_"):
+            raise ValueError("API_KEY must be configured, not a placeholder")
         if not api_key and provider not in ("ollama", "lmstudio", "openai_compatible", "vertex", "bedrock"):
             raise ValueError("API_KEY must be configured for this provider")
         base_url = read("BASE_URL") or PRESET_URLS.get(provider, "")
@@ -256,8 +258,13 @@ class Config:
             ZoneInfo(timezone_name)
         except (ZoneInfoNotFoundError, ValueError) as exc:
             raise ValueError("TIMEZONE must be an IANA timezone, e.g. UTC or Asia/Taipei") from exc
-        if provider == "vertex" and not read("GOOGLE_CLOUD_PROJECT"):
-            raise ValueError("GOOGLE_CLOUD_PROJECT required for Vertex AI")
+        google_location = read("GOOGLE_CLOUD_LOCATION", "us-central1")
+        if provider == "vertex":
+            if not read("GOOGLE_CLOUD_PROJECT"):
+                raise ValueError("GOOGLE_CLOUD_PROJECT required for Vertex AI")
+            # A regional value becomes part of an authenticated API hostname.
+            if not re.fullmatch(r"(?:global|[a-z][a-z0-9]*(?:-[a-z0-9]+)+)", google_location) or len(google_location) > 63:
+                raise ValueError("GOOGLE_CLOUD_LOCATION must be a region name or global")
         if provider == "bedrock" and not read("AWS_REGION"):
             raise ValueError("AWS_REGION required for Bedrock")
         question_max = _integer(read("QUESTION_MAX_CHARS", "6000"), "QUESTION_MAX_CHARS", 1, 6000)
@@ -280,7 +287,7 @@ class Config:
             data_dir=data_dir.resolve(),
             aws_region=read("AWS_REGION"),
             google_project=read("GOOGLE_CLOUD_PROJECT"),
-            google_location=read("GOOGLE_CLOUD_LOCATION", "us-central1"),
+            google_location=google_location,
             timezone_name=timezone_name,
             extra_enabled=_bool(read("EXTRA_ENABLED", "true"), "EXTRA_ENABLED"),
             search_enabled=_bool(read("SEARCH_ENABLED", "true"), "SEARCH_ENABLED"),

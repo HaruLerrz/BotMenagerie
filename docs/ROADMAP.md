@@ -25,6 +25,7 @@
 - [x] Configurable identity, independent guild routes, zero-AI wrong-channel hints and per-source-channel cooldown, plus same-channel reply-to-bot routing; simulated Discord event tests.
 - [x] Opt-in 1min.AI text SSE, bounded calculator/current-time tools and one model-requested search escalation; mock tests only.
 - [x] Configurable runtime limits, environment template and safe opt-in formatting, long-reply splitting/attachment fallback and text truncation labeling.
+- [x] Vendor-independent optional interactive adapter contract and mock-tested capability routing, secret-redacted diagnostic representations and SDK retry hardening.
 - [ ] Real Discord SDK registration and gateway behavior for the updated feature set; real provider/model compatibility.
 - [ ] Integration test matrix with permitted real API keys, minimal spend, logged request metadata not sensitive payloads.
 

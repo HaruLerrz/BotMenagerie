@@ -4,7 +4,7 @@
 
 繁體中文使用說明見下方；[English quickstart](docs/README.en.md) | [Provider matrix](docs/PROVIDERS.md) | [Architecture](docs/ARCHITECTURE.md) | [Deployment](docs/DEPLOY.md) | [Roadmap](docs/ROADMAP.md)
 
-> **Development preview v0.2.0.dev2** — multi-provider text kernel, optional 1min.AI media/search/interactive tools, and configurable Discord routing; not a production-ready multimodal release. This package has **not been published publicly or live-tested with paid provider credentials**. Provider support means an adapter is implemented and mock-tested, not that every model, tool or region has been verified.
+> **Development preview v0.2.0.dev3** — multi-provider text kernel, optional 1min.AI media/search/interactive tools, and configurable Discord routing; not a production-ready multimodal release. This package has **not been published publicly or live-tested with paid provider credentials**. Provider support means an adapter is implemented and mock-tested, not that every model, tool or region has been verified.
 
 ## 設計目的
 
@@ -35,6 +35,8 @@
 - 長回覆依 UTF-16 安全分段；無法保留完整格式時附原始文字檔。普通文字達輸出上限時保留已取得的內容並提示可追問；不完整 JSON 不作成功檔案交付。
 - `PROVIDER=onemin` 且 `ONEMIN_INTERACTIVE_ENABLED=true` 時可選擇原生串流文字、基本算術、設定時區的時間工具，以及模型主動要求的一次搜尋升級。僅對相容模型啟用；額外 API 呼叫可能另計費，沒有自動重試。既有 Unified 媒體／搜尋路徑不因工具設定改寫。
 - 依用途整理 `.env.example`；冷卻、容量、記憶、附件、分段、預覽、工具輪次等行為上限可設定，仍保留安全及協定上界。`botmenagerie organize-env` 為只讀預覽，`botmenagerie organize-env --apply` 才進行保留原始賦值的備份與原子重排；缺少的設定僅列註解，避免變更既有行為。
+
+**v0.2.0.dev3 強化：**核心執行層依供應商宣告的能力選擇文字、進階媒體／搜尋、互動工具路由，不再判斷特定供應商名稱。設定、訊息、回覆及附件物件的預設除錯表示隱藏敏感內容；拒絕 API Key 佔位值與不安全的 Vertex 區域字串，並停用本框架建立的 Bedrock SDK 生成請求自動重試。這些改動已通過離線回歸測試，不等同實際供應商認證。
 
 完整設定及驗證方式見 [設定與本機測試](docs/CONFIGURATION.md)。
 

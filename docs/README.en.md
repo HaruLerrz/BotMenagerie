@@ -1,6 +1,6 @@
 # BotMenagerie — English quickstart
 
-BotMenagerie is a small, configurable Discord AI bot framework. **v0.2.0.dev2 is a development preview**: the v0.1 text kernel and optional 1min.AI Unified search/media adapter have mock tests, not live provider certification. Live provider billing, multimodal features, and cross-platform device tests are not yet complete.
+BotMenagerie is a small, configurable Discord AI bot framework. **v0.2.0.dev3 is a development preview**: the v0.1 text kernel and optional 1min.AI Unified search/media adapter have mock tests, not live provider certification. Live provider billing, multimodal features, and cross-platform device tests are not yet complete.
 
 ## Setup
 

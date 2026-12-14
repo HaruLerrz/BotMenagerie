@@ -361,7 +361,9 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             f'web search: {state(cap.web_search and cfg.search_enabled and cfg.extra_enabled)}; '
             f'YouTube transcript attempt: {state(cap.youtube and cfg.youtube_enabled and cfg.extra_enabled)}; '
             f'local tools: {state(cap.tools and cfg.local_tools_enabled)}; '
-            f'streaming: {state(cap.streaming)}; history: {state(cfg.history_enabled)}.\n'
+            f'streaming: {state(cap.streaming)}; '
+            f'model-requested search: {state(cap.interactive_text and cap.model_requested_search and cap.web_search and cfg.extra_enabled and cfg.search_enabled and cfg.auto_search_tool_enabled and cfg.tool_max_rounds > 0)}; '
+            f'history: {state(cfg.history_enabled)}.\n'
             'Models, endpoints and costs vary. Uploaded files may be sent to the provider. Do not submit secrets.',
             ephemeral=not cfg.about_public, allowed_mentions=mention_policy)
 

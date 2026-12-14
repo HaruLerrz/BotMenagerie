@@ -9,7 +9,7 @@ from __future__ import annotations
 import io
 import json
 import zipfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import PurePath
 
 MAX_FILE_BYTES = 8 * 1024 * 1024
@@ -30,13 +30,13 @@ class AttachmentError(ValueError):
 
 @dataclass(frozen=True)
 class InputFile:
-    name: str
-    data: bytes
+    name: str = field(repr=False)
+    data: bytes = field(repr=False)
 
 
 @dataclass(frozen=True)
 class PreparedFiles:
-    local_text: str
+    local_text: str = field(repr=False)
     remote: tuple[InputFile, ...]
     truncated: bool = False
 

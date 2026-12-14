@@ -33,7 +33,10 @@ class OneminAdapter(OpenAICompatible):
             timeout=httpx.Timeout(config.onemin_timeout_seconds, connect=10), follow_redirects=False))
         self.capabilities = replace(type(self).capabilities,
             tools=config.onemin_interactive_enabled and config.local_tools_enabled and config.tool_max_rounds > 0,
-            streaming=config.onemin_interactive_enabled)
+            streaming=config.onemin_interactive_enabled,
+            interactive_text=config.onemin_interactive_enabled,
+            model_requested_search=(config.onemin_interactive_enabled and config.auto_search_tool_enabled
+                                    and config.extra_enabled and config.search_enabled and config.tool_max_rounds > 0))
         self.extra = extra_client or httpx.AsyncClient(
             base_url='https://api.1min.ai/api/', timeout=httpx.Timeout(config.onemin_timeout_seconds, connect=10),
             follow_redirects=False)

@@ -7,13 +7,16 @@ from __future__ import annotations
 
 import asyncio
 import json
-from dataclasses import dataclass, replace
-from typing import Protocol
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING, Awaitable, Callable, Protocol
 from urllib.parse import quote
 
 import httpx
 
 from .config import Config
+
+if TYPE_CHECKING:
+    from .assets import InputFile
 
 
 class ProviderError(Exception):
@@ -27,7 +30,7 @@ class UnsupportedFeature(Exception):
 @dataclass(frozen=True)
 class Message:
     role: str  # "user" or "assistant"
-    content: str
+    content: str = field(repr=False)
 
     def __post_init__(self):
         if self.role not in ("user", "assistant") or not isinstance(self.content, str):
@@ -44,14 +47,16 @@ class Capabilities:
     tools: bool = False
     streaming: bool = False
     youtube: bool = False
+    interactive_text: bool = False
+    model_requested_search: bool = False
 
 
 @dataclass(frozen=True)
 class Reply:
-    text: str
+    text: str = field(repr=False)
     tokens_in: int | None = None
     tokens_out: int | None = None
-    sources: tuple[str, ...] = ()
+    sources: tuple[str, ...] = field(default=(), repr=False)
     search_status: str | None = None
     search_entries: int = 0
     truncated: bool = False
@@ -63,6 +68,22 @@ class Provider(Protocol):
 
     async def complete(self, system: str, history: list[Message], question: str, *, json_output: bool = False) -> Reply: ...
     async def close(self) -> None: ...
+
+
+class AdvancedProvider(Provider, Protocol):
+    """Optional remote media/search route. Declare capabilities before use."""
+
+    async def complete_advanced(self, system: str, history: list[Message], question: str, *,
+                                web: bool = False, files: tuple[InputFile, ...] = (),
+                                json_output: bool = False) -> Reply: ...
+
+
+class InteractiveProvider(Provider, Protocol):
+    """Optional streaming/tool route, independent of the adapter's service name."""
+
+    async def complete_interactive(self, system: str, history: list[Message], question: str, *,
+                                   auto_web: bool = False, json_output: bool = False,
+                                   progress: Callable[[str], Awaitable[None]] | None = None) -> Reply: ...
 
 
 def _ensure_answer(text: object, usage: dict | None = None) -> Reply:
@@ -265,9 +286,12 @@ class BedrockConverse:
             if self.client is None:
                 try:
                     import boto3
+                    from botocore.config import Config as AWSConfig
                 except ImportError as exc:
                     raise ProviderError("Bedrock requires pip install 'botmenagerie[bedrock]'") from exc
-                self.client = boto3.client("bedrock-runtime", region_name=self.cfg.aws_region)
+                # The SDK otherwise retries failed billable generation calls by default.
+                self.client = boto3.client("bedrock-runtime", region_name=self.cfg.aws_region,
+                                           config=AWSConfig(retries={"total_max_attempts": 1, "mode": "standard"}))
             response = await asyncio.to_thread(
                 self.client.converse, modelId=self.cfg.model,
                 system=[{"text": _json_instruction(system, json_output)}],

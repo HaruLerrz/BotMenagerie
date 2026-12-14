@@ -18,3 +18,5 @@ Media bytes are accepted only from the explicitly attached Discord message, with
 ## Configuration and test boundaries
 
 Environment formatting is opt-in and preserves existing assignments. `.env.backup-*` and `.env.pending-*` are ignored by Git and Docker; never publish them. Reordering multiline values or variable expansions is refused. Mock tests do not require live tokens; run local checks instead of enabling paid hosted runners. The real Discord SDK, gateway, provider endpoints, and platform-specific behavior require separate authorized smoke tests.
+
+Default dataclass representations exclude credentials, private persona text, message/response contents, attachment contents/names and search-source URLs. This is a defense against accidental debug disclosure, not encryption or protection against code that explicitly reads those attributes. Vertex regional hostname components are validated before using ADC credentials. The framework-created Bedrock SDK client disables automatic generation retries; externally injected clients are responsible for their own retry policy.

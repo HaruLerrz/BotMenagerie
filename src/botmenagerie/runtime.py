@@ -203,6 +203,12 @@ class Runtime:
             # Trim old rounds, not the current question, to stay below provider budget.
             while context and sum(len(m.content) for m in context) + len(combined) > self.cfg.context_max_chars:
                 context = context[2:]
+            # Dispatch by the provider contract, not a vendor name or vendor-specific switch.
+            if not use_advanced and not caps.text:
+                raise RequestError("Provider does not support text requests")
+            interactive = not use_advanced and caps.interactive_text
+            if interactive and not callable(getattr(self.provider, "complete_interactive", None)):
+                raise RequestError("Provider has no interactive text route")
             if not self.quota.reserve(user_id, self.cfg.user_daily_limit, self.cfg.group_daily_limit):
                 raise QuotaError("Daily request limit reached")
             self._last[user_id] = time.monotonic()
@@ -215,10 +221,9 @@ class Runtime:
                     web=use_web, files=prepared.remote, json_output=json_output)
             else:
                 system = self.cfg.system_prompt
-                interactive = (self.cfg.onemin_interactive_enabled and self.cfg.provider == "onemin"
-                               and callable(getattr(self.provider, "complete_interactive", None)))
-                auto_tool = (web == "auto" and self.cfg.extra_enabled and self.cfg.search_enabled
-                             and self.cfg.auto_search_tool_enabled and caps.web_search and self.cfg.tool_max_rounds > 0)
+                auto_tool = (interactive and web == "auto" and self.cfg.extra_enabled and self.cfg.search_enabled
+                             and self.cfg.auto_search_tool_enabled and caps.web_search and caps.model_requested_search
+                             and self.cfg.tool_max_rounds > 0)
                 if web == "off" or (not use_web and not (interactive and auto_tool) and FRESH.search(question)):
                     system += ("\nNo live search is available for this request. "
                                "Do not claim to have checked current information or cite invented sources.")
