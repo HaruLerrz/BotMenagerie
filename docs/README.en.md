@@ -1,6 +1,6 @@
 # BotMenagerie — English quickstart
 
-BotMenagerie is a small, configurable Discord AI bot framework. **v0.2.0.dev4 is a development preview**: the text kernel, opt-in native image/PDF requests and optional 1min.AI Unified search/media adapter have mock tests, not live provider certification. Live provider billing, multimodal features, and cross-platform device tests are not yet complete.
+BotMenagerie is a small, configurable Discord AI bot framework. **v0.2.0.dev5 is a development preview**: the text kernel, opt-in native image/PDF requests and optional 1min.AI Unified search/media adapter have mock tests, not live provider certification. Live provider billing, multimodal features, and cross-platform device tests are not yet complete.
 
 ## Setup
 
@@ -46,5 +46,7 @@ The code retains no conversation bodies after process restart. A SQLite database
 ## Discord feature alignment
 
 `BOT_NAME` is the canonical visible name and the identity instruction given to the model; `{{BOT_NAME}}` can be used in a persona file. `COMMAND_GROUP` remains independent. Additional guild routes use `ADDITIONAL_GUILDS_JSON`, with one designated channel and independent member/role settings per guild. A direct mention in a wrong channel receives a local fixed hint only if the actor is eligible and can view and send to the configured target. Cooldown is per guild, source channel and user; slash hints are ephemeral and not subject to the public cooldown. Neither route calls an AI provider. In the authorized channel, same-channel replies without mentions require both the Discord Portal Message Content Intent and `MESSAGE_CONTENT_INTENT=true` plus `REPLY_TO_BOT_ENABLED=true`.
+
+Active child threads inherit only the configured parent route when `THREADS_ENABLED=true` (default). Each thread retains its own history, reset scope and hint cooldown. Both parties need View Channel and Send Messages in Threads; the bot also needs Read Message History. Private membership must be present in the local cache or Manage Threads granted. The bot does not explicitly join or unarchive threads. Cached state is checked again before answer delivery; live Discord permission and archive races still require validation.
 
 The response layer splits compatible plain text without dropping content and attaches longer or complex Markdown intact. A truncated ordinary text result is marked; incomplete JSON is rejected. The organized environment template includes bounded operator-adjustable controls. `botmenagerie organize-env` is a non-writing preview; add `--apply` to format the existing file with a private backup, keeping every assignment unchanged and missing values as comments. See [configuration and local testing](CONFIGURATION.md) for the settings, provider caveats and local test commands.

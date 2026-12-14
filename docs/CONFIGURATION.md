@@ -12,6 +12,7 @@ The `.env.example` file is the complete commented configuration catalog. Existin
 | `ADDITIONAL_GUILDS_JSON` | `[]` | Up to 32 additional guild routes, one channel per guild |
 | `ALLOW_MEMBERS` / `ALLOWED_ROLE_ID` | `false` / `0` | Primary guild's independent member policy; owner always eligible in the configured channel |
 | `REPLY_TO_BOT_ENABLED` | `true` | Same-channel explicit reply without mention requires Message Content Intent |
+| `THREADS_ENABLED` | `true` | Active child threads inherit parent authorization; actual thread IDs isolate history/reset/hint CD |
 | `MESSAGE_CONTENT_INTENT` | `false` | Also enable in Developer Portal if using non-mentioned replies |
 | `PUBLIC_DEFAULT` / `ABOUT_PUBLIC` | `true` / `false` | Slash response defaults; help and unauthorized slash hints stay private |
 | `WRONG_CHANNEL_HINT_ENABLED` | `true` | Local guidance for eligible users; requires actual target channel view/send permissions |
@@ -29,6 +30,10 @@ WRONG_CHANNEL_HINT_TEMPLATE="{bot_name} 在 {channel} 等你！"
 ```
 
 同一人於 A 頻道觸發提示後，B 頻道仍可收到指引；同頻道內受各自的 CD 限制。Slash 提示為私人訊息，不使用公開 CD；兩者都不呼叫 AI、不計入本機提問數。額外伺服器不會透露其他伺服器的頻道。`BOT_NAME` 是正式自稱，角色 Prompt 應與它一致；任意模型生成文字仍無法保證永遠遵從名稱指令。固定文案可依範本本地化，不需要修改程式。
+
+Thread access requires a genuine SDK thread, cached parent in the same guild, both parties' View Channel and Send Messages in Threads permissions, and the bot's Read Message History. Private membership must be locally known or Manage Threads granted; unknown membership denies access. Archived/locked threads are denied and receive no public hint. `THREADS_ENABLED=false` disables AI in threads; usable wrong-channel threads may still receive the independently configured local hint. The bot never explicitly joins or unarchives threads; cached permission checks are not atomic with Discord sends.
+
+討論串沿用指定上級頻道及該伺服器的角色／擁有者授權，記憶、reset 與提醒 CD 仍使用實際串 ID；私人串成員資格不明時拒絕，封存或鎖定串不發公開提醒。關閉討論串 AI 後，可用的錯誤頻道串仍遵循獨立的提醒設定。
 
 ## Runtime settings / 行為數值
 

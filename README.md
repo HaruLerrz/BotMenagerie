@@ -4,7 +4,7 @@
 
 繁體中文使用說明見下方；[English quickstart](docs/README.en.md) | [Provider matrix](docs/PROVIDERS.md) | [Architecture](docs/ARCHITECTURE.md) | [Deployment](docs/DEPLOY.md) | [Roadmap](docs/ROADMAP.md)
 
-> **Development preview v0.2.0.dev4** — multi-provider text kernel, opt-in native image/PDF inputs, optional 1min.AI media/search/interactive tools, and configurable Discord routing; not a production-ready multimodal release. This package has **not been published publicly or live-tested with paid provider credentials**. Provider support means an adapter is implemented and mock-tested, not that every model, tool or region has been verified.
+> **Development preview v0.2.0.dev5** — multi-provider text kernel, opt-in native image/PDF inputs, optional 1min.AI media/search/interactive tools, and configurable Discord routing; not a production-ready multimodal release. This package has **not been published publicly or live-tested with paid provider credentials**. Provider support means an adapter is implemented and mock-tested, not that every model, tool or region has been verified.
 
 ## 設計目的
 
@@ -32,6 +32,7 @@
 - `ADDITIONAL_GUILDS_JSON` 可為額外伺服器各自指定一個頻道及角色權限。預設 owner-only；不會繼承其他伺服器的開放設定。
 - 錯誤頻道直接提及時，以本地固定文字指引授權且實際可檢視／傳訊的指定頻道。每個使用者、來源頻道與伺服器各自計算 CD，不使用 AI 或扣本機提問額度。錯誤頻道的 slash 指令提示為私人訊息，獨立於公開提示 CD。
 - 指定頻道支援直接提及及同頻道回覆 Bot；未提及的回覆需 `MESSAGE_CONTENT_INTENT=true`（同時在 Discord Developer Portal 啟用）和 `REPLY_TO_BOT_ENABLED=true`。
+- `THREADS_ENABLED=true`（預設）允許指定頻道下可驗證授權的活躍討論串；實際討論串 ID 各自保存記憶、reset 與提醒 CD。需 Bot 及使用者具備 View Channel、Send Messages in Threads，Bot 另需 Read Message History。私人串需要可驗證的成員資格或管理討論串權限；缺少快取證據時拒絕。程式不主動加入或解封討論串。
 - 長回覆依 UTF-16 安全分段；無法保留完整格式時附原始文字檔。普通文字達輸出上限時保留已取得的內容並提示可追問；不完整 JSON 不作成功檔案交付。
 - `PROVIDER=onemin` 且 `ONEMIN_INTERACTIVE_ENABLED=true` 時可選擇原生串流文字、基本算術、設定時區的時間工具，以及模型主動要求的一次搜尋升級。僅對相容模型啟用；額外 API 呼叫可能另計費，沒有自動重試。既有 Unified 媒體／搜尋路徑不因工具設定改寫。
 - 依用途整理 `.env.example`；冷卻、容量、記憶、附件、分段、預覽、工具輪次等行為上限可設定，仍保留安全及協定上界。`botmenagerie organize-env` 為只讀預覽，`botmenagerie organize-env --apply` 才進行保留原始賦值的備份與原子重排；缺少的設定僅列註解，避免變更既有行為。

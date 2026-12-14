@@ -172,6 +172,7 @@ class Config:
     history_enabled: bool = True
     additional_guilds: tuple[GuildRoute, ...] = ()
     reply_to_bot_enabled: bool = True
+    threads_enabled: bool = True
     wrong_channel_hint_enabled: bool = True
     wrong_channel_hint_cooldown_seconds: int = 600
     wrong_channel_hint_cache_capacity: int = 10000
@@ -312,6 +313,7 @@ class Config:
             history_enabled=_bool(read("HISTORY_ENABLED", "true"), "HISTORY_ENABLED"),
             additional_guilds=_additional_guilds(read("ADDITIONAL_GUILDS_JSON", "[]"), guild_id),
             reply_to_bot_enabled=_bool(read("REPLY_TO_BOT_ENABLED", "true"), "REPLY_TO_BOT_ENABLED"),
+            threads_enabled=_bool(read("THREADS_ENABLED", "true"), "THREADS_ENABLED"),
             wrong_channel_hint_enabled=_bool(read("WRONG_CHANNEL_HINT_ENABLED", "true"), "WRONG_CHANNEL_HINT_ENABLED"),
             wrong_channel_hint_cooldown_seconds=_integer(read("WRONG_CHANNEL_HINT_COOLDOWN_SECONDS", "600"), "WRONG_CHANNEL_HINT_COOLDOWN_SECONDS", 0, 604800),
             wrong_channel_hint_cache_capacity=_integer(read("WRONG_CHANNEL_HINT_CACHE_CAPACITY", "10000"), "WRONG_CHANNEL_HINT_CACHE_CAPACITY", 1, 100000),

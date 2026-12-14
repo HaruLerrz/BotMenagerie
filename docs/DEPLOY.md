@@ -15,7 +15,7 @@ Transport is Discord Gateway outbound WebSocket + HTTPS calls to your chosen AI 
 
 ## First start
 
-1. Create a Discord application and bot, grant minimal `applications.commands` and `bot` scopes. In a test server give View Channel, Send Messages, Read Message History, Use Application Commands, and Attach Files. For direct `@` prompts, ensure mention text is accessible; optional Message Content Intent requires both Portal permission and env toggle.
+1. Create a Discord application and bot, grant minimal `applications.commands` and `bot` scopes. In a test server give View Channel, Send Messages, Read Message History, Use Application Commands, and Attach Files. For active child threads also grant Send Messages in Threads; private threads need verified membership (or Manage Threads, only if already appropriate). For direct `@` prompts, ensure mention text is accessible; optional Message Content Intent requires both Portal permission and env toggle.
 2. `cp .env.example .env`, set a long-lived token and your own IDs; never commit `.env`. For Windows, `Copy-Item .env.example .env`.
 3. Set `ALLOW_MEMBERS=false` and do the initial private/owner-only smoke test.
 4. After verifying your provider account has API access/budget, run `botmenagerie check`, then `botmenagerie run` or Docker Compose.

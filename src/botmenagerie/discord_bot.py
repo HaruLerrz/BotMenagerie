@@ -9,7 +9,7 @@ from .config import Config
 from .providers import ProviderError, Reply, create_provider
 from .runtime import AccessError, BusyError, QuotaError, RequestError, Runtime
 from .assets import InputFile, MAX_ATTACHMENTS, MAX_FILE_BYTES
-from .routing import HintCooldown, hint_destination, strip_bot_mentions
+from .routing import ChannelScope, HintCooldown, hint_destination, resolve_channel_scope, strip_bot_mentions
 from .web_evidence import evidence_json
 
 log = logging.getLogger("botmenagerie")
@@ -160,12 +160,23 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
     guilds = [discord.Object(id=route.guild_id) for route in cfg.guild_routes if route.guild_id]
     name = display_name(cfg.bot_name)
 
-    def progress_writer(edit, *, json_output=False):
+    def channel_scope(channel, guild_id, channel_id, actor):
+        return resolve_channel_scope(channel, guild_id, channel_id, actor,
+                                     thread_type=getattr(discord, 'Thread', ()))
+
+    def still_allowed(channel, guild_id, channel_id, actor, scope):
+        if scope.parent_channel_id is None:
+            return True
+        # Recheck cached thread state before each delivery; Discord remains authoritative.
+        return (channel_scope(channel, guild_id, channel_id, actor) == scope
+                and runtime.authorized(guild_id, channel_id, actor.id, _role_ids(actor), scope=scope))
+
+    def progress_writer(edit, *, json_output=False, can_deliver=lambda: True):
         last = None
         async def update(text):
             nonlocal last
             now = time.monotonic()
-            if json_output or (last is not None and now - last < cfg.progress_update_seconds):
+            if json_output or not can_deliver() or (last is not None and now - last < cfg.progress_update_seconds):
                 return
             last = now
             # Plain status plus a bounded preview; never emit JSON fragments.
@@ -217,7 +228,10 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             gid, cid, uid = message.guild.id, message.channel.id, message.author.id
             roles = _role_ids(message.author)
             mentioned = any(m.id == self.user.id for m in message.mentions)
-            if not runtime.authorized(gid, cid, uid, roles):
+            scope = channel_scope(message.channel, gid, cid, message.author)
+            if scope is None:
+                return  # Never send public guidance into an unusable thread.
+            if not runtime.authorized(gid, cid, uid, roles, scope=scope):
                 if mentioned:
                     hint = visible_hint(cfg, message.guild, cid, message.author)
                     if hint and hint_cd.allow(gid, cid, uid):
@@ -235,22 +249,31 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             question = strip_bot_mentions(message.content or '', self.user.id)
             question = question or ('Please analyze the attached files.' if message.attachments else 'Hello!')
             original = None
+            can_deliver = lambda: still_allowed(message.channel, gid, cid, message.author, scope)
             try:
                 if message.attachments and not (cfg.extra_enabled and cfg.attachments_enabled):
                     raise RequestError('Attachments are disabled by the administrator')
                 if len(question) > cfg.question_max_chars:
                     raise RequestError(f'Question must be 1..{cfg.question_max_chars} characters')
+                if not can_deliver():
+                    return
                 original = await message.reply(f'**{name} is thinking…**', mention_author=False, allowed_mentions=mention_policy)
+                if not can_deliver():
+                    return
                 result = await runtime.ask(guild_id=gid, channel_id=cid, user_id=uid,
-                    private=False, question=question, role_ids=roles,
+                    private=False, question=question, role_ids=roles, scope=scope,
                     load_files=(lambda: read_files(message.attachments, cfg)) if message.attachments else None,
-                    progress=progress_writer(original.edit))
+                    progress=progress_writer(original.edit, can_deliver=can_deliver))
+                if not can_deliver():
+                    return
                 contents, attachments = render_reply(cfg, result)
                 opts = {'allowed_mentions': mention_policy}
                 if attachments:
                     opts['attachments'] = file_objects(attachments)
                 await original.edit(content=contents[0], **opts)
                 for content in contents[1:]:
+                    if not can_deliver():
+                        return
                     await message.channel.send(content, allowed_mentions=mention_policy)
                 return
             except (BusyError, QuotaError, RequestError, AccessError) as exc:
@@ -262,6 +285,8 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                 log.warning('Discord message handling failed type=%s', type(exc).__name__)
                 error = 'Service error.'
             try:
+                if not can_deliver():
+                    return
                 if original is not None:
                     await original.edit(content=error, allowed_mentions=mention_policy)
                 else:
@@ -272,14 +297,15 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
     bot = Client()
     group = app_commands.Group(name=cfg.command_group, description=f'{cfg.bot_name} AI commands')
 
-    async def allowed(i) -> bool:
-        if runtime.authorized(i.guild_id, i.channel_id, i.user.id, _role_ids(i.user)):
-            return True
-        hint = visible_hint(cfg, i.guild, i.channel_id, i.user)
+    async def allowed(i) -> ChannelScope | None:
+        scope = channel_scope(getattr(i, 'channel', None), i.guild_id, i.channel_id, i.user)
+        if scope is not None and runtime.authorized(i.guild_id, i.channel_id, i.user.id, _role_ids(i.user), scope=scope):
+            return scope
+        hint = visible_hint(cfg, i.guild, i.channel_id, i.user) if scope is not None else None
         # Slash replies are private; don't share the public hint cooldown.
         await i.response.send_message(hint or 'Not available in this channel or to this member.',
                                       ephemeral=True, allowed_mentions=mention_policy)
-        return False
+        return None
 
     @group.command(name='ask', description='Ask the configured AI provider')
     @app_commands.describe(question='Your question', private='Only you can see this reply',
@@ -293,33 +319,44 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                   private: bool = (not cfg.public_default), json_output: bool = False,
                   attachment: discord.Attachment | None = None,
                   attachment2: discord.Attachment | None = None, web: str = 'auto'):
-        if not await allowed(i):
+        scope = await allowed(i)
+        if scope is None:
             return
+        can_deliver = lambda: still_allowed(getattr(i, 'channel', None), i.guild_id, i.channel_id, i.user, scope)
         await i.response.defer(ephemeral=private, thinking=True)
         try:
+            if not can_deliver():
+                return
             supplied = [f for f in (attachment, attachment2) if f is not None]
             if supplied and not (cfg.extra_enabled and cfg.attachments_enabled):
                 raise RequestError('Attachments are disabled by the administrator')
             result = await runtime.ask(guild_id=i.guild_id, channel_id=i.channel_id,
                 user_id=i.user.id, private=private, question=question,
-                json_output=json_output, web=web, role_ids=_role_ids(i.user),
+                json_output=json_output, web=web, role_ids=_role_ids(i.user), scope=scope,
                 load_files=(lambda: read_files(supplied, cfg)) if supplied else None,
-                progress=progress_writer(i.edit_original_response, json_output=json_output))
+                progress=progress_writer(i.edit_original_response, json_output=json_output, can_deliver=can_deliver))
+            if not can_deliver():
+                return
             contents, attachments = render_reply(cfg, result, json_output=json_output)
             opts = {'allowed_mentions': mention_policy}
             if attachments:
                 opts['attachments'] = file_objects(attachments)
             await i.edit_original_response(content=contents[0], **opts)
             for content in contents[1:]:
+                if not can_deliver():
+                    return
                 await i.followup.send(content, ephemeral=private, allowed_mentions=mention_policy)
         except (BusyError, QuotaError, RequestError, AccessError) as exc:
-            await i.edit_original_response(content=str(exc), allowed_mentions=mention_policy)
+            if can_deliver():
+                await i.edit_original_response(content=str(exc), allowed_mentions=mention_policy)
         except ProviderError as exc:
             log.warning('Provider request failed; content redacted')
-            await i.edit_original_response(content=provider_error_text(exc), allowed_mentions=mention_policy)
+            if can_deliver():
+                await i.edit_original_response(content=provider_error_text(exc), allowed_mentions=mention_policy)
         except Exception as exc:
             log.warning('Slash request failed type=%s', type(exc).__name__)
-            await i.edit_original_response(content='Service error.', allowed_mentions=mention_policy)
+            if can_deliver():
+                await i.edit_original_response(content='Service error.', allowed_mentions=mention_policy)
 
     @group.command(name='reset', description='Delete your local context in this channel')
     async def reset(i: discord.Interaction):
@@ -365,7 +402,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             f'local tools: {state(cap.tools and cfg.local_tools_enabled)}; '
             f'streaming: {state(cap.streaming)}; '
             f'model-requested search: {state(cap.interactive_text and cap.model_requested_search and cap.web_search and cfg.extra_enabled and cfg.search_enabled and cfg.auto_search_tool_enabled and cfg.tool_max_rounds > 0)}; '
-            f'history: {state(cfg.history_enabled)}.\n'
+            f'history: {state(cfg.history_enabled)}; threads: {state(cfg.threads_enabled)}.\n'
             + media +
             'Models, endpoints and costs vary. Uploaded files may be sent to the provider. Do not submit secrets.',
             ephemeral=not cfg.about_public, allowed_mentions=mention_policy)
@@ -375,6 +412,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
         if not await allowed(i):
             return
         prefix = '/' + cfg.command_group
+        thread_mode = 'Authorized active threads have separate context.' if cfg.threads_enabled else 'Thread interaction is disabled.'
         reply_mode = 'Replying without a mention is enabled.' if cfg.reply_to_bot_enabled and cfg.message_content_intent else 'Directly mention the bot to ask questions.'
         await i.response.send_message(
             f'**{name} usage**\n'
@@ -382,7 +420,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             f'attachments ({cfg.attachment_max_bytes} bytes each), and web auto/on/off. {reply_mode}\n'
             f'`{prefix} reset` clears your local public and private context in this channel; '
             f'`{prefix} usage` shows attempt counts, not credits; `{prefix} about` lists capabilities.\n'
-            'Public and private conversations are isolated; remote attachment bytes are not kept in history. '
+            f'{thread_mode} Public and private conversations are isolated; remote attachment bytes are not kept in history. '
             'Capabilities depend on settings and the provider. Search, tools, and remote media may cause extra API calls. '
             'Avoid sensitive data. Local reset does not erase provider records.',
             ephemeral=True, allowed_mentions=mention_policy)

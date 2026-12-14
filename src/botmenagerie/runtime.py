@@ -13,7 +13,7 @@ from .config import Config
 from .providers import Message, Provider, Reply
 from .assets import InputFile, prepare_files, AttachmentError
 from .web_evidence import web_requested, FRESH, YOUTUBE
-from .routing import authorized
+from .routing import ChannelScope, authorized
 
 
 class BusyError(Exception):
@@ -115,8 +115,9 @@ class Runtime:
         self._active: set[int] = set()
         self._last: OrderedDict[int, float] = OrderedDict()
 
-    def authorized(self, guild_id: int | None, channel_id: int | None, user_id: int, roles: set[int]) -> bool:
-        return authorized(self.cfg, guild_id, channel_id, user_id, roles)
+    def authorized(self, guild_id: int | None, channel_id: int | None, user_id: int, roles: set[int],
+                   *, scope: ChannelScope | None = None) -> bool:
+        return authorized(self.cfg, guild_id, channel_id, user_id, roles, scope=scope)
 
     def reset(self, guild_id: int, channel_id: int, user_id: int) -> None:
         # A running request must not resurrect freshly cleared context.
@@ -126,8 +127,10 @@ class Runtime:
 
     async def ask(self, *, guild_id: int, channel_id: int, user_id: int, private: bool,
                   question: str, json_output: bool = False, role_ids: set[int] | None = None,
-                  files: tuple[InputFile, ...] = (), web: str = "auto", progress=None, load_files=None) -> Reply:
-        if not self.authorized(guild_id, channel_id, user_id, role_ids or set()):
+                  files: tuple[InputFile, ...] = (), web: str = "auto", progress=None, load_files=None,
+                  scope: ChannelScope | None = None) -> Reply:
+        # Scope is internal transport metadata; history always uses the actual channel_id.
+        if not self.authorized(guild_id, channel_id, user_id, role_ids or set(), scope=scope):
             raise AccessError("Not authorized")
         question = question.strip()
         if not question or len(question) > self.cfg.question_max_chars:

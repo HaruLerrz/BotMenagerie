@@ -21,7 +21,7 @@ flowchart TD
 - `runtime.py`: bounded conversation history keyed by `(guild, channel, user, private)`, SQLite attempt counts, quota/cooldown/concurrency guards. Message content is memory-only, never placed in SQLite.
 - `providers.py`: typed `Provider`, optional `AdvancedProvider` and `InteractiveProvider` contracts, `Message`, `Reply`, `Capabilities`; network adapters use mockable HTTP clients or Boto3 for Bedrock. Unexpected provider details are never returned to Discord. No automatic retry to avoid duplicate charges.
 - `assets.py`: bounded local extraction, remote signature checks and reusable `MediaPolicy` for exact MIME and byte ceilings. Native adapters advertise a model-selected allowlist; the runtime validates it before quota.
-- `routing.py`: guild-specific authorization and bounded hint cooldown.
+- `routing.py`: guild-specific authorization, trusted `ChannelScope` (actual channel + optional verified thread parent), and bounded hint cooldown. The Discord transport resolves native access first; Runtime rechecks configured route authorization using that scope. The actual channel ID remains the history/reset/cooldown key. Scope is internal transport metadata, never a model or slash argument.
 - `local_tools.py`: allowlisted arithmetic/time functions; no arbitrary code execution.
 - `env_organizer.py`: conservative assignment-preserving formatting with an opt-in backup.
 - `cli.py`: `run`, `check`, `providers`, `organize-env`; no credentials printed.
