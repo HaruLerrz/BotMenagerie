@@ -1,0 +1,99 @@
+# Configuration and local testing / 設定與本機測試
+
+The `.env.example` file is the complete commented configuration catalog. Existing installations retain their own `.env`; never replace it with the template or commit any actual credentials. All defaults below are for the generic framework. Values beyond a validated range fail startup rather than silently changing behavior.
+
+## Identity, access and routing / 名稱、權限、路由
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `BOT_NAME` | `Menagerie` | Canonical name, 1–64 characters; fixed replies and model identity instruction |
+| `COMMAND_GROUP` | `menagerie` | Slash group, independent of the visible name |
+| `PROMPT_FILE` | `persona.txt` | Operator-authored persona; optional literal `{{BOT_NAME}}` placeholder |
+| `ADDITIONAL_GUILDS_JSON` | `[]` | Up to 32 additional guild routes, one channel per guild |
+| `ALLOW_MEMBERS` / `ALLOWED_ROLE_ID` | `false` / `0` | Primary guild's independent member policy; owner always eligible in the configured channel |
+| `REPLY_TO_BOT_ENABLED` | `true` | Same-channel explicit reply without mention requires Message Content Intent |
+| `MESSAGE_CONTENT_INTENT` | `false` | Also enable in Developer Portal if using non-mentioned replies |
+| `PUBLIC_DEFAULT` / `ABOUT_PUBLIC` | `true` / `false` | Slash response defaults; help and unauthorized slash hints stay private |
+| `WRONG_CHANNEL_HINT_ENABLED` | `true` | Local guidance for eligible users; requires actual target channel view/send permissions |
+| `WRONG_CHANNEL_HINT_COOLDOWN_SECONDS` | `600` | 0–604800 seconds, 0 disables cooldown; key is `(guild, source_channel, user)` |
+| `WRONG_CHANNEL_HINT_CACHE_CAPACITY` | `10000` | 1–100000 in-memory entries |
+| `WRONG_CHANNEL_HINT_TEMPLATE` | English generic prompt | Exactly `{bot_name}` and `{channel}` placeholders; no format expressions |
+
+Additional routes do not inherit primary guild access. Example using synthetic IDs:
+
+```dotenv
+ADDITIONAL_GUILDS_JSON='[{"guild_id":111,"channel_id":222,"allow_members":true,"allowed_role_id":0}]'
+BOT_NAME=Starling
+COMMAND_GROUP=star
+WRONG_CHANNEL_HINT_TEMPLATE="{bot_name} 在 {channel} 等你！"
+```
+
+同一人於 A 頻道觸發提示後，B 頻道仍可收到指引；同頻道內受各自的 CD 限制。Slash 提示為私人訊息，不使用公開 CD；兩者都不呼叫 AI、不計入本機提問數。額外伺服器不會透露其他伺服器的頻道。`BOT_NAME` 是正式自稱，角色 Prompt 應與它一致；任意模型生成文字仍無法保證永遠遵從名稱指令。固定文案可依範本本地化，不需要修改程式。
+
+## Runtime settings / 行為數值
+
+| Setting | Default | Valid range |
+| --- | --- | --- |
+| `USER_DAILY_LIMIT` | 0 | 0–100000 |
+| `GROUP_DAILY_LIMIT` | 0 | 0–1000000 |
+| `MAX_CONCURRENT` | 3 | 1–20 |
+| `COOLDOWN_SECONDS` | 3 | 0–3600 s |
+| `COOLDOWN_CACHE_CAPACITY` | 10000 | 1–100000 |
+| `HISTORY_TTL_SECONDS` | 86400 | 60–604800 s |
+| `HISTORY_TURNS` | 20 | 1–100 |
+| `HISTORY_CHARS` | 35000 | 1000–90000 |
+| `HISTORY_CAPACITY` | 500 | 1–1000 conversations |
+| `QUESTION_MAX_CHARS` | 6000 | 1–6000 |
+| `COMBINED_MAX_CHARS` | 80000 | question maximum–80000 |
+| `CONTEXT_MAX_CHARS` | 90000 | combined maximum–90000 |
+| `MAX_OUTPUT_TOKENS` | 2048 | 64–32768; provider/model may impose a smaller cap |
+| `ATTACHMENT_MAX_COUNT` | 2 | 1–2 |
+| `ATTACHMENT_MAX_BYTES` | 8388608 | 1–8388608 |
+| `ATTACHMENT_MAX_TEXT_CHARS` | 35000 | 1000–35000 |
+| `ATTACHMENT_READ_TIMEOUT_SECONDS` | 30 | 1–120 s |
+| `ATTACHMENT_PARSE_CONCURRENT` | 1 | 1–4 |
+| `REPLY_CHUNK_UNITS` | 1750 | 200–1750 UTF-16 units; header space reserved |
+| `REPLY_MAX_PARTS` | 8 | 1–8 |
+| `REPLY_FILE_MAX_BYTES` | 7340032 | 1024–7340032 bytes |
+| `PROGRESS_UPDATE_SECONDS` | 3 | 1–30 s |
+| `PROGRESS_PREVIEW_CHARS` | 800 | 0–800; 0 shows status only |
+
+Quota limits count attempts, not provider credits. `TIMEZONE` controls quota reset and the local clock tool. The normal AI cooldown is independent from the wrong-channel hint cooldown. Security and protocol ceilings, parser expansion limits, and calculator complexity bounds are deliberately not arbitrary unlimited settings.
+
+## Advanced provider behavior / 進階供應商行為
+
+`EXTRA_ENABLED`, `SEARCH_ENABLED`, `ATTACHMENTS_ENABLED`, `YOUTUBE_ENABLED`, `JSON_ENABLED` and `HISTORY_ENABLED` control existing capabilities, additionally limited by the provider. `ONEMIN_INTERACTIVE_ENABLED=false` is the compatibility-preserving default; enable only for a compatible 1min.AI model. Set `LOCAL_TOOLS_ENABLED=false` to disable the calculator and clock, or `AUTO_SEARCH_TOOL_ENABLED=false` to retain keyword-only automatic search. The ordinary text interactive route can request one Unified search; explicit search, media, and YouTube already use the Unified route. `web=off` disables web search, not separately configured YouTube handling.
+
+| Setting | Default | Valid range |
+| --- | --- | --- |
+| `TOOL_MAX_ROUNDS` | 3 | 0–3 |
+| `TOOL_MAX_CALLS` | 4 | 1–8 per round |
+| `ONEMIN_RATE_LIMIT_PER_MINUTE` | 50 | 1–50 |
+| `ONEMIN_SEARCH_SITES` | 5 | 1–5 |
+| `ONEMIN_SEARCH_MAX_WORDS` | 2000 | 100–2000 |
+| `ONEMIN_TIMEOUT_SECONDS` | 125 | 10–180 s |
+
+Each additional provider call can incur charges. No automatic retries are introduced. Unsupported model features must not be advertised as certified. JSON output is validated as an object, not native JSON Schema; a truncated text response is marked and incomplete JSON rejected.
+
+## Existing environment formatting / 現有 .env 整理
+
+```bash
+botmenagerie organize-env
+botmenagerie organize-env --apply
+```
+
+The first command is preview only. The second stores the original bytes in a private `.env.backup-*` file and atomically replaces the existing file; existing assignments and extra keys are preserved, missing settings appear as comments, and no values are printed. Unsupported multiline syntax, duplicate keys and variable expansion are rejected because reordering could alter their semantics. Both backup and temporary filenames are excluded from Git/Docker by `.env.*`. Protect local backups. Recreate the service only if effective environment values change.
+
+## Local validation / 本機驗證
+
+Run in a disposable development environment, not with production keys:
+
+```bash
+python -m pip install -e '.[test]'
+python -m pytest -q
+python -m compileall -q src tests
+```
+
+The tests use synthetic settings, mock HTTP responses, temporary SQLite databases and simulated Discord events. If discord.py is installed, a no-network registration test also checks the real command schema. No Discord gateway or paid provider calls are needed. `python -m pytest -q -rs` shows skipped tests.
+
+GitHub is used for source/version management; prefer local verification. Do not enable or invoke GitHub-hosted CI merely to obtain a green check. If an existing workflow has automatic push/PR triggers, disable Actions in repository settings before submitting changes. Actual OS, Docker, provider/model and Discord gateway certification remains separate from these offline tests.

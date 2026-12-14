@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Protocol
 from urllib.parse import quote
 
@@ -54,6 +54,7 @@ class Reply:
     sources: tuple[str, ...] = ()
     search_status: str | None = None
     search_entries: int = 0
+    truncated: bool = False
 
 
 class Provider(Protocol):
@@ -69,6 +70,12 @@ def _ensure_answer(text: object, usage: dict | None = None) -> Reply:
         raise ProviderError("Provider returned an empty response")
     usage = usage if isinstance(usage, dict) else {}
     return Reply(text=text, tokens_in=usage.get("prompt_tokens") or usage.get("input_tokens"), tokens_out=usage.get("completion_tokens") or usage.get("output_tokens"))
+
+
+def _final_reply(reply: Reply, *, truncated: bool, json_output: bool) -> Reply:
+    if truncated and json_output:
+        raise ProviderError("Response reached the output token limit; JSON is incomplete")
+    return checked_json(replace(reply, truncated=truncated), json_output=json_output)
 
 
 def _json_instruction(prompt: str, flag: bool) -> str:
@@ -144,12 +151,13 @@ class OpenAICompatible(HttpAdapter):
         )
         try:
             choice = data["choices"][0]
-            if choice.get("finish_reason") == "length":
-                raise ProviderError("Response reached the output token limit")
+            finish = choice.get("finish_reason")
+            if finish not in (None, "stop", "length") or choice["message"].get("tool_calls") or choice["message"].get("refusal"):
+                raise ProviderError("Provider did not return a complete text response")
             reply = _ensure_answer(choice["message"]["content"], data.get("usage"))
         except (KeyError, IndexError, TypeError) as exc:
             raise ProviderError("Unexpected chat/completions response") from exc
-        return checked_json(reply, json_output=json_output)
+        return _final_reply(reply, truncated=finish == "length", json_output=json_output)
 
 
 class AnthropicMessages(HttpAdapter):
@@ -170,10 +178,12 @@ class AnthropicMessages(HttpAdapter):
              "system": _json_instruction(system, json_output), "messages": messages},
         )
         try:
-            if data.get("stop_reason") == "max_tokens":
-                raise ProviderError("Response reached the output token limit")
+            stop = data.get("stop_reason")
+            if stop not in (None, "end_turn", "stop_sequence", "max_tokens"):
+                raise ProviderError("Provider did not return a complete text response")
             blocks = [x.get("text", "") for x in data["content"] if x.get("type") == "text"]
-            return checked_json(_ensure_answer("\n".join(blocks), data.get("usage")), json_output=json_output)
+            return _final_reply(_ensure_answer("\n".join(blocks), data.get("usage")),
+                                truncated=stop == "max_tokens", json_output=json_output)
         except (KeyError, TypeError) as exc:
             raise ProviderError("Unexpected Anthropic Messages response") from exc
 
@@ -225,12 +235,14 @@ class GeminiAPI(HttpAdapter):
              "contents": contents, "generationConfig": {"maxOutputTokens": self.cfg.max_output_tokens}})
         try:
             candidate = data["candidates"][0]
-            if candidate.get("finishReason") == "MAX_TOKENS":
-                raise ProviderError("Response reached the output token limit")
+            finish = candidate.get("finishReason")
+            if finish not in (None, "STOP", "MAX_TOKENS"):
+                raise ProviderError("Provider did not return a complete text response")
             parts = candidate["content"]["parts"]
             usage = data.get("usageMetadata") or {}
             translated = {"prompt_tokens": usage.get("promptTokenCount"), "completion_tokens": usage.get("candidatesTokenCount")}
-            return checked_json(_ensure_answer("\n".join(x.get("text", "") for x in parts), translated), json_output=json_output)
+            return _final_reply(_ensure_answer("\n".join(x.get("text", "") for x in parts), translated),
+                                truncated=finish == "MAX_TOKENS", json_output=json_output)
         except (KeyError, IndexError, TypeError) as exc:
             raise ProviderError("Unexpected Gemini response") from exc
 
@@ -266,12 +278,14 @@ class BedrockConverse:
         except Exception as exc:
             raise ProviderError("Bedrock Converse request failed") from exc
         try:
-            if response.get("stopReason") == "max_tokens":
-                raise ProviderError("Response reached the output token limit")
+            stop = response.get("stopReason")
+            if stop not in (None, "end_turn", "stop_sequence", "max_tokens"):
+                raise ProviderError("Provider did not return a complete text response")
             blocks = response["output"]["message"]["content"]
             usage = response.get("usage") or {}
             translated = {"input_tokens": usage.get("inputTokens"), "output_tokens": usage.get("outputTokens")}
-            return checked_json(_ensure_answer("\n".join(x.get("text", "") for x in blocks), translated), json_output=json_output)
+            return _final_reply(_ensure_answer("\n".join(x.get("text", "") for x in blocks), translated),
+                                truncated=stop == "max_tokens", json_output=json_output)
         except (KeyError, TypeError) as exc:
             raise ProviderError("Unexpected Bedrock Converse response") from exc
 

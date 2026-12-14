@@ -4,7 +4,7 @@
 flowchart TD
   U[Discord members] --> D[Discord transport]
   D --> P{Guild, channel, owner or role?}
-  P -- Denied --> X[Private denial]
+  P -- Denied --> X[Local hint or private denial]
   P -- Allowed --> R[Runtime]
   R --> H[Bounded per-user context]
   R --> Q[(SQLite attempt counts)]
@@ -17,10 +17,13 @@ flowchart TD
 ```
 
 - `config.py`: validates model/endpoint/credentials/permissions/persona; placeholder defaults intentionally fail closed.
-- `discord_bot.py`: slash commands, direct mentions, allowed location and role, no bot-to-bot loop, no rich media yet.
+- `discord_bot.py`: slash commands, direct mentions, allowed location and role, same-channel replies, local wrong-channel hints, attachment transport and no bot-to-bot loop.
 - `runtime.py`: bounded conversation history keyed by `(guild, channel, user, private)`, SQLite attempt counts, quota/cooldown/concurrency guards. Message content is memory-only, never placed in SQLite.
 - `providers.py`: typed `Provider` contract, `Message`, `Reply`, `Capabilities`; network adapters use mockable HTTP clients or Boto3 for Bedrock. Unexpected provider details are never returned to Discord. No automatic retry to avoid duplicate charges.
-- `cli.py`: `run`, `check`, `providers`; no credentials printed.
+- `routing.py`: guild-specific authorization and bounded hint cooldown.
+- `local_tools.py`: allowlisted arithmetic/time functions; no arbitrary code execution.
+- `env_organizer.py`: conservative assignment-preserving formatting with an opt-in backup.
+- `cli.py`: `run`, `check`, `providers`, `organize-env`; no credentials printed.
 
 ## Design decisions
 
@@ -34,6 +37,6 @@ flowchart TD
 ## Threat surface still requiring review before public release
 
 - A custom `BASE_URL` is an operator-controlled egress destination. It deliberately permits private loopback and explicit insecure host endpoints. Validate trusted config sources and protect keys.
-- Prompt injection from model responses cannot trigger arbitrary code execution in this text-only framework; future tools must implement permission checks and treat retrieved content as untrusted.
+- The local tool allowlist cannot execute arbitrary code or fetch model-chosen URLs. Provider-generated tool arguments are validated and bounded; retrieved content remains untrusted. Future tools require their own permission and side-effect review.
 - Provider-side content logging, backup, retention and billing are not controlled by local `reset`.
 - Public reuse requires full manual dependency license checks, Git secret scanning, install/compatibility verification and adequate user-facing warnings.

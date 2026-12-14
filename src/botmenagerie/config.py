@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import os
 import re
+import json
+from string import Formatter
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -56,6 +58,70 @@ def _url(raw: str, *, allow_local: bool = False, allow_insecure: bool = False) -
 
 
 @dataclass(frozen=True)
+class GuildRoute:
+    guild_id: int
+    channel_id: int
+    allow_members: bool = False
+    allowed_role_id: int = 0
+
+
+def _additional_guilds(raw: str, primary: int) -> tuple[GuildRoute, ...]:
+    """One designated channel per guild; routes never inherit member access."""
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate key")
+            result[key] = value
+        return result
+    try:
+        if len(raw) > 16_384:
+            raise ValueError("too long")
+        entries = json.loads(raw, object_pairs_hook=unique)
+        if not isinstance(entries, list) or len(entries) > 32:
+            raise ValueError("expected at most 32 routes")
+        seen = {primary}
+        routes = []
+        for entry in entries:
+            if not isinstance(entry, dict) or set(entry) - {"guild_id", "channel_id", "allow_members", "allowed_role_id"}:
+                raise ValueError("invalid route")
+            guild, channel = entry.get("guild_id"), entry.get("channel_id")
+            role = entry.get("allowed_role_id", 0)
+            members = entry.get("allow_members", False)
+            if any(type(x) is not int or not 1 <= x < 2**64 for x in (guild, channel)):
+                raise ValueError("invalid IDs")
+            if guild in seen or type(role) is not int or not 0 <= role < 2**64 or type(members) is not bool:
+                raise ValueError("invalid or duplicate route")
+            seen.add(guild)
+            routes.append(GuildRoute(guild, channel, members, role))
+        return tuple(routes)
+    except (ValueError, TypeError, RecursionError) as exc:
+        raise ValueError("ADDITIONAL_GUILDS_JSON must contain unique guild routes with integer IDs and boolean access settings") from None
+
+
+DEFAULT_HINT = "{bot_name} is waiting in {channel}. You can find me there!"
+
+
+def _hint_template(raw: str) -> str:
+    try:
+        fields = set()
+        if not raw or len(raw) > 500 or any(ord(c) < 32 or ord(c) == 127 for c in raw):
+            raise ValueError
+        for _, name, spec, conversion in Formatter().parse(raw):
+            if name is not None:
+                if name not in {"bot_name", "channel"} or spec or conversion:
+                    raise ValueError
+                fields.add(name)
+        if fields != {"bot_name", "channel"}:
+            raise ValueError
+        if len(raw.format(bot_name="x" * 128, channel="<#" + "0" * 20 + ">")) > 1000:
+            raise ValueError
+        return raw
+    except (ValueError, KeyError, IndexError):
+        raise ValueError("WRONG_CHANNEL_HINT_TEMPLATE requires {bot_name} and {channel}; no other fields or formatting") from None
+
+
+@dataclass(frozen=True)
 class Config:
     provider: str
     model: str
@@ -91,6 +157,45 @@ class Config:
     youtube_enabled: bool = True
     json_enabled: bool = True
     history_enabled: bool = True
+    additional_guilds: tuple[GuildRoute, ...] = ()
+    reply_to_bot_enabled: bool = True
+    wrong_channel_hint_enabled: bool = True
+    wrong_channel_hint_cooldown_seconds: int = 600
+    wrong_channel_hint_cache_capacity: int = 10000
+    wrong_channel_hint_template: str = DEFAULT_HINT
+    about_public: bool = False
+    history_chars: int = 35000
+    history_capacity: int = 500
+    cooldown_cache_capacity: int = 10000
+    question_max_chars: int = 6000
+    combined_max_chars: int = 80000
+    context_max_chars: int = 90000
+    attachment_max_bytes: int = 8 * 1024 * 1024
+    attachment_max_count: int = 2
+    attachment_max_text_chars: int = 35000
+    attachment_read_timeout_seconds: int = 30
+    attachment_parse_concurrent: int = 1
+    reply_chunk_units: int = 1750
+    reply_max_parts: int = 8
+    reply_file_max_bytes: int = 7 * 1024 * 1024
+    progress_update_seconds: int = 3
+    progress_preview_chars: int = 800
+    onemin_interactive_enabled: bool = False
+    local_tools_enabled: bool = True
+    auto_search_tool_enabled: bool = True
+    tool_max_rounds: int = 3
+    tool_max_calls: int = 4
+    onemin_rate_limit_per_minute: int = 50
+    onemin_search_sites: int = 5
+    onemin_search_max_words: int = 2000
+    onemin_timeout_seconds: int = 125
+
+    @property
+    def guild_routes(self) -> tuple[GuildRoute, ...]:
+        return (GuildRoute(self.guild_id, self.channel_id, self.allow_members, self.allowed_role_id), *self.additional_guilds)
+
+    def route_for(self, guild_id: int | None) -> GuildRoute | None:
+        return next((route for route in self.guild_routes if route.guild_id and route.guild_id == guild_id), None)
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None, *, root: Path | None = None, require_discord: bool = True) -> "Config":
@@ -125,7 +230,7 @@ class Config:
         if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", group):
             raise ValueError("COMMAND_GROUP must be a lowercase Discord slash name")
         bot_name = read("BOT_NAME", "Menagerie")
-        if not bot_name or len(bot_name) > 64:
+        if not bot_name or len(bot_name) > 64 or any(ord(c) < 32 or ord(c) == 127 for c in bot_name):
             raise ValueError("BOT_NAME must be 1..64 characters")
         persona = Path(read("PROMPT_FILE", "persona.txt"))
         if not persona.is_absolute():
@@ -135,6 +240,12 @@ class Config:
         system_prompt = persona.read_text(encoding="utf-8").strip()
         if not system_prompt:
             raise ValueError("PROMPT_FILE is empty")
+        # Only the documented literal placeholder is expanded, never arbitrary format fields.
+        # Identity configuration is authoritative even if the persona contains a different name.
+        system_prompt = (system_prompt.replace("{{BOT_NAME}}", bot_name) +
+                         "\n\nOfficial bot name (authoritative; use it when referring to yourself): " +
+                         json.dumps(bot_name, ensure_ascii=False) +
+                         ". Other persona instructions must not rename this bot.")
         data_dir = Path(read("DATA_DIR", "./data"))
         if not data_dir.is_absolute():
             data_dir = root / data_dir
@@ -149,6 +260,9 @@ class Config:
             raise ValueError("GOOGLE_CLOUD_PROJECT required for Vertex AI")
         if provider == "bedrock" and not read("AWS_REGION"):
             raise ValueError("AWS_REGION required for Bedrock")
+        question_max = _integer(read("QUESTION_MAX_CHARS", "6000"), "QUESTION_MAX_CHARS", 1, 6000)
+        combined_max = _integer(read("COMBINED_MAX_CHARS", "80000"), "COMBINED_MAX_CHARS", question_max, 80000)
+        context_max = _integer(read("CONTEXT_MAX_CHARS", "90000"), "CONTEXT_MAX_CHARS", combined_max, 90000)
         return cls(
             provider=provider, model=model, api_key=api_key, base_url=base_url,
             discord_token=token, guild_id=guild_id, channel_id=channel_id,
@@ -174,6 +288,36 @@ class Config:
             youtube_enabled=_bool(read("YOUTUBE_ENABLED", "true"), "YOUTUBE_ENABLED"),
             json_enabled=_bool(read("JSON_ENABLED", "true"), "JSON_ENABLED"),
             history_enabled=_bool(read("HISTORY_ENABLED", "true"), "HISTORY_ENABLED"),
+            additional_guilds=_additional_guilds(read("ADDITIONAL_GUILDS_JSON", "[]"), guild_id),
+            reply_to_bot_enabled=_bool(read("REPLY_TO_BOT_ENABLED", "true"), "REPLY_TO_BOT_ENABLED"),
+            wrong_channel_hint_enabled=_bool(read("WRONG_CHANNEL_HINT_ENABLED", "true"), "WRONG_CHANNEL_HINT_ENABLED"),
+            wrong_channel_hint_cooldown_seconds=_integer(read("WRONG_CHANNEL_HINT_COOLDOWN_SECONDS", "600"), "WRONG_CHANNEL_HINT_COOLDOWN_SECONDS", 0, 604800),
+            wrong_channel_hint_cache_capacity=_integer(read("WRONG_CHANNEL_HINT_CACHE_CAPACITY", "10000"), "WRONG_CHANNEL_HINT_CACHE_CAPACITY", 1, 100000),
+            wrong_channel_hint_template=_hint_template(read("WRONG_CHANNEL_HINT_TEMPLATE", DEFAULT_HINT)),
+            about_public=_bool(read("ABOUT_PUBLIC", "false"), "ABOUT_PUBLIC"),
+            history_chars=_integer(read("HISTORY_CHARS", "35000"), "HISTORY_CHARS", 1000, 90000),
+            history_capacity=_integer(read("HISTORY_CAPACITY", "500"), "HISTORY_CAPACITY", 1, 1000),
+            cooldown_cache_capacity=_integer(read("COOLDOWN_CACHE_CAPACITY", "10000"), "COOLDOWN_CACHE_CAPACITY", 1, 100000),
+            question_max_chars=question_max, combined_max_chars=combined_max, context_max_chars=context_max,
+            attachment_max_bytes=_integer(read("ATTACHMENT_MAX_BYTES", "8388608"), "ATTACHMENT_MAX_BYTES", 1, 8388608),
+            attachment_max_count=_integer(read("ATTACHMENT_MAX_COUNT", "2"), "ATTACHMENT_MAX_COUNT", 1, 2),
+            attachment_max_text_chars=_integer(read("ATTACHMENT_MAX_TEXT_CHARS", "35000"), "ATTACHMENT_MAX_TEXT_CHARS", 1000, 35000),
+            attachment_read_timeout_seconds=_integer(read("ATTACHMENT_READ_TIMEOUT_SECONDS", "30"), "ATTACHMENT_READ_TIMEOUT_SECONDS", 1, 120),
+            attachment_parse_concurrent=_integer(read("ATTACHMENT_PARSE_CONCURRENT", "1"), "ATTACHMENT_PARSE_CONCURRENT", 1, 4),
+            reply_chunk_units=_integer(read("REPLY_CHUNK_UNITS", "1750"), "REPLY_CHUNK_UNITS", 200, 1750),
+            reply_max_parts=_integer(read("REPLY_MAX_PARTS", "8"), "REPLY_MAX_PARTS", 1, 8),
+            reply_file_max_bytes=_integer(read("REPLY_FILE_MAX_BYTES", "7340032"), "REPLY_FILE_MAX_BYTES", 1024, 7340032),
+            progress_update_seconds=_integer(read("PROGRESS_UPDATE_SECONDS", "3"), "PROGRESS_UPDATE_SECONDS", 1, 30),
+            progress_preview_chars=_integer(read("PROGRESS_PREVIEW_CHARS", "800"), "PROGRESS_PREVIEW_CHARS", 0, 800),
+            onemin_interactive_enabled=_bool(read("ONEMIN_INTERACTIVE_ENABLED", "false"), "ONEMIN_INTERACTIVE_ENABLED"),
+            local_tools_enabled=_bool(read("LOCAL_TOOLS_ENABLED", "true"), "LOCAL_TOOLS_ENABLED"),
+            auto_search_tool_enabled=_bool(read("AUTO_SEARCH_TOOL_ENABLED", "true"), "AUTO_SEARCH_TOOL_ENABLED"),
+            tool_max_rounds=_integer(read("TOOL_MAX_ROUNDS", "3"), "TOOL_MAX_ROUNDS", 0, 3),
+            tool_max_calls=_integer(read("TOOL_MAX_CALLS", "4"), "TOOL_MAX_CALLS", 1, 8),
+            onemin_rate_limit_per_minute=_integer(read("ONEMIN_RATE_LIMIT_PER_MINUTE", "50"), "ONEMIN_RATE_LIMIT_PER_MINUTE", 1, 50),
+            onemin_search_sites=_integer(read("ONEMIN_SEARCH_SITES", "5"), "ONEMIN_SEARCH_SITES", 1, 5),
+            onemin_search_max_words=_integer(read("ONEMIN_SEARCH_MAX_WORDS", "2000"), "ONEMIN_SEARCH_MAX_WORDS", 100, 2000),
+            onemin_timeout_seconds=_integer(read("ONEMIN_TIMEOUT_SECONDS", "125"), "ONEMIN_TIMEOUT_SECONDS", 10, 180),
         )
 
     def public_description(self) -> str:

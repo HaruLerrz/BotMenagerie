@@ -1,6 +1,6 @@
 # Provider adapters / API 供應商
 
-The items below describe **v0.2.0.dev1 development adapter implementations**, not live integration certification. The base protocols were checked against official documentation on 2026-12-14; model-specific restrictions and the actual availability of regions/models remain to be tested by operators. Only the `onemin` adapter has a new **mock-tested** remote image/document/Unified-search path. Local text/XLSX extraction works across text adapters. Other native multimodal paths, local function tools, streaming and audio remain pending.
+The items below describe **v0.2.0.dev2 development adapter implementations**, not live integration certification. The base protocols were checked against official documentation on 2026-12-14; model-specific restrictions and the actual availability of regions/models remain to be tested by operators. Only the `onemin` adapter has a new **mock-tested** remote image/document/Unified-search path. Local text/XLSX extraction works across text adapters. The 1min.AI adapter also has opt-in, mock-tested text SSE streaming and allowlisted calculator/current-time/model-requested search tools. Native multimodal/tool/streaming support for other adapters and audio remain pending.
 
 | Service / 服務 | `PROVIDER` | Transport / 方式 | Configuration / 設定 | Status / 狀態 |
 | --- | --- | --- | --- | --- |
@@ -24,7 +24,7 @@ The items below describe **v0.2.0.dev1 development adapter implementations**, no
 2. Azure Foundry accepts a resource-specific `/openai/v1` URL; a **deployment name** (not necessarily a base model name) goes into `MODEL`.
 3. AWS Bedrock uses regional IAM credentials, not a generic API key. Vertex AI uses Application Default Credentials. A Docker image does not automatically inherit host cloud credentials.
 4. `BASE_URL` requires HTTPS by default. Plain HTTP is allowed on loopback for self-hosted providers. To use a Docker host's local Ollama/LM Studio server at `host.docker.internal`, set `ALLOW_INSECURE_HTTP=true` deliberately and **never** transmit internet API credentials over plaintext HTTP.
-5. `onemin` alone uses its additional `/api/assets` and `/api/chat-with-ai` endpoints for supported remote media, search and YouTube URLs. It never fetches URLs supplied by a model. Enabling web search or uploading remote assets may add cost. Automatic web mode uses freshness-keyword routing, not the prior model-selected tool mechanism.
+5. `onemin` alone uses its additional `/api/assets` and `/api/chat-with-ai` endpoints for supported remote media, search and YouTube URLs. It never fetches URLs supplied by a model. Enabling web search or uploading remote assets may add cost. Automatic web mode uses freshness-keyword routing by default. Compatible models can opt into `ONEMIN_INTERACTIVE_ENABLED=true` and `AUTO_SEARCH_TOOL_ENABLED=true` to request at most one Unified search from the ordinary text route. `web=off` never exposes the web tool. Native tool calling and SSE are model-dependent, not blanket 1min.AI guarantees.
 6. Other providers retain conservative text-only remote capability flags. `json_output=true` rejects invalid/duplicate-key objects. For `onemin` Unified mode only, a valid object is returned as-is; otherwise at most one additional JSON-formatting API call is made. It is not schema enforcement or a full semantic guarantee. Search-source metadata is a separate Discord attachment in JSON mode.
 
 ## Official documentation checked
@@ -39,3 +39,7 @@ The items below describe **v0.2.0.dev1 development adapter implementations**, no
 - [Anthropic Messages](https://docs.anthropic.com/en/api/messages)
 
 Official documentation for compatible gateways should be rechecked against current provider SDK changes before claiming live support.
+
+## Optional 1min.AI interactive route
+
+`ONEMIN_INTERACTIVE_ENABLED=false` is the backward-compatible default. Explicitly enable it only after checking the selected model's SSE and native function-call support. `LOCAL_TOOLS_ENABLED` controls calculator and configured-timezone access; `AUTO_SEARCH_TOOL_ENABLED` controls model-requested search. `TOOL_MAX_ROUNDS` and `TOOL_MAX_CALLS` bound the loop. Local tools cannot run shell commands, arbitrary Python, filesystem operations or network requests. The web tool accepts an empty object and can only escalate to the fixed Unified adapter; it cannot supply arbitrary URLs. All 1min.AI calls share the configured local rolling rate gate, including text requests, tool rounds, uploads, Unified and JSON formatting. A single local quota attempt can therefore involve several provider requests, each potentially billed by the provider. Tool-loop failure, malformed SSE and incomplete JSON are not silently retried. Real upstream credentials were not used for these tests.

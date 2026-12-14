@@ -22,14 +22,17 @@
 - [x] Provider-level image/file/web/YouTube flags and independent administrator switches; per-model refinements and other modalities remain pending.
 - [x] Validated JSON object and at-most-one 1min.AI Unified formatter stage; native per-model JSON Schema still pending.
 - [ ] Better cancellation/error reporting, cost/time budget limits and controlled rate gates.
-- [ ] Discord reply-to-bot with mention and relevant channel permissions.
+- [x] Configurable identity, independent guild routes, zero-AI wrong-channel hints and per-source-channel cooldown, plus same-channel reply-to-bot routing; simulated Discord event tests.
+- [x] Opt-in 1min.AI text SSE, bounded calculator/current-time tools and one model-requested search escalation; mock tests only.
+- [x] Configurable runtime limits, environment template and safe opt-in formatting, long-reply splitting/attachment fallback and text truncation labeling.
+- [ ] Real Discord SDK registration and gateway behavior for the updated feature set; real provider/model compatibility.
 - [ ] Integration test matrix with permitted real API keys, minimal spend, logged request metadata not sensitive payloads.
 
 ## v0.3 — Public-release readiness (planned)
 
 - [ ] First-run configurator / interactive wizard with validated defaults and no key disclosure.
 - [ ] Multiple personas/commands with explicit access/feature controls.
-- [ ] CI tests for Python 3.11/3.12 across Windows, macOS and Ubuntu; Docker/ARM64 smoke tests.
+- [ ] Local Python 3.11/3.12 verification across Windows, macOS and Linux; Docker/ARM64 smoke tests. GitHub-hosted CI is not the default execution path.
 - [ ] Full documentation, minimal-permission templates, security policy and release license scan.
 - [ ] Create **new** public GitHub repository only after owner's approval and final privacy/security review.
 

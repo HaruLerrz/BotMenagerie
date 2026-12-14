@@ -4,7 +4,7 @@
 
 繁體中文使用說明見下方；[English quickstart](docs/README.en.md) | [Provider matrix](docs/PROVIDERS.md) | [Architecture](docs/ARCHITECTURE.md) | [Deployment](docs/DEPLOY.md) | [Roadmap](docs/ROADMAP.md)
 
-> **Development preview v0.2.0.dev1** — v0.1 multi-provider text kernel plus mock-tested optional 1min.AI Unified media/search and bounded local files; not a production-ready multimodal release. This package has **not been published publicly or live-tested with paid provider credentials**. Provider support means an adapter is implemented and mock-tested, not that every model, tool or region has been verified.
+> **Development preview v0.2.0.dev2** — multi-provider text kernel, optional 1min.AI media/search/interactive tools, and configurable Discord routing; not a production-ready multimodal release. This package has **not been published publicly or live-tested with paid provider credentials**. Provider support means an adapter is implemented and mock-tested, not that every model, tool or region has been verified.
 
 ## 設計目的
 
@@ -26,7 +26,19 @@
 - 可設定 `EXTRA_ENABLED` 總開關及 `SEARCH_ENABLED`、`ATTACHMENTS_ENABLED`、`YOUTUBE_ENABLED`、`JSON_ENABLED`、`HISTORY_ENABLED` 個別開關；不支援的能力在扣除本機每日額度前拒絕。
 - 對其他供應商不假定有圖片／遠端文件／內建搜尋能力。本機可解析的文字和 XLSX 仍可作為一般文字輸入。
 
-**後續階段：**跨供應商原生多模態、模型函式工具、原生 JSON Schema、串流輸出、YouTube 結果的真實帳號核對、回覆 Bot 而未提及、多角色同時運作，以及跨平台 Docker／ARM64 實機驗收。
+**v0.2.0.dev2 新增：**
+
+- 以 `BOT_NAME` 為正式自稱；角色檔可使用 `{{BOT_NAME}}`，固定回覆、提示、進度與使用指南採同一名稱。`COMMAND_GROUP` 可獨立設定。模型輸出仍可能不遵從角色指令。
+- `ADDITIONAL_GUILDS_JSON` 可為額外伺服器各自指定一個頻道及角色權限。預設 owner-only；不會繼承其他伺服器的開放設定。
+- 錯誤頻道直接提及時，以本地固定文字指引授權且實際可檢視／傳訊的指定頻道。每個使用者、來源頻道與伺服器各自計算 CD，不使用 AI 或扣本機提問額度。錯誤頻道的 slash 指令提示為私人訊息，獨立於公開提示 CD。
+- 指定頻道支援直接提及及同頻道回覆 Bot；未提及的回覆需 `MESSAGE_CONTENT_INTENT=true`（同時在 Discord Developer Portal 啟用）和 `REPLY_TO_BOT_ENABLED=true`。
+- 長回覆依 UTF-16 安全分段；無法保留完整格式時附原始文字檔。普通文字達輸出上限時保留已取得的內容並提示可追問；不完整 JSON 不作成功檔案交付。
+- `PROVIDER=onemin` 且 `ONEMIN_INTERACTIVE_ENABLED=true` 時可選擇原生串流文字、基本算術、設定時區的時間工具，以及模型主動要求的一次搜尋升級。僅對相容模型啟用；額外 API 呼叫可能另計費，沒有自動重試。既有 Unified 媒體／搜尋路徑不因工具設定改寫。
+- 依用途整理 `.env.example`；冷卻、容量、記憶、附件、分段、預覽、工具輪次等行為上限可設定，仍保留安全及協定上界。`botmenagerie organize-env` 為只讀預覽，`botmenagerie organize-env --apply` 才進行保留原始賦值的備份與原子重排；缺少的設定僅列註解，避免變更既有行為。
+
+完整設定及驗證方式見 [設定與本機測試](docs/CONFIGURATION.md)。
+
+**後續階段：**跨供應商原生多模態／函式工具／串流、原生 JSON Schema、真實 Discord 與 API 帳戶驗收、多角色同時運作，以及跨平台 Docker／ARM64 實機驗收。
 
 ## 快速開始（Windows）
 
@@ -48,7 +60,7 @@
    .\.venv\Scripts\botmenagerie.exe run
    ```
 
-5. 邀請 Discord Bot 到測試伺服器，授予 View Channel、Send Messages、Use Application Commands 及 Attach Files（長回覆與 JSON 會附檔）；在指定頻道測試 `/<COMMAND_GROUP> ask`（搜尋與遠端附件僅在對應 provider 支援時可用）。應先用擁有者身分測試。
+5. 邀請 Discord Bot 到測試伺服器，授予 View Channel、Send Messages、Read Message History、Use Application Commands 及 Attach Files（長回覆與 JSON 會附檔）；在指定頻道測試 `/<COMMAND_GROUP> ask`（搜尋與遠端附件僅在對應 provider 支援時可用）。應先用擁有者身分測試。
 
 API 帳單由你選擇的供應商管理，`/usage` 顯示的是**呼叫次數**，不是模型 Credits 或費用。
 

@@ -13,6 +13,7 @@ from .config import Config
 from .providers import Message, Provider, Reply
 from .assets import InputFile, prepare_files, AttachmentError
 from .web_evidence import web_requested, FRESH, YOUTUBE
+from .routing import authorized
 
 
 class BusyError(Exception):
@@ -108,30 +109,34 @@ class Runtime:
         self.cfg = cfg
         self.provider = provider
         self.quota = quota or Quota(cfg.data_dir / "usage.sqlite3", timezone_name=cfg.timezone_name)
-        self.history = History(turns=cfg.history_turns, ttl=cfg.history_ttl_seconds)
+        self.history = History(turns=cfg.history_turns, ttl=cfg.history_ttl_seconds,
+                               max_chars=cfg.history_chars, capacity=cfg.history_capacity)
+        self._parse_gate = asyncio.Semaphore(cfg.attachment_parse_concurrent)
         self._active: set[int] = set()
         self._last: OrderedDict[int, float] = OrderedDict()
 
     def authorized(self, guild_id: int | None, channel_id: int | None, user_id: int, roles: set[int]) -> bool:
-        if (guild_id, channel_id) != (self.cfg.guild_id, self.cfg.channel_id):
-            return False
-        if user_id == self.cfg.owner_id:
-            return True
-        return self.cfg.allow_members and (self.cfg.allowed_role_id == 0 or self.cfg.allowed_role_id in roles)
+        return authorized(self.cfg, guild_id, channel_id, user_id, roles)
+
+    def reset(self, guild_id: int, channel_id: int, user_id: int) -> None:
+        # A running request must not resurrect freshly cleared context.
+        if user_id in self._active:
+            raise BusyError("Wait for the current answer before resetting context.")
+        self.history.reset(guild_id, channel_id, user_id)
 
     async def ask(self, *, guild_id: int, channel_id: int, user_id: int, private: bool,
                   question: str, json_output: bool = False, role_ids: set[int] | None = None,
-                  files: tuple[InputFile, ...] = (), web: str = "auto") -> Reply:
+                  files: tuple[InputFile, ...] = (), web: str = "auto", progress=None, load_files=None) -> Reply:
         if not self.authorized(guild_id, channel_id, user_id, role_ids or set()):
             raise AccessError("Not authorized")
         question = question.strip()
-        if not question or len(question) > 6000:
-            raise RequestError("Question must be 1..6000 characters")
+        if not question or len(question) > self.cfg.question_max_chars:
+            raise RequestError(f"Question must be 1..{self.cfg.question_max_chars} characters")
         if web not in ("auto", "on", "off"):
             raise RequestError("Invalid web mode")
         if json_output and not self.cfg.json_enabled:
             raise RequestError("JSON output is disabled by the administrator")
-        if files and not (self.cfg.extra_enabled and self.cfg.attachments_enabled):
+        if (files or load_files is not None) and not (self.cfg.extra_enabled and self.cfg.attachments_enabled):
             raise RequestError("Attachments are disabled by the administrator")
         youtube = bool(YOUTUBE.search(question))
         if youtube and not (self.cfg.extra_enabled and self.cfg.youtube_enabled):
@@ -148,50 +153,81 @@ class Runtime:
         # Auto is capability-gated; when search is unavailable it remains a text request.
         use_web = (self.cfg.extra_enabled and self.cfg.search_enabled and caps.web_search
                    and web_requested(web, question))
-        try:
-            prepared = await asyncio.to_thread(prepare_files, files)
-        except AttachmentError as exc:
-            raise RequestError(str(exc)) from exc
-        for file in prepared.remote:
-            suffix = file.name.rsplit('.', 1)[-1].lower()
-            image = suffix in ('png', 'jpg', 'jpeg', 'webp', 'gif')
-            if image and not caps.images or not image and not caps.documents:
-                raise RequestError("This provider cannot process the attached media")
-        combined = question + ('\n\n' + prepared.local_text if prepared.local_text else '')
-        if len(combined) > 80_000:
-            raise RequestError("Combined question and attachments exceed limit")
-        use_advanced = bool(prepared.remote or use_web or youtube)
-        if use_advanced and not callable(getattr(self.provider, 'complete_advanced', None)):
-            raise RequestError("Provider has no advanced request route")
+        # Gate before CPU-heavy parsing and any provider calls, including for invalid files.
         now = time.monotonic()
         if user_id in self._active or len(self._active) >= self.cfg.max_concurrent:
             raise BusyError("Service is currently busy")
         if now - self._last.get(user_id, -1e12) < self.cfg.cooldown_seconds:
             raise BusyError("Cooldown in effect")
         self._active.add(user_id)
-        self._last[user_id] = now
-        self._last.move_to_end(user_id)
-        while len(self._last) > 10000:
-            self._last.popitem(last=False)
         try:
+            # The Discord transport supplies a loader so attachment downloads are also
+            # subject to the request concurrency gate, not just parsing and generation.
+            if load_files is not None:
+                if files:
+                    raise RequestError("Use one attachment input route")
+                files = await load_files()
+            try:
+                options = dict(max_count=self.cfg.attachment_max_count,
+                               max_bytes=self.cfg.attachment_max_bytes,
+                               max_text_chars=self.cfg.attachment_max_text_chars)
+                if files:
+                    async with self._parse_gate:
+                        # Retain the bounded parser slot until the worker completes even if cancelled.
+                        worker = asyncio.create_task(asyncio.to_thread(prepare_files, files, **options))
+                        try:
+                            prepared = await asyncio.shield(worker)
+                        except asyncio.CancelledError:
+                            try:
+                                await worker
+                            except Exception:
+                                pass
+                            raise
+                else:
+                    prepared = prepare_files(files, **options)
+            except AttachmentError as exc:
+                raise RequestError(str(exc)) from exc
+            for file in prepared.remote:
+                suffix = file.name.rsplit('.', 1)[-1].lower()
+                image = suffix in ('png', 'jpg', 'jpeg', 'webp', 'gif')
+                if (image and not caps.images) or (not image and not caps.documents):
+                    raise RequestError("This provider cannot process the attached media")
+            combined = question + ('\n\n' + prepared.local_text if prepared.local_text else '')
+            if len(combined) > self.cfg.combined_max_chars:
+                raise RequestError("Combined question and attachments exceed limit")
+            use_advanced = bool(prepared.remote or use_web or youtube)
+            if use_advanced and not callable(getattr(self.provider, 'complete_advanced', None)):
+                raise RequestError("Provider has no advanced request route")
             history_key = (guild_id, channel_id, user_id, private)
             context = self.history.get(history_key) if self.cfg.history_enabled else []
             # Trim old rounds, not the current question, to stay below provider budget.
-            while context and sum(len(m.content) for m in context) + len(combined) > 90_000:
+            while context and sum(len(m.content) for m in context) + len(combined) > self.cfg.context_max_chars:
                 context = context[2:]
             if not self.quota.reserve(user_id, self.cfg.user_daily_limit, self.cfg.group_daily_limit):
                 raise QuotaError("Daily request limit reached")
+            self._last[user_id] = time.monotonic()
+            self._last.move_to_end(user_id)
+            while len(self._last) > self.cfg.cooldown_cache_capacity:
+                self._last.popitem(last=False)
             if use_advanced:
                 answer = await self.provider.complete_advanced(
                     self.cfg.system_prompt, context, combined,
                     web=use_web, files=prepared.remote, json_output=json_output)
             else:
                 system = self.cfg.system_prompt
-                if web == "auto" and FRESH.search(question) and not use_web:
+                interactive = (self.cfg.onemin_interactive_enabled and self.cfg.provider == "onemin"
+                               and callable(getattr(self.provider, "complete_interactive", None)))
+                auto_tool = (web == "auto" and self.cfg.extra_enabled and self.cfg.search_enabled
+                             and self.cfg.auto_search_tool_enabled and caps.web_search and self.cfg.tool_max_rounds > 0)
+                if web == "off" or (not use_web and not (interactive and auto_tool) and FRESH.search(question)):
                     system += ("\nNo live search is available for this request. "
                                "Do not claim to have checked current information or cite invented sources.")
-                answer = await self.provider.complete(system, context, combined,
-                                                      json_output=json_output)
+                if interactive:
+                    answer = await self.provider.complete_interactive(system, context, combined,
+                        auto_web=auto_tool, json_output=json_output, progress=None if json_output else progress)
+                else:
+                    answer = await self.provider.complete(system, context, combined,
+                                                          json_output=json_output)
             if self.cfg.history_enabled:
                 self.history.add(history_key, combined +
                                  ('\n[Remote attachment bytes are not retained]' if prepared.remote else ''),

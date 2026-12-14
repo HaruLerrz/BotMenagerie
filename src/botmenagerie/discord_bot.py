@@ -1,12 +1,15 @@
-"""Discord transport only; never touches provider secrets or user content logs."""
+"""Discord transport; routing and identity come from operator configuration."""
+import asyncio
 import io
 import logging
-import asyncio
+import re
+import time
 
 from .config import Config
 from .providers import ProviderError, Reply, create_provider
 from .runtime import AccessError, BusyError, QuotaError, RequestError, Runtime
 from .assets import InputFile, MAX_ATTACHMENTS, MAX_FILE_BYTES
+from .routing import HintCooldown, hint_destination, strip_bot_mentions
 from .web_evidence import evidence_json
 
 log = logging.getLogger("botmenagerie")
@@ -16,8 +19,13 @@ def _utf16units(text: str) -> int:
     return len(text.encode("utf-16-le")) // 2
 
 
+def display_name(name: str) -> str:
+    # Treat operator-provided names as literal text, not Discord markdown or mentions.
+    return re.sub(r"([\\`*_~|>\[\]#])", r"\\\1", name).replace("@", "@\u200b").replace("<", "<\u200b")
+
+
 def message_payload(reply: Reply, json_output: bool = False) -> tuple[str, tuple[str, bytes] | None]:
-    """Keep replies in one message or attach lossless UTF-8 content (Discord 2000-unit limit)."""
+    """Legacy single-message helper; JSON stays intact."""
     if json_output:
         return "Valid JSON object attached.", ("answer.json", reply.text.encode("utf-8"))
     if _utf16units(reply.text) <= 1800:
@@ -26,26 +34,117 @@ def message_payload(reply: Reply, json_output: bool = False) -> tuple[str, tuple
 
 
 def search_attachment(reply: Reply) -> tuple[str, bytes] | None:
-    """Metadata sidecar for JSON mode; never corrupt the user's requested JSON schema."""
     if reply.search_status is None:
         return None
     return ('search-sources.json', evidence_json(reply.sources, reply.search_status, reply.search_entries))
 
 
-async def read_files(attachments) -> tuple[InputFile, ...]:
-    """Only read Discord-attached bytes (not URLs chosen by an AI model)."""
-    if len(attachments) > MAX_ATTACHMENTS:
-        raise RequestError('At most two attachments are supported')
+def _split_text(text: str, limit: int, max_parts: int) -> list[str] | None:
+    """Lossless line-boundary splitting; attach complex/oversized markdown intact."""
+    if _utf16units(text) <= limit:
+        return [text]
+    if any(marker in text for marker in ('```', '~~~', '|')):
+        return None
+    chunks = []
+    current = ''
+    for line in text.splitlines(keepends=True):
+        if _utf16units(line) > limit:
+            return None
+        if _utf16units(current + line) > limit:
+            chunks.append(current)
+            current = ''
+        current += line
+    if current:
+        chunks.append(current)
+    if not chunks or len(chunks) > max_parts or ''.join(chunks) != text:
+        return None
+    return chunks
+
+
+def render_reply(cfg: Config, reply: Reply, *, json_output: bool = False) -> tuple[list[str], list[tuple[str, bytes]]]:
+    name = display_name(cfg.bot_name)
+    # Provider model strings are operator supplied; truncate only header, never reply body.
+    model = display_name(cfg.model[:64])
+    header = f'**{name} · {model}**'
+    if reply.truncated:
+        header += '\n(Output limit reached; ask to continue.)'
+    # Header length (including astral characters/escaping) is measured in UTF-16.
+    limit = min(cfg.reply_chunk_units, 2000 - _utf16units(header) - 24)
+    if json_output:
+        if reply.truncated:
+            raise ProviderError('Incomplete JSON response')
+        content, file = 'Valid JSON object attached.', ('answer.json', reply.text.encode('utf-8'))
+        files = [file]
+        sidecar = search_attachment(reply)
+        if sidecar:
+            files.append(sidecar)
+    else:
+        chunks = _split_text(reply.text, limit, cfg.reply_max_parts) if limit > 0 else None
+        if chunks:
+            return ([f'{header}\n{chunk}' if len(chunks) == 1 else
+                     f'{header} · {n}/{len(chunks)}\n{chunk}' for n, chunk in enumerate(chunks, 1)], [])
+        content, files = 'Full reply attached.', [('answer.txt', reply.text.encode('utf-8'))]
+    if any(len(data) > cfg.reply_file_max_bytes for _, data in files):
+        raise RequestError('Reply exceeds the configured attachment limit; ask for a smaller output.')
+    return [header + '\n' + content], files
+
+
+async def read_files(attachments, cfg: Config | None = None) -> tuple[InputFile, ...]:
+    """Read only explicitly supplied Discord attachments; enforce both declared and actual size."""
+    max_count = cfg.attachment_max_count if cfg else MAX_ATTACHMENTS
+    max_bytes = cfg.attachment_max_bytes if cfg else MAX_FILE_BYTES
+    timeout = cfg.attachment_read_timeout_seconds if cfg else 30
+    if len(attachments) > max_count:
+        raise RequestError(f'At most {max_count} attachments are supported')
+    if any(attachment.size > max_bytes for attachment in attachments):
+        raise RequestError('Attachment exceeds 8 MiB' if max_bytes == MAX_FILE_BYTES else 'Attachment exceeds configured byte limit')
     files = []
     for attachment in attachments:
-        if attachment.size > MAX_FILE_BYTES:
-            raise RequestError('Attachment exceeds 8 MiB')
         try:
-            data = await asyncio.wait_for(attachment.read(), timeout=30)
+            data = await asyncio.wait_for(attachment.read(), timeout=timeout)
         except (asyncio.TimeoutError, OSError) as exc:
             raise RequestError('Unable to read attachment') from exc
+        if not isinstance(data, bytes) or len(data) > max_bytes:
+            raise RequestError('Attachment exceeds configured byte limit or is invalid')
         files.append(InputFile(attachment.filename, data))
     return tuple(files)
+
+
+def _role_ids(user):
+    return {r.id for r in getattr(user, 'roles', [])}
+
+
+def visible_hint(cfg: Config, guild, channel_id, user) -> str | None:
+    """Don't disclose a target channel the actor cannot actually view/use in Discord."""
+    if guild is None or getattr(user, 'bot', False):
+        return None
+    destination = hint_destination(cfg, guild.id, channel_id, user.id, _role_ids(user))
+    if destination is None:
+        return None
+    target = guild.get_channel(destination)
+    if target is None:
+        return None
+    try:
+        perms = target.permissions_for(user)
+    except (AttributeError, TypeError):
+        return None
+    if not perms.view_channel or not perms.send_messages:
+        return None
+    return cfg.wrong_channel_hint_template.format(bot_name=display_name(cfg.bot_name), channel=f'<#{destination}>')
+
+
+async def reply_to_this_bot(message, bot_id: int, *, message_type, http_exception) -> bool:
+    """Follow only a same-channel explicit reply reference; never read another channel."""
+    ref = message.reference
+    if not ref or ref.channel_id != message.channel.id or not ref.message_id:
+        return False
+    target = ref.resolved
+    if target is None:
+        try:
+            target = await message.channel.fetch_message(ref.message_id)
+        except http_exception:
+            return False
+    return isinstance(target, message_type) and target.author.id == bot_id
 
 
 def build_client(cfg: Config, runtime: Runtime | None = None):
@@ -57,6 +156,35 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
 
     runtime = runtime or Runtime(cfg, create_provider(cfg))
     mention_policy = discord.AllowedMentions.none()
+    hint_cd = HintCooldown(cfg.wrong_channel_hint_cooldown_seconds, cfg.wrong_channel_hint_cache_capacity)
+    guilds = [discord.Object(id=route.guild_id) for route in cfg.guild_routes if route.guild_id]
+    name = display_name(cfg.bot_name)
+
+    def progress_writer(edit, *, json_output=False):
+        last = None
+        async def update(text):
+            nonlocal last
+            now = time.monotonic()
+            if json_output or (last is not None and now - last < cfg.progress_update_seconds):
+                return
+            last = now
+            # Plain status plus a bounded preview; never emit JSON fragments.
+            preview = text[:cfg.progress_preview_chars]
+            label = f'**{name} is answering…**' + ('\n' + preview if preview else '')
+            try:
+                await edit(content=label, allowed_mentions=mention_policy)
+            except discord.HTTPException:
+                pass
+        return update
+
+    def file_objects(files):
+        return [discord.File(io.BytesIO(data), filename=filename) for filename, data in files]
+
+    def provider_error_text(exc):
+        # Do not reveal provider bodies, URLs, credentials, or arbitrary exceptions.
+        if str(exc) == 'Response reached the output token limit; JSON is incomplete':
+            return 'No complete JSON object was returned. Ask for a smaller output.'
+        return f'{name} could not get a response from the AI provider. Check settings or try later; no automatic retry.'
 
     class Client(discord.Client):
         def __init__(self):
@@ -68,149 +196,191 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             self.tree = app_commands.CommandTree(self)
 
         async def setup_hook(self):
-            await self.tree.sync(guild=discord.Object(id=cfg.guild_id))
+            for n, guild in enumerate(guilds):
+                try:
+                    await self.tree.sync(guild=guild)
+                except discord.HTTPException as exc:
+                    if n == 0:
+                        raise
+                    log.warning('Additional guild command sync failed; status=%s', exc.status)
 
         async def close(self):
             await runtime.close()
             await super().close()
 
         async def on_ready(self):
-            log.info("Bot connected: provider=%s, guild configured=%s", cfg.provider, bool(cfg.guild_id))
+            log.info('Bot connected: provider=%s, configured guild count=%d', cfg.provider, len(guilds))
 
         async def on_message(self, message):
-            if message.guild is None or message.author.bot or message.webhook_id or message.is_system() or self.user is None:
+            if message.guild is None or message.author.bot or message.webhook_id is not None or message.is_system() or self.user is None:
                 return
-            if not any(m.id == self.user.id for m in message.mentions):
+            gid, cid, uid = message.guild.id, message.channel.id, message.author.id
+            roles = _role_ids(message.author)
+            mentioned = any(m.id == self.user.id for m in message.mentions)
+            if not runtime.authorized(gid, cid, uid, roles):
+                if mentioned:
+                    hint = visible_hint(cfg, message.guild, cid, message.author)
+                    if hint and hint_cd.allow(gid, cid, uid):
+                        try:
+                            await message.reply(hint, mention_author=False, allowed_mentions=mention_policy)
+                        except discord.HTTPException:
+                            log.debug('Wrong-channel hint could not be delivered')
                 return
-            if not runtime.authorized(message.guild.id, message.channel.id, message.author.id,
-                                      {r.id for r in getattr(message.author, "roles", [])}):
+            replying = False
+            if not mentioned and cfg.reply_to_bot_enabled and cfg.message_content_intent and (message.content or message.attachments):
+                replying = await reply_to_this_bot(message, self.user.id, message_type=discord.Message,
+                                                   http_exception=discord.HTTPException)
+            if not (mentioned or replying):
                 return
-            # Discord permits message content access for direct mentions; older clients may need portal intents.
-            question = message.content.replace(f"<@{self.user.id}>", "").replace(f"<@!{self.user.id}>", "").strip()
-            if not question and not message.attachments:
-                return
+            question = strip_bot_mentions(message.content or '', self.user.id)
+            question = question or ('Please analyze the attached files.' if message.attachments else 'Hello!')
+            original = None
             try:
-                files = await read_files(message.attachments)
-                result = await runtime.ask(guild_id=message.guild.id, channel_id=message.channel.id,
-                                           user_id=message.author.id, private=False,
-                                           question=question or 'Please analyze the attached files.', files=files,
-                                           role_ids={r.id for r in getattr(message.author, "roles", [])})
-                content, file = message_payload(result)
-                opts = {"mention_author": False, "allowed_mentions": mention_policy}
-                if file:
-                    if len(file[1]) > 7 * 1024 * 1024:
-                        content, file = "Reply too large to attach.", None
-                    else:
-                        opts["file"] = discord.File(io.BytesIO(file[1]), filename=file[0])
-                await message.reply(content, **opts)
+                if message.attachments and not (cfg.extra_enabled and cfg.attachments_enabled):
+                    raise RequestError('Attachments are disabled by the administrator')
+                if len(question) > cfg.question_max_chars:
+                    raise RequestError(f'Question must be 1..{cfg.question_max_chars} characters')
+                original = await message.reply(f'**{name} is thinking…**', mention_author=False, allowed_mentions=mention_policy)
+                result = await runtime.ask(guild_id=gid, channel_id=cid, user_id=uid,
+                    private=False, question=question, role_ids=roles,
+                    load_files=(lambda: read_files(message.attachments, cfg)) if message.attachments else None,
+                    progress=progress_writer(original.edit))
+                contents, attachments = render_reply(cfg, result)
+                opts = {'allowed_mentions': mention_policy}
+                if attachments:
+                    opts['attachments'] = file_objects(attachments)
+                await original.edit(content=contents[0], **opts)
+                for content in contents[1:]:
+                    await message.channel.send(content, allowed_mentions=mention_policy)
+                return
             except (BusyError, QuotaError, RequestError, AccessError) as exc:
-                await message.reply(str(exc), mention_author=False, allowed_mentions=mention_policy)
-            except ProviderError:
-                log.warning("Provider request failed; content redacted")
-                await message.reply("AI provider could not answer. Check settings or try later.", mention_author=False, allowed_mentions=mention_policy)
+                error = str(exc)
+            except ProviderError as exc:
+                log.warning('Provider request failed; content redacted')
+                error = provider_error_text(exc)
             except Exception as exc:
-                log.warning("Discord message handling failed type=%s", type(exc).__name__)
-                await message.reply("Service error.", mention_author=False, allowed_mentions=mention_policy)
+                log.warning('Discord message handling failed type=%s', type(exc).__name__)
+                error = 'Service error.'
+            try:
+                if original is not None:
+                    await original.edit(content=error, allowed_mentions=mention_policy)
+                else:
+                    await message.reply(error, mention_author=False, allowed_mentions=mention_policy)
+            except discord.HTTPException:
+                log.warning('Discord error reply could not be delivered')
 
     bot = Client()
-    guild = discord.Object(id=cfg.guild_id)
-    group = app_commands.Group(name=cfg.command_group, description=f"{cfg.bot_name} AI commands")
+    group = app_commands.Group(name=cfg.command_group, description=f'{cfg.bot_name} AI commands')
 
     async def allowed(i) -> bool:
-        roles = {r.id for r in getattr(i.user, "roles", [])}
-        if runtime.authorized(i.guild_id, i.channel_id, i.user.id, roles):
+        if runtime.authorized(i.guild_id, i.channel_id, i.user.id, _role_ids(i.user)):
             return True
-        await i.response.send_message("Not available in this channel or to this member.", ephemeral=True)
+        hint = visible_hint(cfg, i.guild, i.channel_id, i.user)
+        # Slash replies are private; don't share the public hint cooldown.
+        await i.response.send_message(hint or 'Not available in this channel or to this member.',
+                                      ephemeral=True, allowed_mentions=mention_policy)
         return False
 
-    @group.command(name="ask", description="Ask the configured AI provider")
-    @app_commands.describe(question="Your question", private="Only you can see this reply",
-                           json_output="Return a validated JSON object as an attachment",
-                           attachment="Optional image, document, spreadsheet or text file",
-                           attachment2="Optional second attachment", web="Search mode: auto, on or off")
-    @app_commands.choices(web=[app_commands.Choice(name="Automatic", value="auto"),
-                               app_commands.Choice(name="Force search", value="on"),
-                               app_commands.Choice(name="No search", value="off")])
-    async def ask(i: discord.Interaction, question: app_commands.Range[str, 1, 6000],
+    @group.command(name='ask', description='Ask the configured AI provider')
+    @app_commands.describe(question='Your question', private='Only you can see this reply',
+                           json_output='Return a validated JSON object as an attachment',
+                           attachment='Optional image, document, spreadsheet or text file',
+                           attachment2='Optional second attachment', web='Search mode: auto, on or off')
+    @app_commands.choices(web=[app_commands.Choice(name='Automatic', value='auto'),
+                               app_commands.Choice(name='Force search', value='on'),
+                               app_commands.Choice(name='No search', value='off')])
+    async def ask(i: discord.Interaction, question: app_commands.Range[str, 1, cfg.question_max_chars],
                   private: bool = (not cfg.public_default), json_output: bool = False,
                   attachment: discord.Attachment | None = None,
-                  attachment2: discord.Attachment | None = None, web: str = "auto"):
+                  attachment2: discord.Attachment | None = None, web: str = 'auto'):
         if not await allowed(i):
             return
         await i.response.defer(ephemeral=private, thinking=True)
         try:
-            files = await read_files([f for f in (attachment, attachment2) if f is not None])
+            supplied = [f for f in (attachment, attachment2) if f is not None]
+            if supplied and not (cfg.extra_enabled and cfg.attachments_enabled):
+                raise RequestError('Attachments are disabled by the administrator')
             result = await runtime.ask(guild_id=i.guild_id, channel_id=i.channel_id,
-                                       user_id=i.user.id, private=private, question=question,
-                                       json_output=json_output, files=files, web=web,
-                                       role_ids={r.id for r in getattr(i.user, "roles", [])})
-            content, file = message_payload(result, json_output=json_output)
-            opts = {"allowed_mentions": mention_policy}
-            outputs = []
-            if file:
-                if len(file[1]) > 7 * 1024 * 1024:
-                    content = "Reply too large to attach."
-                else:
-                    outputs.append(discord.File(io.BytesIO(file[1]), filename=file[0]))
-            if json_output:
-                sidecar = search_attachment(result)
-                if sidecar:
-                    outputs.append(discord.File(io.BytesIO(sidecar[1]), filename=sidecar[0]))
-            if outputs:
-                opts["attachments"] = outputs
-            await i.edit_original_response(content=content, **opts)
+                user_id=i.user.id, private=private, question=question,
+                json_output=json_output, web=web, role_ids=_role_ids(i.user),
+                load_files=(lambda: read_files(supplied, cfg)) if supplied else None,
+                progress=progress_writer(i.edit_original_response, json_output=json_output))
+            contents, attachments = render_reply(cfg, result, json_output=json_output)
+            opts = {'allowed_mentions': mention_policy}
+            if attachments:
+                opts['attachments'] = file_objects(attachments)
+            await i.edit_original_response(content=contents[0], **opts)
+            for content in contents[1:]:
+                await i.followup.send(content, ephemeral=private, allowed_mentions=mention_policy)
         except (BusyError, QuotaError, RequestError, AccessError) as exc:
             await i.edit_original_response(content=str(exc), allowed_mentions=mention_policy)
-        except ProviderError:
-            log.warning("Provider request failed; content redacted")
-            await i.edit_original_response(content="AI provider could not answer. Check settings or try later.", allowed_mentions=mention_policy)
+        except ProviderError as exc:
+            log.warning('Provider request failed; content redacted')
+            await i.edit_original_response(content=provider_error_text(exc), allowed_mentions=mention_policy)
         except Exception as exc:
-            log.warning("Slash request failed type=%s", type(exc).__name__)
-            await i.edit_original_response(content="Service error.", allowed_mentions=mention_policy)
+            log.warning('Slash request failed type=%s', type(exc).__name__)
+            await i.edit_original_response(content='Service error.', allowed_mentions=mention_policy)
 
-    @group.command(name="reset", description="Delete your local context in this channel")
+    @group.command(name='reset', description='Delete your local context in this channel')
     async def reset(i: discord.Interaction):
         if not await allowed(i):
             return
-        runtime.history.reset(i.guild_id, i.channel_id, i.user.id)
-        await i.response.send_message("Local conversation context cleared. Provider-side retention is separate.", ephemeral=True)
+        try:
+            runtime.reset(i.guild_id, i.channel_id, i.user.id)
+            text = 'Local public and private conversation context cleared. Provider-side retention is separate.'
+        except BusyError as exc:
+            text = str(exc)
+        await i.response.send_message(text, ephemeral=True, allowed_mentions=mention_policy)
 
-    @group.command(name="usage", description="Your daily generation-request count, not provider credits")
+    @group.command(name='usage', description='Your daily generation-request count, not provider credits')
     async def usage(i: discord.Interaction):
         if not await allowed(i):
             return
         own, total = runtime.quota.counts(i.user.id)
-        await i.response.send_message(f"Your attempted requests today: {own}; whole bot: {total}. This is not the API bill.", ephemeral=True)
+        own_limit = str(cfg.user_daily_limit) if cfg.user_daily_limit else 'unlimited'
+        total_limit = str(cfg.group_daily_limit) if cfg.group_daily_limit else 'unlimited'
+        await i.response.send_message(
+            f'Today: {own}/{own_limit} personal attempts; {total}/{total_limit} across this bot. '
+            f'Reset timezone: {cfg.timezone_name}. This is not provider credits or the API bill.',
+            ephemeral=True, allowed_mentions=mention_policy)
 
-    @group.command(name="about", description="Bot and provider capabilities")
+    @group.command(name='about', description='Bot and provider capabilities')
     async def about(i: discord.Interaction):
         if not await allowed(i):
             return
         cap = runtime.provider.capabilities
+        def state(ok):
+            return 'enabled' if ok else 'disabled'
+        attachments = cfg.attachments_enabled and cfg.extra_enabled
         await i.response.send_message(
-            f"**{cfg.bot_name}** · provider: `{cfg.provider}` · model: `{cfg.model}`\n"
-            f"Text: yes; validated JSON: {'enabled' if cap.validated_json and cfg.json_enabled else 'disabled'}; "
-            f"images: {'enabled' if cap.images and cfg.attachments_enabled and cfg.extra_enabled else 'disabled'}; "
-            f"remote documents: {'enabled' if cap.documents and cfg.attachments_enabled and cfg.extra_enabled else 'disabled'}; "
-            f"local text/XLSX: {'enabled' if cfg.attachments_enabled and cfg.extra_enabled else 'disabled'}; "
-            f"web search: {'enabled' if cap.web_search and cfg.search_enabled and cfg.extra_enabled else 'disabled'}; "
-            f"YouTube transcript attempt: {'enabled' if cap.youtube and cfg.youtube_enabled and cfg.extra_enabled else 'disabled'}.\n"
-            "Models, endpoints and costs vary. Uploaded files may be sent to the provider. Do not submit secrets.", ephemeral=True, allowed_mentions=mention_policy)
+            f'**{name}** · provider: {display_name(cfg.provider)} · model: {display_name(cfg.model[:64])}\n'
+            f'Text: yes; validated JSON: {state(cap.validated_json and cfg.json_enabled)}; '
+            f'images: {state(cap.images and attachments)}; '
+            f'remote documents: {state(cap.documents and attachments)}; '
+            f'local text/XLSX: {state(attachments)}; '
+            f'web search: {state(cap.web_search and cfg.search_enabled and cfg.extra_enabled)}; '
+            f'YouTube transcript attempt: {state(cap.youtube and cfg.youtube_enabled and cfg.extra_enabled)}; '
+            f'local tools: {state(cap.tools and cfg.local_tools_enabled)}; '
+            f'streaming: {state(cap.streaming)}; history: {state(cfg.history_enabled)}.\n'
+            'Models, endpoints and costs vary. Uploaded files may be sent to the provider. Do not submit secrets.',
+            ephemeral=not cfg.about_public, allowed_mentions=mention_policy)
 
-    @group.command(name="help", description="Commands, options and privacy")
+    @group.command(name='help', description='Commands, options and privacy')
     async def help_command(i: discord.Interaction):
         if not await allowed(i):
             return
+        prefix = '/' + cfg.command_group
+        reply_mode = 'Replying without a mention is enabled.' if cfg.reply_to_bot_enabled and cfg.message_content_intent else 'Directly mention the bot to ask questions.'
         await i.response.send_message(
-            f"**{cfg.bot_name} usage**\n"
-            "`/ask` supports a question, public/private reply, validated JSON, "
-            "up to two attachments (8 MiB each), and web auto/on/off. "
-            "A provider may not support every option.\n"
-            "`/reset` clears local context; `/usage` shows attempt counts, not credits; "
-            "`/about` shows enabled provider capabilities.\n"
-            "Search and remote media may cost extra API credits. Avoid sensitive data. "
-            "Local reset does not erase provider records.",
+            f'**{name} usage**\n'
+            f'`{prefix} ask`: public/private reply, validated JSON, up to {cfg.attachment_max_count} '
+            f'attachments ({cfg.attachment_max_bytes} bytes each), and web auto/on/off. {reply_mode}\n'
+            f'`{prefix} reset` clears your local public and private context in this channel; '
+            f'`{prefix} usage` shows attempt counts, not credits; `{prefix} about` lists capabilities.\n'
+            'Public and private conversations are isolated; remote attachment bytes are not kept in history. '
+            'Capabilities depend on settings and the provider. Search, tools, and remote media may cause extra API calls. '
+            'Avoid sensitive data. Local reset does not erase provider records.',
             ephemeral=True, allowed_mentions=mention_policy)
 
-    bot.tree.add_command(group, guild=guild)
+    bot.tree.add_command(group, guilds=guilds)
     return bot

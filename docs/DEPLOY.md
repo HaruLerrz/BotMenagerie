@@ -15,7 +15,7 @@ Transport is Discord Gateway outbound WebSocket + HTTPS calls to your chosen AI 
 
 ## First start
 
-1. Create a Discord application and bot, grant minimal `applications.commands` and `bot` scopes. In a test server give View Channel, Send Messages, Use Application Commands, and Attach Files. For direct `@` prompts, ensure mention text is accessible; optional Message Content Intent requires both Portal permission and env toggle.
+1. Create a Discord application and bot, grant minimal `applications.commands` and `bot` scopes. In a test server give View Channel, Send Messages, Read Message History, Use Application Commands, and Attach Files. For direct `@` prompts, ensure mention text is accessible; optional Message Content Intent requires both Portal permission and env toggle.
 2. `cp .env.example .env`, set a long-lived token and your own IDs; never commit `.env`. For Windows, `Copy-Item .env.example .env`.
 3. Set `ALLOW_MEMBERS=false` and do the initial private/owner-only smoke test.
 4. After verifying your provider account has API access/budget, run `botmenagerie check`, then `botmenagerie run` or Docker Compose.
@@ -33,3 +33,7 @@ Transport is Discord Gateway outbound WebSocket + HTTPS calls to your chosen AI 
 
 - Graceful multi-instance leader election/locking, observability dashboards, backoff and provider failover, persistent conversation state, and cloud-native Secret Managers are not part of v0.1.0.
 - This project has only source-level and mock tests on the author's current environment. OS/cloud/Raspberry Pi deployment paths need their own practical smoke tests before claiming certification.
+
+## Upgrade without replacing live settings
+
+Keep the current `.env`, SQLite database and named volume. New optional controls have defaults in code. For a conservative reorder of existing settings, run `botmenagerie organize-env` in the project directory, then `botmenagerie organize-env --apply` only after preview succeeds. Missing settings remain comments. Backups use `.env.backup-*` and are excluded from Git and Docker by `.env.*`. Do not upload backups. POSIX file permissions are 0600; protect Windows directories with appropriate local access controls. Recreate the running bot/container after actual value changes, not merely comment formatting.
