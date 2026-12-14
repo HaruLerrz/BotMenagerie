@@ -393,3 +393,24 @@ async def test_attachment_download_is_inside_request_gate(config):
         assert r.quota.counts(303)==(1,1)
     finally:
         release.set(); await r.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('enabled', [True, False])
+async def test_about_shows_native_profile_only_when_enabled(config, monkeypatch, enabled):
+    fake_discord(monkeypatch)
+    cfg = replace(config, native_media_types=frozenset({'image/png', 'application/pdf'}), attachments_enabled=enabled)
+    provider = create_provider(cfg)
+    runtime = Runtime(cfg, provider, quota=Quota(':memory:'))
+    client = build_client(cfg, runtime)
+    try:
+        normal = Message()
+        i = NS(guild=normal.guild, guild_id=101, channel_id=202, user=normal.author,
+               response=NS(send_message=AsyncMock()))
+        await client.tree.group.commands['about'](i)
+        content = i.response.send_message.await_args.args[0]
+        assert ('Native media profile: application/pdf, image/png.' in content) is enabled
+        assert ('images: enabled' in content) is enabled
+        assert runtime.quota.counts(303) == (0, 0)
+    finally:
+        await client.close()

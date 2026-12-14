@@ -1,6 +1,6 @@
 # BotMenagerie — English quickstart
 
-BotMenagerie is a small, configurable Discord AI bot framework. **v0.2.0.dev3 is a development preview**: the v0.1 text kernel and optional 1min.AI Unified search/media adapter have mock tests, not live provider certification. Live provider billing, multimodal features, and cross-platform device tests are not yet complete.
+BotMenagerie is a small, configurable Discord AI bot framework. **v0.2.0.dev4 is a development preview**: the text kernel, opt-in native image/PDF requests and optional 1min.AI Unified search/media adapter have mock tests, not live provider certification. Live provider billing, multimodal features, and cross-platform device tests are not yet complete.
 
 ## Setup
 
@@ -35,7 +35,9 @@ Edit `persona.txt` to customize the character, and `.env` to set `BOT_NAME` and 
 
 Provider presets: `openai`, `onemin`, `azure`, `gemini`, `vertex`, `anthropic`, `bedrock`, `openrouter`, `deepseek`, `groq`, `ollama`, `lmstudio`, and `openai_compatible`. See [provider details](PROVIDERS.md) for endpoint and credential requirements. The `openai_compatible` option uses a user-configured API URL, not a promise of compatibility with every model.
 
-JSON output validates an object (not native JSON Schema support). Text/code/CSV/XLSX attachments are locally extracted for all text adapters. For `PROVIDER=onemin` only, v0.2 adds mock-tested remote PNG/JPG/WEBP/GIF/PDF/Word upload, Unified web search (auto keyword rule / forced / off), YouTube transcript attempt, and JSON composition with a separate search-source sidecar. Remote provider compatibility and fees still require live verification. No other adapter is currently certified for remote files or search. Opt-in 1min.AI interactive streaming, a bounded calculator/current-time tool set, and one model-requested search escalation are implemented and mock-tested. Other providers retain their existing capability flags; audio is not implemented.
+JSON output validates an object (not native JSON Schema support). Text/code/CSV/XLSX attachments are locally extracted for all text adapters. For `PROVIDER=onemin` only, v0.2 adds mock-tested remote PNG/JPG/WEBP/GIF/PDF/Word upload, Unified web search (auto keyword rule / forced / off), YouTube transcript attempt, and JSON composition with a separate search-source sidecar. Remote provider compatibility and fees still require live verification. Opt-in 1min.AI interactive streaming, a bounded calculator/current-time tool set, and one model-requested search escalation are implemented and mock-tested.
+
+For non-1min.AI adapters, dev4 adds native inline media request encoding for Chat Completions, Anthropic Messages, Gemini/Vertex `generateContent`, and Bedrock Converse. Set `NATIVE_MEDIA_TYPES` to the MIME types actually supported by your selected model and endpoint (empty by default). Example: `image/png,image/jpeg,image/webp,application/pdf`. `NATIVE_MEDIA_MAX_TOTAL_BYTES` limits the combined raw media size (default 8 MiB); tighter provider limits also apply. Files are embedded in a single request, not uploaded to a separate file service, and neither web search nor native tools are implied by enabling media. Mock-tested wire protocols do not certify model availability. See [provider details](PROVIDERS.md).
 
 Feature settings: `EXTRA_ENABLED` masters the search/media/YouTube route; `SEARCH_ENABLED`, `ATTACHMENTS_ENABLED`, `YOUTUBE_ENABLED`, `JSON_ENABLED`, and `HISTORY_ENABLED` are independent switches. `false` disables the respective feature without changing the others. Only real provider capabilities are advertised; the default `web=auto` uses a freshness-keyword rule; `ONEMIN_INTERACTIVE_ENABLED=true` additionally allows model-requested search if enabled.
 

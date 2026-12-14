@@ -4,7 +4,7 @@
 
 繁體中文使用說明見下方；[English quickstart](docs/README.en.md) | [Provider matrix](docs/PROVIDERS.md) | [Architecture](docs/ARCHITECTURE.md) | [Deployment](docs/DEPLOY.md) | [Roadmap](docs/ROADMAP.md)
 
-> **Development preview v0.2.0.dev3** — multi-provider text kernel, optional 1min.AI media/search/interactive tools, and configurable Discord routing; not a production-ready multimodal release. This package has **not been published publicly or live-tested with paid provider credentials**. Provider support means an adapter is implemented and mock-tested, not that every model, tool or region has been verified.
+> **Development preview v0.2.0.dev4** — multi-provider text kernel, opt-in native image/PDF inputs, optional 1min.AI media/search/interactive tools, and configurable Discord routing; not a production-ready multimodal release. This package has **not been published publicly or live-tested with paid provider credentials**. Provider support means an adapter is implemented and mock-tested, not that every model, tool or region has been verified.
 
 ## 設計目的
 
@@ -24,7 +24,7 @@
 - 所有文字供應商可處理本機擷取的文字、程式碼、CSV 與 XLSX；Excel 使用受限制的解壓量、列數、工作表數及字元預算，超出時明確標示截斷。
 - `PROVIDER=onemin` 專用 Unified API：可上傳 PNG/JPG/WEBP/GIF、PDF、Word，支援強制搜尋、根據時效性關鍵字觸發的自動搜尋、YouTube 網址逐字稿嘗試，以及與 JSON 輸出的組合。來源 metadata 由供應商回傳並獨立存放；格式整理最多增加一次相容 API 呼叫。**上游結果與實際費用均待實測。**
 - 可設定 `EXTRA_ENABLED` 總開關及 `SEARCH_ENABLED`、`ATTACHMENTS_ENABLED`、`YOUTUBE_ENABLED`、`JSON_ENABLED`、`HISTORY_ENABLED` 個別開關；不支援的能力在扣除本機每日額度前拒絕。
-- 對其他供應商不假定有圖片／遠端文件／內建搜尋能力。本機可解析的文字和 XLSX 仍可作為一般文字輸入。
+- 所有供應商預設採保守能力宣告；原生附件由管理員依模型及端點明確啟用，內建搜尋也需有對應適配器。
 
 **v0.2.0.dev2 新增：**
 
@@ -38,9 +38,17 @@
 
 **v0.2.0.dev3 強化：**核心執行層依供應商宣告的能力選擇文字、進階媒體／搜尋、互動工具路由，不再判斷特定供應商名稱。設定、訊息、回覆及附件物件的預設除錯表示隱藏敏感內容；拒絕 API Key 佔位值與不安全的 Vertex 區域字串，並停用本框架建立的 Bedrock SDK 生成請求自動重試。這些改動已通過離線回歸測試，不等同實際供應商認證。
 
+**v0.2.0.dev4 原生附件輸入：**OpenAI-compatible Chat Completions、Anthropic Messages、Gemini／Vertex `generateContent`、Bedrock Converse 新增原生 PNG、JPEG、WebP 與 PDF 請求編碼；只有經管理員按實際模型及端點確認並在 `NATIVE_MEDIA_TYPES` 列出的 MIME 格式才會啟用。既有 1min.AI 的資產上傳／Unified 路徑保持獨立。原生附件直接放進一次生成請求，不另建遠端檔案，不因錯誤自動改用純文字或重送；格式、單檔及總位元組上限在扣除本機額度前檢查。此版本僅完成官方協定核對及模擬測試，仍需個別模型實測。
+
+```dotenv
+# 確認模型支援之後，才啟用所需格式（示例，不是任何模型的保證）。
+NATIVE_MEDIA_TYPES=image/png,image/jpeg,image/webp,application/pdf
+NATIVE_MEDIA_MAX_TOTAL_BYTES=8388608
+```
+
 完整設定及驗證方式見 [設定與本機測試](docs/CONFIGURATION.md)。
 
-**後續階段：**跨供應商原生多模態／函式工具／串流、原生 JSON Schema、真實 Discord 與 API 帳戶驗收、多角色同時運作，以及跨平台 Docker／ARM64 實機驗收。
+**後續階段：**跨供應商原生函式工具／串流、原生 JSON Schema、更多媒體格式、真實 Discord 與 API 帳戶驗收、多角色同時運作，以及跨平台 Docker／ARM64 實機驗收。
 
 ## 快速開始（Windows）
 

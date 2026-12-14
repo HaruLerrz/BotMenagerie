@@ -73,6 +73,15 @@ Quota limits count attempts, not provider credits. `TIMEZONE` controls quota res
 | `ONEMIN_SEARCH_MAX_WORDS` | 2000 | 100–2000 |
 | `ONEMIN_TIMEOUT_SECONDS` | 125 | 10–180 s |
 
+Native media configuration (non-1min.AI, default disabled):
+
+| Setting | Default | Valid values |
+| --- | --- | --- |
+| `NATIVE_MEDIA_TYPES` | empty | comma-separated unique `image/png`, `image/jpeg`, `image/webp`, `application/pdf` |
+| `NATIVE_MEDIA_MAX_TOTAL_BYTES` | 8388608 | 1–12582912 raw bytes, additional provider limits apply |
+
+管理員依已確認的模型／端點能力列出 MIME 格式，並維持 `EXTRA_ENABLED=true` 與 `ATTACHMENTS_ENABLED=true`。原生附件路徑只送一次生成請求，不代表已完成真實模型驗收。`NATIVE_MEDIA_TYPES` 不適用於 1min.AI 的既有資產路徑。Bedrock 的保守單檔限制為圖片 3750000 bytes、PDF 4500000 bytes。
+
 Each additional provider call can incur charges. No automatic retries are introduced. Unsupported model features must not be advertised as certified. JSON output is validated as an object, not native JSON Schema; a truncated text response is marked and incomplete JSON rejected.
 
 ## Existing environment formatting / 現有 .env 整理

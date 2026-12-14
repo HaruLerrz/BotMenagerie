@@ -352,6 +352,8 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
         def state(ok):
             return 'enabled' if ok else 'disabled'
         attachments = cfg.attachments_enabled and cfg.extra_enabled
+        media = ('Native media profile: ' + ', '.join(sorted(cap.media_policy.mime_types)) + '.\n'
+                 if attachments and cap.media_policy is not None else '')
         await i.response.send_message(
             f'**{name}** · provider: {display_name(cfg.provider)} · model: {display_name(cfg.model[:64])}\n'
             f'Text: yes; validated JSON: {state(cap.validated_json and cfg.json_enabled)}; '
@@ -364,6 +366,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             f'streaming: {state(cap.streaming)}; '
             f'model-requested search: {state(cap.interactive_text and cap.model_requested_search and cap.web_search and cfg.extra_enabled and cfg.search_enabled and cfg.auto_search_tool_enabled and cfg.tool_max_rounds > 0)}; '
             f'history: {state(cfg.history_enabled)}.\n'
+            + media +
             'Models, endpoints and costs vary. Uploaded files may be sent to the provider. Do not submit secrets.',
             ephemeral=not cfg.about_public, allowed_mentions=mention_policy)
 

@@ -13,7 +13,7 @@ To report a vulnerability in a future public repository, use its private securit
 
 ## Advanced feature data boundary (v0.2 preview)
 
-Media bytes are accepted only from the explicitly attached Discord message, with two files maximum and 8 MiB per file. Uploaded PNG/JPG/WEBP/GIF/PDF/Word files go to 1min.AI only when that provider and the administrator's attachment switch are enabled. XLSX and textual files are locally extracted with size and expansion budgets; they enter the prompt as **untrusted data**. No model-generated URL is fetched. Remote asset data are not retained in local conversation memory. Unified search metadata is read only from the provider's structured response, never inferred from AI prose. Search and asset uploads can incur additional API charges.
+Media bytes are accepted only from the explicitly attached Discord message, with two files maximum and 8 MiB per file. When the operator explicitly enables attachments, 1min.AI uses its own asset-upload route for supported media; other native adapters embed only the allowed PNG/JPEG/WebP/PDF bytes in a single request to the configured provider. Native formats are disabled by default, checked against a configured MIME allowlist and byte limits before quota, and use neutral remote document names. Signature validation is not a complete file-decoding or malware scan. XLSX and textual files are locally extracted with size and expansion budgets; they enter the prompt as **untrusted data**. No model-generated URL is fetched. Remote asset data are not retained in local conversation memory. Unified search metadata is read only from the provider's structured response, never inferred from AI prose. Search and asset uploads can incur additional API charges.
 
 ## Configuration and test boundaries
 

@@ -10,6 +10,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from .assets import NATIVE_MEDIA_TYPES, MAX_NATIVE_TOTAL_BYTES
+
 SUPPORTED = (
     "openai", "openrouter", "deepseek", "groq", "ollama", "lmstudio",
     "openai_compatible", "onemin", "azure", "gemini", "vertex", "anthropic", "bedrock",
@@ -55,6 +57,17 @@ def _url(raw: str, *, allow_local: bool = False, allow_insecure: bool = False) -
     if allow_local and p.scheme == "http" and p.hostname in ("127.0.0.1", "localhost", "::1"):
         return value
     raise ValueError("BASE_URL requires HTTPS (HTTP only for local loopback)")
+
+
+def _native_media_types(raw: str, provider: str) -> frozenset[str]:
+    if not raw:
+        return frozenset()
+    items = [x.strip().lower() for x in raw.split(',')]
+    if len(items) != len(set(items)) or set(items) - NATIVE_MEDIA_TYPES:
+        raise ValueError("NATIVE_MEDIA_TYPES must list unique supported MIME types (PNG, JPEG, WebP, PDF)")
+    if provider == 'onemin':
+        raise ValueError("NATIVE_MEDIA_TYPES is for inline native adapters; 1min.AI uses its existing asset route")
+    return frozenset(items)
 
 
 @dataclass(frozen=True)
@@ -189,6 +202,8 @@ class Config:
     onemin_search_sites: int = 5
     onemin_search_max_words: int = 2000
     onemin_timeout_seconds: int = 125
+    native_media_types: frozenset[str] = frozenset()
+    native_media_max_total_bytes: int = 8 * 1024 * 1024
 
     @property
     def guild_routes(self) -> tuple[GuildRoute, ...]:
@@ -325,6 +340,8 @@ class Config:
             onemin_search_sites=_integer(read("ONEMIN_SEARCH_SITES", "5"), "ONEMIN_SEARCH_SITES", 1, 5),
             onemin_search_max_words=_integer(read("ONEMIN_SEARCH_MAX_WORDS", "2000"), "ONEMIN_SEARCH_MAX_WORDS", 100, 2000),
             onemin_timeout_seconds=_integer(read("ONEMIN_TIMEOUT_SECONDS", "125"), "ONEMIN_TIMEOUT_SECONDS", 10, 180),
+            native_media_types=_native_media_types(read("NATIVE_MEDIA_TYPES"), provider),
+            native_media_max_total_bytes=_integer(read("NATIVE_MEDIA_MAX_TOTAL_BYTES", "8388608"), "NATIVE_MEDIA_MAX_TOTAL_BYTES", 1, MAX_NATIVE_TOTAL_BYTES),
         )
 
     def public_description(self) -> str:

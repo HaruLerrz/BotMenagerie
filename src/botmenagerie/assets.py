@@ -22,6 +22,11 @@ TEXT_EXT = frozenset(('.txt', '.md', '.csv', '.tsv', '.json', '.jsonl', '.xml',
                        '.ps1', '.log', '.ini', '.toml', '.r', '.go', '.rs', '.ipynb'))
 IMAGE_EXT = frozenset(('.png', '.jpg', '.jpeg', '.webp', '.gif'))
 DOC_EXT = frozenset(('.pdf', '.doc', '.docx'))
+# Deliberately omit animated GIF and Office formats from the inline native route.
+NATIVE_MIME_BY_SUFFIX = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+                         '.webp': 'image/webp', '.pdf': 'application/pdf'}
+NATIVE_MEDIA_TYPES = frozenset(NATIVE_MIME_BY_SUFFIX.values())
+MAX_NATIVE_TOTAL_BYTES = 12 * 1024 * 1024
 
 
 class AttachmentError(ValueError):
@@ -140,6 +145,37 @@ def _validate_remote(file: InputFile, suffix: str) -> None:
                     raise AttachmentError('Invalid or oversized DOCX')
         except zipfile.BadZipFile as exc:
             raise AttachmentError('Invalid DOCX') from exc
+
+
+@dataclass(frozen=True)
+class MediaPolicy:
+    """Exact media types and byte ceilings advertised by an adapter/model profile."""
+    mime_types: frozenset[str]
+    max_total_bytes: int
+    max_image_bytes: int = MAX_FILE_BYTES
+    max_document_bytes: int = MAX_FILE_BYTES
+
+    def validate(self, files: tuple[InputFile, ...]) -> tuple[str, ...]:
+        if not files or len(files) > MAX_ATTACHMENTS:
+            raise AttachmentError('Native media requires one or two attachments')
+        result = []
+        total = 0
+        for file in files:
+            if not isinstance(file, InputFile) or not isinstance(file.data, bytes):
+                raise AttachmentError('Invalid attachment')
+            suffix = _suffix(file.name)
+            mime = NATIVE_MIME_BY_SUFFIX.get(suffix)
+            if mime not in self.mime_types or mime is None:
+                raise AttachmentError('This model profile does not enable the attached media format')
+            limit = self.max_image_bytes if mime.startswith('image/') else self.max_document_bytes
+            if len(file.data) > min(limit, MAX_FILE_BYTES):
+                raise AttachmentError('Attachment exceeds provider media byte limit')
+            total += len(file.data)
+            if total > min(self.max_total_bytes, MAX_NATIVE_TOTAL_BYTES):
+                raise AttachmentError('Combined native media exceeds configured byte limit')
+            _validate_remote(file, suffix)
+            result.append(mime)
+        return tuple(result)
 
 
 def prepare_files(files: tuple[InputFile, ...] | list[InputFile], *,

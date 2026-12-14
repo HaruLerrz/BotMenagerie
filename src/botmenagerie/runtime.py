@@ -192,6 +192,11 @@ class Runtime:
                 image = suffix in ('png', 'jpg', 'jpeg', 'webp', 'gif')
                 if (image and not caps.images) or (not image and not caps.documents):
                     raise RequestError("This provider cannot process the attached media")
+            if prepared.remote and caps.media_policy is not None:
+                try:
+                    caps.media_policy.validate(prepared.remote)
+                except AttachmentError as exc:
+                    raise RequestError(str(exc)) from None
             combined = question + ('\n\n' + prepared.local_text if prepared.local_text else '')
             if len(combined) > self.cfg.combined_max_chars:
                 raise RequestError("Combined question and attachments exceed limit")
