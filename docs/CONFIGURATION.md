@@ -68,6 +68,31 @@ Reply context requires both parties' View Channel and Read Message History, matc
 
 Quota limits count attempts, not provider credits. `TIMEZONE` controls quota reset and the local clock tool. The normal AI cooldown is independent from the wrong-channel hint cooldown. Security and protocol ceilings, parser expansion limits, and calculator complexity bounds are deliberately not arbitrary unlimited settings.
 
+## Output formatting / 回覆文字與排版
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `OUTPUT_LOCALE` | `none` | `none` or `zh-TW`; OpenCC s2twp with a narrow channel-locative correction |
+| `OUTPUT_TERMS_JSON` | `{}` | Up to 32 literal-to-canonical string pairs; same-value pairs protect spelling; BOT_NAME is always protected when transforms run |
+| `PROSE_CLEANUP_ENABLED` | `false` | Collapse repeated Chinese apologies and three or more exclamation marks; enable configured emoji cleanup |
+| `COLLAPSE_EMOJI_JSON` | `[]` | Up to 16 unique literal emoji strings to collapse when repeated |
+| `REMOVE_EMOJI_JSON` | `[]` | Up to 16 unique literal emoji strings to remove |
+| `DISCORD_TABLE_FORMAT` | `false` | Convert ordinary pipe tables to readable lists; retain literal code and attachment fallback |
+
+Example for an invented character; use your own canonical name and variants:
+
+```dotenv
+BOT_NAME=小葉
+OUTPUT_LOCALE=zh-TW
+OUTPUT_TERMS_JSON='{"小叶":"小葉","葉子":"葉子"}'
+PROSE_CLEANUP_ENABLED=true
+COLLAPSE_EMOJI_JSON='["🌱"]'
+REMOVE_EMOJI_JSON='["💦"]'
+DISCORD_TABLE_FORMAT=true
+```
+
+Output normalization is local and does not call an AI model. `zh-TW` uses the installed OpenCC dictionary; it is a Chinese orthography conversion, not translation or language detection. Only natural prose is transformed; code fences, inline code, URLs, Discord entities, and protected literal terms are retained. The model's previews, final text and assistant history are normalized consistently. JSON mode bypasses text conversion and table formatting. Formatting of Discord message bodies does not rewrite history, and oversized content uses the full text attachment. A missing OpenCC dependency when `zh-TW` is selected causes configuration failure. Existing explicit settings remain unchanged.
+
 ## Advanced provider behavior / 進階供應商行為
 
 `EXTRA_ENABLED`, `SEARCH_ENABLED`, `ATTACHMENTS_ENABLED`, `YOUTUBE_ENABLED`, `JSON_ENABLED` and `HISTORY_ENABLED` control existing capabilities, additionally limited by the provider. `ONEMIN_INTERACTIVE_ENABLED=false` is the compatibility-preserving default; enable only for a compatible 1min.AI model. Set `LOCAL_TOOLS_ENABLED=false` to disable the calculator and clock, or `AUTO_SEARCH_TOOL_ENABLED=false` to retain keyword-only automatic search. The ordinary text interactive route can request one Unified search; explicit search, media, and YouTube already use the Unified route. `web=off` disables web search, not separately configured YouTube handling.
@@ -80,6 +105,7 @@ Quota limits count attempts, not provider credits. `TIMEZONE` controls quota res
 | `ONEMIN_SEARCH_SITES` | 5 | 1–5 |
 | `ONEMIN_SEARCH_MAX_WORDS` | 2000 | 100–2000 |
 | `ONEMIN_TIMEOUT_SECONDS` | 125 | 10–180 s |
+| `ONEMIN_MODEL_CHECK_ENABLED` | false | Optional authenticated GET /models before Discord command sync; no generation or retry |
 
 Native media configuration (non-1min.AI, default disabled):
 
@@ -89,6 +115,8 @@ Native media configuration (non-1min.AI, default disabled):
 | `NATIVE_MEDIA_MAX_TOTAL_BYTES` | 8388608 | 1–12582912 raw bytes, additional provider limits apply |
 
 管理員依已確認的模型／端點能力列出 MIME 格式，並維持 `EXTRA_ENABLED=true` 與 `ATTACHMENTS_ENABLED=true`。原生附件路徑只送一次生成請求，不代表已完成真實模型驗收。`NATIVE_MEDIA_TYPES` 不適用於 1min.AI 的既有資產路徑。Bedrock 的保守單檔限制為圖片 3750000 bytes、PDF 4500000 bytes。
+
+A tool-capable 1min.AI text round that completes with nonempty non-JSON prose in JSON mode may make one native JSON formatting call. Native JSON failure, incomplete output or refusal is not retried. Reported token counts may cover only stages with provider usage metadata, never a billing estimate. The model receives the current service capabilities and route as application-supplied facts.
 
 Each additional provider call can incur charges. No automatic retries are introduced. Unsupported model features must not be advertised as certified. JSON output is validated as an object, not native JSON Schema; a truncated text response is marked and incomplete JSON rejected.
 

@@ -4,7 +4,7 @@ import json
 import re
 from urllib.parse import urlsplit
 
-FRESH = re.compile(r'最新|最新版|現行|目前版本|現任|現價|匯率|天氣|新聞|股價|搜尋|查證|查一下|查找|查資料|官方文件|latest|current version|breaking news|weather|search (?:the )?web|look up', re.I)
+FRESH = re.compile(r'最新|最新版|現行|目前版本|現任|現價|匯率|天氣|新聞|股價|上網|現在版本|搜尋|查證|查一下|查找|查資料|官方文件|latest|current version|breaking news|weather|search (?:the )?web|look up', re.I)
 YOUTUBE = re.compile(r'https?://(?:www\.|m\.)?(?:youtube\.com/|youtu\.be/)', re.I)
 
 

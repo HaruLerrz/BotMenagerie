@@ -29,7 +29,8 @@
 - [x] Opt-in native inline PNG/JPEG/WebP/PDF encoding for Chat Completions, Anthropic Messages, Gemini/Vertex and Bedrock; exact media policies and quota preflight. Real model compatibility remains pending.
 - [x] Configurable child-thread authorization and actual-thread history/reset/hint isolation; simulated Discord permission and delivery checks.
 - [x] Default-open designated channels with explicit role/owner-only modes, and bounded explicit reply context with permission/identity checks, raw quote exclusion from local history and mock tests.
-- [ ] Real Discord SDK registration and gateway behavior for the updated feature set; real provider/model compatibility.
+- [x] Optional local prose normalization and canonical terms, Discord table formatting and fence-safe chunks; per-turn capability context, 1min.AI model-list check and bounded tool-mode JSON composition.
+- [ ] Complete functional-parity acceptance, including actual OpenCC and Discord SDK/Gateway behavior and provider/model compatibility. Prioritize this gate before additional scope.
 - [ ] Integration test matrix with permitted real API keys, minimal spend, logged request metadata not sensitive payloads.
 
 ## v0.3 — Public-release readiness (planned)

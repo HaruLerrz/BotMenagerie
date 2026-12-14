@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 from .config import Config, SUPPORTED
 from .discord_bot import build_client
 from .env_organizer import organize_file, EnvFormatError
+from .output import TextNormalizer
 
 
 def main():
@@ -40,6 +41,7 @@ def main():
     load_dotenv(dotenv_path=Path.cwd() / ".env", override=False)
     try:
         cfg = Config.from_env(root=Path.cwd())
+        TextNormalizer(cfg)
     except ValueError as exc:
         parser.error(str(exc))
     if opts.action == "check":

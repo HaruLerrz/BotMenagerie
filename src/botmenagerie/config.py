@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .assets import NATIVE_MEDIA_TYPES, MAX_NATIVE_TOTAL_BYTES
+from .output import parse_locale, parse_terms, parse_emoji
 
 SUPPORTED = (
     "openai", "openrouter", "deepseek", "groq", "ollama", "lmstudio",
@@ -206,6 +207,13 @@ class Config:
     onemin_timeout_seconds: int = 125
     native_media_types: frozenset[str] = frozenset()
     native_media_max_total_bytes: int = 8 * 1024 * 1024
+    output_locale: str = "none"
+    output_terms: tuple[tuple[str, str], ...] = ()
+    prose_cleanup_enabled: bool = False
+    collapse_emoji: tuple[str, ...] = ()
+    remove_emoji: tuple[str, ...] = ()
+    discord_table_format: bool = False
+    onemin_model_check_enabled: bool = False
 
     @property
     def guild_routes(self) -> tuple[GuildRoute, ...]:
@@ -344,6 +352,13 @@ class Config:
             onemin_search_sites=_integer(read("ONEMIN_SEARCH_SITES", "5"), "ONEMIN_SEARCH_SITES", 1, 5),
             onemin_search_max_words=_integer(read("ONEMIN_SEARCH_MAX_WORDS", "2000"), "ONEMIN_SEARCH_MAX_WORDS", 100, 2000),
             onemin_timeout_seconds=_integer(read("ONEMIN_TIMEOUT_SECONDS", "125"), "ONEMIN_TIMEOUT_SECONDS", 10, 180),
+            output_locale=parse_locale(read("OUTPUT_LOCALE", "none")),
+            output_terms=parse_terms(read("OUTPUT_TERMS_JSON", "{}")),
+            prose_cleanup_enabled=_bool(read("PROSE_CLEANUP_ENABLED", "false"), "PROSE_CLEANUP_ENABLED"),
+            collapse_emoji=parse_emoji(read("COLLAPSE_EMOJI_JSON", "[]"), "COLLAPSE_EMOJI_JSON"),
+            remove_emoji=parse_emoji(read("REMOVE_EMOJI_JSON", "[]"), "REMOVE_EMOJI_JSON"),
+            discord_table_format=_bool(read("DISCORD_TABLE_FORMAT", "false"), "DISCORD_TABLE_FORMAT"),
+            onemin_model_check_enabled=_bool(read("ONEMIN_MODEL_CHECK_ENABLED", "false"), "ONEMIN_MODEL_CHECK_ENABLED"),
             native_media_types=_native_media_types(read("NATIVE_MEDIA_TYPES"), provider),
             native_media_max_total_bytes=_integer(read("NATIVE_MEDIA_MAX_TOTAL_BYTES", "8388608"), "NATIVE_MEDIA_MAX_TOTAL_BYTES", 1, MAX_NATIVE_TOTAL_BYTES),
         )

@@ -91,7 +91,14 @@ def _ensure_answer(text: object, usage: dict | None = None) -> Reply:
     if not isinstance(text, str) or not text.strip():
         raise ProviderError("Provider returned an empty response")
     usage = usage if isinstance(usage, dict) else {}
-    return Reply(text=text, tokens_in=usage.get("prompt_tokens") or usage.get("input_tokens"), tokens_out=usage.get("completion_tokens") or usage.get("output_tokens"))
+    def reported(*keys):
+        for key in keys:
+            n = usage.get(key)
+            if type(n) is int and n >= 0:
+                return n
+        return None
+    return Reply(text=text, tokens_in=reported("prompt_tokens", "input_tokens"),
+                 tokens_out=reported("completion_tokens", "output_tokens"))
 
 
 def _final_reply(reply: Reply, *, truncated: bool, json_output: bool) -> Reply:

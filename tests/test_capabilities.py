@@ -290,9 +290,10 @@ async def test_memory_switch_off(config):
         await runtime.ask(**kw, question='first')
         await runtime.ask(**kw, question='second')
         assert len(attempts) == 2
-        assert attempts[1] == [
-            {'role': 'system', 'content': cfg.system_prompt},
-            {'role': 'user', 'content': 'second'}]
+        assert len(attempts[1]) == 2
+        assert attempts[1][0]['role'] == 'system' and attempts[1][0]['content'].startswith(cfg.system_prompt)
+        assert 'history disabled or unsupported' in attempts[1][0]['content']
+        assert attempts[1][1] == {'role': 'user', 'content': 'second'}
         assert runtime.history.items == {}
     finally:
         await runtime.close()

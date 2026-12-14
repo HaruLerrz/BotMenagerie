@@ -12,6 +12,7 @@ from .assets import InputFile, MAX_ATTACHMENTS, MAX_FILE_BYTES
 from .routing import (ChannelScope, HintCooldown, hint_destination, resolve_channel_scope,
                       strip_bot_mentions, resolve_reply_message, quote_payload)
 from .web_evidence import evidence_json
+from .output import discord_tables, split_discord
 
 log = logging.getLogger("botmenagerie")
 
@@ -41,25 +42,7 @@ def search_attachment(reply: Reply) -> tuple[str, bytes] | None:
 
 
 def _split_text(text: str, limit: int, max_parts: int) -> list[str] | None:
-    """Lossless line-boundary splitting; attach complex/oversized markdown intact."""
-    if _utf16units(text) <= limit:
-        return [text]
-    if any(marker in text for marker in ('```', '~~~', '|')):
-        return None
-    chunks = []
-    current = ''
-    for line in text.splitlines(keepends=True):
-        if _utf16units(line) > limit:
-            return None
-        if _utf16units(current + line) > limit:
-            chunks.append(current)
-            current = ''
-        current += line
-    if current:
-        chunks.append(current)
-    if not chunks or len(chunks) > max_parts or ''.join(chunks) != text:
-        return None
-    return chunks
+    return split_discord(text, limit, max_parts)
 
 
 def render_reply(cfg: Config, reply: Reply, *, json_output: bool = False) -> tuple[list[str], list[tuple[str, bytes]]]:
@@ -80,7 +63,8 @@ def render_reply(cfg: Config, reply: Reply, *, json_output: bool = False) -> tup
         if sidecar:
             files.append(sidecar)
     else:
-        chunks = _split_text(reply.text, limit, cfg.reply_max_parts) if limit > 0 else None
+        display = discord_tables(reply.text, locale=cfg.output_locale) if cfg.discord_table_format else reply.text
+        chunks = _split_text(display, limit, cfg.reply_max_parts) if limit > 0 else None
         if chunks:
             return ([f'{header}\n{chunk}' if len(chunks) == 1 else
                      f'{header} · {n}/{len(chunks)}\n{chunk}' for n, chunk in enumerate(chunks, 1)], [])
@@ -200,6 +184,8 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             self.tree = app_commands.CommandTree(self)
 
         async def setup_hook(self):
+            if cfg.onemin_model_check_enabled and cfg.provider == "onemin":
+                await runtime.provider.check_model()
             for n, guild in enumerate(guilds):
                 try:
                     await self.tree.sync(guild=guild)

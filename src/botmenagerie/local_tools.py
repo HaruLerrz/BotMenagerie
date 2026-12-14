@@ -35,7 +35,7 @@ def calculate(expression: str) -> int | float:
                 return bounded(value if isinstance(node.op, ast.UAdd) else -value)
             if isinstance(node, ast.BinOp) and type(node.op) in _OPS:
                 left, right = visit(node.left), visit(node.right)
-                if isinstance(node.op, ast.Pow) and abs(right) > 12:
+                if isinstance(node.op, ast.Pow) and abs(right) > 100:
                     raise ValueError
                 return bounded(_OPS[type(node.op)](left, right))
             raise ValueError

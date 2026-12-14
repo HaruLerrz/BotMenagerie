@@ -4,7 +4,7 @@
 
 繁體中文使用說明見下方；[English quickstart](docs/README.en.md) | [Provider matrix](docs/PROVIDERS.md) | [Architecture](docs/ARCHITECTURE.md) | [Deployment](docs/DEPLOY.md) | [Roadmap](docs/ROADMAP.md)
 
-> **Development preview v0.2.0.dev6** — multi-provider text kernel, opt-in native image/PDF inputs, optional 1min.AI media/search/interactive tools, and configurable Discord routing; not a production-ready multimodal release. This package has **not been published publicly or live-tested with paid provider credentials**. Provider support means an adapter is implemented and mock-tested, not that every model, tool or region has been verified.
+> **Development preview v0.2.0.dev7** — multi-provider text kernel, opt-in native image/PDF inputs, optional 1min.AI media/search/interactive tools, and configurable Discord routing; not a production-ready multimodal release. This package has **not been published publicly or live-tested with paid provider credentials**. Provider support means an adapter is implemented and mock-tested, not that every model, tool or region has been verified.
 
 ## 設計目的
 
@@ -50,7 +50,22 @@ NATIVE_MEDIA_MAX_TOTAL_BYTES=8388608
 
 完整設定及驗證方式見 [設定與本機測試](docs/CONFIGURATION.md)。
 
-**後續階段：**跨供應商原生函式工具／串流、原生 JSON Schema、更多媒體格式、真實 Discord 與 API 帳戶驗收、多角色同時運作，以及跨平台 Docker／ARM64 實機驗收。
+**v0.2.0.dev7 功能對齊：**可選 OpenCC 台灣繁體轉換、限域用字補正、名稱／詞語保護、自訂表情符號及重複標點整理、Discord 表格列表化與完整程式碼區塊分段。JSON 模式維持原字串；文字預覽、最終回覆及本機記憶採相同轉換。另補齊 1min.AI 可選啟動模型清單檢查、每輪能力提示及工具模式的一次 JSON 整理，並保留已回傳的 token 統計。
+
+```dotenv
+OUTPUT_LOCALE=zh-TW
+PROSE_CLEANUP_ENABLED=true
+DISCORD_TABLE_FORMAT=true
+# 可依自訂角色設定名稱變體、保護詞語及表情符號。
+OUTPUT_TERMS_JSON={}
+COLLAPSE_EMOJI_JSON=[]
+REMOVE_EMOJI_JSON=[]
+# 若使用相容的 1min.AI 模型，可開啟原有互動工具路徑及啟動檢查。
+ONEMIN_INTERACTIVE_ENABLED=true
+ONEMIN_MODEL_CHECK_ENABLED=true
+```
+
+本階段以現有功能完整對齊及驗收為優先。實際 OpenCC、Discord SDK、Gateway 與供應商帳號測試須在具備依賴及權限的環境完成。
 
 ## 快速開始（Windows）
 

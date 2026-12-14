@@ -1,6 +1,6 @@
 # BotMenagerie — English quickstart
 
-BotMenagerie is a small, configurable Discord AI bot framework. **v0.2.0.dev6 is a development preview**: the text kernel, opt-in native image/PDF requests and optional 1min.AI Unified search/media adapter have mock tests, not live provider certification. Live provider billing, multimodal features, and cross-platform device tests are not yet complete.
+BotMenagerie is a small, configurable Discord AI bot framework. **v0.2.0.dev7 is a development preview**: the text kernel, opt-in native image/PDF requests and optional 1min.AI Unified search/media adapter have mock tests, not live provider certification. Live provider billing, multimodal features, and cross-platform device tests are not yet complete.
 
 ## Setup
 
@@ -52,3 +52,7 @@ With `REPLY_CONTEXT_ENABLED=true` (default), explicitly replying to a same-chann
 Active child threads inherit only the configured parent route when `THREADS_ENABLED=true` (default). Each thread retains its own history, reset scope and hint cooldown. Both parties need View Channel and Send Messages in Threads; the bot also needs Read Message History. Private membership must be present in the local cache or Manage Threads granted. The bot does not explicitly join or unarchive threads. Cached state is checked again before answer delivery; live Discord permission and archive races still require validation.
 
 The response layer splits compatible plain text without dropping content and attaches longer or complex Markdown intact. A truncated ordinary text result is marked; incomplete JSON is rejected. The organized environment template includes bounded operator-adjustable controls. `botmenagerie organize-env` is a non-writing preview; add `--apply` to format the existing file with a private backup, keeping every assignment unchanged and missing values as comments. See [configuration and local testing](CONFIGURATION.md) for the settings, provider caveats and local test commands.
+
+## Optional output formatting
+
+Set `OUTPUT_LOCALE=zh-TW` for OpenCC Taiwanese Traditional Chinese prose normalization, `PROSE_CLEANUP_ENABLED=true` for repeated apology/punctuation/emoji cleanup, and `DISCORD_TABLE_FORMAT=true` for readable lists instead of ordinary pipe tables. `OUTPUT_TERMS_JSON` defines literal spellings and canonical replacements; the configured bot name is protected. JSON mode, fenced/inline code and URLs stay intact. The default keeps the model's original language. Optional 1min.AI model-list startup check and one bounded JSON formatting pass after tool-mode text completion are available; consult [configuration](CONFIGURATION.md).
