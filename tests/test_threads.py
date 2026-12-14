@@ -25,7 +25,7 @@ class Thread:
         self.actor_member = actor_member
         self.me = NS(id=999) if bot_member else None
         guild.me = NS(id=999)
-        self.actor_perms = NS(view_channel=actor_view, send_messages_in_threads=actor_send,
+        self.actor_perms = NS(view_channel=actor_view, send_messages_in_threads=actor_send, read_message_history=True,
                               manage_threads=actor_manage)
         self.bot_perms = NS(view_channel=bot_view, send_messages_in_threads=bot_send,
                             read_message_history=bot_history, manage_threads=bot_manage)

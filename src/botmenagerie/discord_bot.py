@@ -9,7 +9,8 @@ from .config import Config
 from .providers import ProviderError, Reply, create_provider
 from .runtime import AccessError, BusyError, QuotaError, RequestError, Runtime
 from .assets import InputFile, MAX_ATTACHMENTS, MAX_FILE_BYTES
-from .routing import ChannelScope, HintCooldown, hint_destination, resolve_channel_scope, strip_bot_mentions
+from .routing import (ChannelScope, HintCooldown, hint_destination, resolve_channel_scope,
+                      strip_bot_mentions, resolve_reply_message, quote_payload)
 from .web_evidence import evidence_json
 
 log = logging.getLogger("botmenagerie")
@@ -135,16 +136,8 @@ def visible_hint(cfg: Config, guild, channel_id, user) -> str | None:
 
 async def reply_to_this_bot(message, bot_id: int, *, message_type, http_exception) -> bool:
     """Follow only a same-channel explicit reply reference; never read another channel."""
-    ref = message.reference
-    if not ref or ref.channel_id != message.channel.id or not ref.message_id:
-        return False
-    target = ref.resolved
-    if target is None:
-        try:
-            target = await message.channel.fetch_message(ref.message_id)
-        except http_exception:
-            return False
-    return isinstance(target, message_type) and target.author.id == bot_id
+    target = await resolve_reply_message(message, message_type=message_type)
+    return target is not None and target.author.id == bot_id
 
 
 def build_client(cfg: Config, runtime: Runtime | None = None):
@@ -240,16 +233,30 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                         except discord.HTTPException:
                             log.debug('Wrong-channel hint could not be delivered')
                 return
-            replying = False
-            if not mentioned and cfg.reply_to_bot_enabled and cfg.message_content_intent and (message.content or message.attachments):
-                replying = await reply_to_this_bot(message, self.user.id, message_type=discord.Message,
-                                                   http_exception=discord.HTTPException)
+            can_deliver = lambda: still_allowed(message.channel, gid, cid, message.author, scope)
+            target = None
+            if message.reference and ((mentioned and cfg.reply_context_enabled) or
+                    (not mentioned and cfg.reply_to_bot_enabled and cfg.message_content_intent
+                     and (message.content or message.attachments))):
+                target = await resolve_reply_message(message, message_type=discord.Message)
+            replying = target is not None and target.author.id == self.user.id
             if not (mentioned or replying):
                 return
+            quoted_context = None
+            if message.reference and cfg.reply_context_enabled:
+                quoted_context = quote_payload(message, target)
+                if quoted_context is None and not replying:
+                    if can_deliver():
+                        try:
+                            await message.reply('I cannot read the referenced message text. Please paste the text and ask again.',
+                                                mention_author=False, allowed_mentions=mention_policy)
+                        except discord.HTTPException:
+                            pass
+                    return
             question = strip_bot_mentions(message.content or '', self.user.id)
-            question = question or ('Please analyze the attached files.' if message.attachments else 'Hello!')
+            question = question or ('Please analyze the attached files.' if message.attachments else
+                                    'Please explain the referenced message.' if quoted_context is not None else 'Hello!')
             original = None
-            can_deliver = lambda: still_allowed(message.channel, gid, cid, message.author, scope)
             try:
                 if message.attachments and not (cfg.extra_enabled and cfg.attachments_enabled):
                     raise RequestError('Attachments are disabled by the administrator')
@@ -261,7 +268,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                 if not can_deliver():
                     return
                 result = await runtime.ask(guild_id=gid, channel_id=cid, user_id=uid,
-                    private=False, question=question, role_ids=roles, scope=scope,
+                    private=False, question=question, role_ids=roles, scope=scope, quoted_context=quoted_context,
                     load_files=(lambda: read_files(message.attachments, cfg)) if message.attachments else None,
                     progress=progress_writer(original.edit, can_deliver=can_deliver))
                 if not can_deliver():
@@ -413,6 +420,8 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             return
         prefix = '/' + cfg.command_group
         thread_mode = 'Authorized active threads have separate context.' if cfg.threads_enabled else 'Thread interaction is disabled.'
+        quote_mode = ('Reply to a message and mention me to include its visible text in the AI request. Quoted attachments are not downloaded.'
+                      if cfg.reply_context_enabled else 'Quoted-message context is disabled.')
         reply_mode = 'Replying without a mention is enabled.' if cfg.reply_to_bot_enabled and cfg.message_content_intent else 'Directly mention the bot to ask questions.'
         await i.response.send_message(
             f'**{name} usage**\n'
@@ -420,7 +429,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             f'attachments ({cfg.attachment_max_bytes} bytes each), and web auto/on/off. {reply_mode}\n'
             f'`{prefix} reset` clears your local public and private context in this channel; '
             f'`{prefix} usage` shows attempt counts, not credits; `{prefix} about` lists capabilities.\n'
-            f'{thread_mode} Public and private conversations are isolated; remote attachment bytes are not kept in history. '
+            f'{thread_mode} {quote_mode} Public and private conversations are isolated; remote attachment bytes are not kept in history. '
             'Capabilities depend on settings and the provider. Search, tools, and remote media may cause extra API calls. '
             'Avoid sensitive data. Local reset does not erase provider records.',
             ephemeral=True, allowed_mentions=mention_policy)

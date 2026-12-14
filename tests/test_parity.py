@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def make_env(tmp_path):
     (tmp_path / 'persona.txt').write_text('Friendly {{BOT_NAME}}. Example code: {"x":1}', encoding='utf-8')
     return dict(PROVIDER='openai', MODEL='demo', API_KEY='synthetic-key', DISCORD_TOKEN='synthetic-token',
-                DISCORD_GUILD_ID='101', DISCORD_CHANNEL_ID='202', OWNER_USER_ID='303', BOT_NAME='Starling',
+                DISCORD_GUILD_ID='101', DISCORD_CHANNEL_ID='202', OWNER_USER_ID='303', BOT_NAME='Starling', ALLOW_MEMBERS='false',
                 DATA_DIR=str(tmp_path / 'data'))
 
 
@@ -174,8 +174,10 @@ class Message:
     def __init__(self, *, gid=101, cid=202, uid=303, roles=(), mentioned=True, content='<@999> hello',
                  bot=False, webhook=None, ref=None, target_visible=True):
         self.author=NS(id=uid,bot=bot,roles=[NS(id=r) for r in roles])
-        self.guild=NS(id=gid,get_channel=lambda dest:NS(permissions_for=lambda u:NS(view_channel=target_visible,send_messages=True))) if gid else None
-        self.channel=NS(id=cid,send=AsyncMock(),fetch_message=AsyncMock())
+        self.id=1
+        self.guild=NS(id=gid,me=NS(id=999),get_channel=lambda dest:NS(permissions_for=lambda u:NS(view_channel=target_visible,send_messages=True))) if gid else None
+        self.channel=NS(id=cid,send=AsyncMock(),fetch_message=AsyncMock(),
+                        permissions_for=lambda u:NS(view_channel=True,read_message_history=True))
         self.mentions=[NS(id=999)] if mentioned else []
         self.webhook_id=webhook; self.is_system=lambda:False
         self.reference=ref; self.content=content; self.attachments=[]
@@ -240,7 +242,7 @@ async def test_discord_event_and_slash_routes_no_ai_cost(config,monkeypatch):
         target=Message(uid=999,bot=True)
         ref=NS(channel_id=202,message_id=1,resolved=target)
         reply=Message(mentioned=False,content='followup',ref=ref); await client.on_message(reply)
-        assert p.calls[-1][2]=='followup' and p.calls[-1][1][0].content=='hello'
+        assert p.calls[-1][2].startswith('followup\n') and p.calls[-1][1][0].content=='hello'
         unrelated=Message(mentioned=False,content='no',ref=NS(channel_id=901,message_id=1,resolved=target)); await client.on_message(unrelated)
         unrelated.reply.assert_not_awaited()
         help_i=NS(guild=normal.guild,guild_id=101,channel_id=202,user=normal.author,response=NS(send_message=AsyncMock()))

@@ -74,7 +74,7 @@ def _native_media_types(raw: str, provider: str) -> frozenset[str]:
 class GuildRoute:
     guild_id: int
     channel_id: int
-    allow_members: bool = False
+    allow_members: bool = True
     allowed_role_id: int = 0
 
 
@@ -100,7 +100,7 @@ def _additional_guilds(raw: str, primary: int) -> tuple[GuildRoute, ...]:
                 raise ValueError("invalid route")
             guild, channel = entry.get("guild_id"), entry.get("channel_id")
             role = entry.get("allowed_role_id", 0)
-            members = entry.get("allow_members", False)
+            members = entry.get("allow_members", True)
             if any(type(x) is not int or not 1 <= x < 2**64 for x in (guild, channel)):
                 raise ValueError("invalid IDs")
             if guild in seen or type(role) is not int or not 0 <= role < 2**64 or type(members) is not bool:
@@ -172,6 +172,7 @@ class Config:
     history_enabled: bool = True
     additional_guilds: tuple[GuildRoute, ...] = ()
     reply_to_bot_enabled: bool = True
+    reply_context_enabled: bool = True
     threads_enabled: bool = True
     wrong_channel_hint_enabled: bool = True
     wrong_channel_hint_cooldown_seconds: int = 600
@@ -267,7 +268,7 @@ class Config:
         data_dir = Path(read("DATA_DIR", "./data"))
         if not data_dir.is_absolute():
             data_dir = root / data_dir
-        allow_members = _bool(read("ALLOW_MEMBERS", "false"), "ALLOW_MEMBERS")
+        allow_members = _bool(read("ALLOW_MEMBERS", "true"), "ALLOW_MEMBERS")
         allowed_role = _integer(read("ALLOWED_ROLE_ID", "0"), "ALLOWED_ROLE_ID", 0, 10**20)
         timezone_name = read("TIMEZONE", "UTC")
         try:
@@ -313,6 +314,7 @@ class Config:
             history_enabled=_bool(read("HISTORY_ENABLED", "true"), "HISTORY_ENABLED"),
             additional_guilds=_additional_guilds(read("ADDITIONAL_GUILDS_JSON", "[]"), guild_id),
             reply_to_bot_enabled=_bool(read("REPLY_TO_BOT_ENABLED", "true"), "REPLY_TO_BOT_ENABLED"),
+            reply_context_enabled=_bool(read("REPLY_CONTEXT_ENABLED", "true"), "REPLY_CONTEXT_ENABLED"),
             threads_enabled=_bool(read("THREADS_ENABLED", "true"), "THREADS_ENABLED"),
             wrong_channel_hint_enabled=_bool(read("WRONG_CHANNEL_HINT_ENABLED", "true"), "WRONG_CHANNEL_HINT_ENABLED"),
             wrong_channel_hint_cooldown_seconds=_integer(read("WRONG_CHANNEL_HINT_COOLDOWN_SECONDS", "600"), "WRONG_CHANNEL_HINT_COOLDOWN_SECONDS", 0, 604800),

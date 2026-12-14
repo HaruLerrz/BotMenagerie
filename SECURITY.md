@@ -1,7 +1,8 @@
 # Security
 
-This is a development release. Do not deploy it to a large public server or submit secrets to AI providers without evaluating the trust, costs, retention terms, and permissions. This bot defaults to owner-only access in one explicitly configured guild/channel. Additional guild routes have independent member/role policies. A wrong-channel hint requires both route authorization and actual target channel view/send permissions; it does not call the provider.
+This is a development release. Do not deploy it to a large public server or submit secrets to AI providers without evaluating the trust, costs, retention terms, and permissions. Ordinary members can use explicitly configured guild/channel routes by default. Set ALLOW_MEMBERS=false (or allow_members=false for an additional route) for owner-only access, or a nonzero role ID for member restrictions. Existing explicit settings are preserved. A wrong-channel hint requires both route authorization and actual target channel view/send permissions; it does not call the provider.
 
+- Explicit replies only read one same-channel message when both parties can view and read history; quoted text is untrusted, bounded, and not directly retained in history. No quoted attachment downloads.
 - Thread inheritance requires native SDK thread and parent validation, role policy, and Discord view/send/history permissions. Unknown private membership and unusable threads fail closed. No explicit join/unarchive; cached checks before delivery do not eliminate server-side races.
 - Store real credentials only in `.env` (ignored by Git), a protected runtime environment, or a secret manager. Never commit tokens or share log files containing private data.
 - Use TLS for remote endpoints. Insecure HTTP is an explicit opt-in for trusted local services only; never send third-party API credentials over it.

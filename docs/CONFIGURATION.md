@@ -10,8 +10,9 @@ The `.env.example` file is the complete commented configuration catalog. Existin
 | `COMMAND_GROUP` | `menagerie` | Slash group, independent of the visible name |
 | `PROMPT_FILE` | `persona.txt` | Operator-authored persona; optional literal `{{BOT_NAME}}` placeholder |
 | `ADDITIONAL_GUILDS_JSON` | `[]` | Up to 32 additional guild routes, one channel per guild |
-| `ALLOW_MEMBERS` / `ALLOWED_ROLE_ID` | `false` / `0` | Primary guild's independent member policy; owner always eligible in the configured channel |
+| `ALLOW_MEMBERS` / `ALLOWED_ROLE_ID` | `true` / `0` | Open designated channel by default; false = owner-only; nonzero role = restricted members |
 | `REPLY_TO_BOT_ENABLED` | `true` | Same-channel explicit reply without mention requires Message Content Intent |
+| `REPLY_CONTEXT_ENABLED` | `true` | Include readable same-channel reference text, independently of non-mentioned reply trigger |
 | `THREADS_ENABLED` | `true` | Active child threads inherit parent authorization; actual thread IDs isolate history/reset/hint CD |
 | `MESSAGE_CONTENT_INTENT` | `false` | Also enable in Developer Portal if using non-mentioned replies |
 | `PUBLIC_DEFAULT` / `ABOUT_PUBLIC` | `true` / `false` | Slash response defaults; help and unauthorized slash hints stay private |
@@ -20,7 +21,7 @@ The `.env.example` file is the complete commented configuration catalog. Existin
 | `WRONG_CHANNEL_HINT_CACHE_CAPACITY` | `10000` | 1–100000 in-memory entries |
 | `WRONG_CHANNEL_HINT_TEMPLATE` | English generic prompt | Exactly `{bot_name}` and `{channel}` placeholders; no format expressions |
 
-Additional routes do not inherit primary guild access. Example using synthetic IDs:
+Additional routes have independent access settings; omitted `allow_members` defaults to true. Explicit false remains restricted. Existing `.env` values are preserved. Example using synthetic IDs:
 
 ```dotenv
 ADDITIONAL_GUILDS_JSON='[{"guild_id":111,"channel_id":222,"allow_members":true,"allowed_role_id":0}]'
@@ -34,6 +35,8 @@ WRONG_CHANNEL_HINT_TEMPLATE="{bot_name} 在 {channel} 等你！"
 Thread access requires a genuine SDK thread, cached parent in the same guild, both parties' View Channel and Send Messages in Threads permissions, and the bot's Read Message History. Private membership must be locally known or Manage Threads granted; unknown membership denies access. Archived/locked threads are denied and receive no public hint. `THREADS_ENABLED=false` disables AI in threads; usable wrong-channel threads may still receive the independently configured local hint. The bot never explicitly joins or unarchives threads; cached permission checks are not atomic with Discord sends.
 
 討論串沿用指定上級頻道及該伺服器的角色／擁有者授權，記憶、reset 與提醒 CD 仍使用實際串 ID；私人串成員資格不明時拒絕，封存或鎖定串不發公開提醒。關閉討論串 AI 後，可用的錯誤頻道串仍遵循獨立的提醒設定。
+
+Reply context requires both parties' View Channel and Read Message History, matching message/guild/channel IDs, a non-ephemeral explicit reply (not a forward), and at most one 5-second fetch if unresolved. Discord may redact referenced text without Message Content Intent. Quoted text is bounded to 2,000 characters (JSON block <= 2,400), treated as untrusted data and never directly retained in history. The current question controls automatic search/YouTube routing; quoted text does not enable model-requested search. Unavailable text receives a local notice instead of an AI call.
 
 ## Runtime settings / 行為數值
 

@@ -1,8 +1,10 @@
-"""Pure routing helpers; no model calls, quota mutations, or external I/O."""
+"""Route authorization and bounded Discord reply context; no model calls."""
 from __future__ import annotations
 
 import re
 import time
+import asyncio
+import json
 from collections import OrderedDict
 from dataclasses import dataclass
 
@@ -107,3 +109,54 @@ class HintCooldown:
 
 def strip_bot_mentions(content: str, bot_id: int) -> str:
     return re.sub(rf"<@!?{bot_id}>", "", content).strip()
+
+
+async def resolve_reply_message(message, *, message_type):
+    """Read only one explicitly referenced same-channel message; fail closed."""
+    ref = getattr(message, 'reference', None)
+    if ref is None:
+        return None
+    try:
+        channel, guild = message.channel, message.guild
+        if (guild is None or ref.channel_id != channel.id or not ref.message_id
+                or getattr(ref, 'guild_id', None) not in (None, guild.id)
+                or getattr(getattr(ref, 'type', None), 'value', 0) != 0):
+            return None
+        me = guild.me
+        if me is None:
+            return None
+        for actor in (message.author, me):
+            perms = channel.permissions_for(actor)
+            if not (perms.view_channel and perms.read_message_history):
+                return None
+        if callable(getattr(channel, 'is_private', None)) and channel.is_private():
+            if not (channel.permissions_for(message.author).manage_threads or channel.get_member(message.author.id) is not None):
+                return None
+            if not (channel.permissions_for(me).manage_threads or channel.me is not None):
+                return None
+        target = ref.resolved
+        if target is None:
+            target = await asyncio.wait_for(channel.fetch_message(ref.message_id), timeout=5)
+        if (not isinstance(target, message_type) or target.id != ref.message_id
+                or target.channel.id != channel.id or target.guild is None
+                or target.guild.id != guild.id or getattr(getattr(target, 'flags', None), 'ephemeral', False)):
+            return None
+        return target
+    except Exception:
+        # Permission/cache/REST failures must not disclose quoted content. Cancellation propagates.
+        return None
+
+
+def quote_payload(message, target):
+    """Return a bounded JSON data block, never instructions or attachment bytes."""
+    text = getattr(target, 'content', None)
+    if not isinstance(text, str) or not text.strip():
+        return None
+    author = ('self' if target.author.id == message.author.id else
+              'bot' if target.author.bot else 'another_member')
+    length = min(len(text), 2000)
+    while True:
+        payload = json.dumps({'author': author, 'text': text[:length], 'truncated': length < len(text)}, ensure_ascii=False)
+        if len(payload) <= 2400:
+            return payload
+        length //= 2
