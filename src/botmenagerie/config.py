@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .assets import NATIVE_MEDIA_TYPES, MAX_NATIVE_TOTAL_BYTES
 from .output import parse_locale, parse_terms, parse_emoji
+from .ui import parse_ui_locale
 
 SUPPORTED = (
     "openai", "openrouter", "deepseek", "groq", "ollama", "lmstudio",
@@ -210,6 +211,7 @@ class Config:
     onemin_timeout_seconds: int = 125
     native_media_types: frozenset[str] = frozenset()
     native_media_max_total_bytes: int = 8 * 1024 * 1024
+    ui_locale: str = "zh-TW"
     output_locale: str = "none"
     output_terms: tuple[tuple[str, str], ...] = ()
     prose_cleanup_enabled: bool = False
@@ -359,6 +361,7 @@ class Config:
             onemin_search_sites=_integer(read("ONEMIN_SEARCH_SITES", "5"), "ONEMIN_SEARCH_SITES", 1, 5),
             onemin_search_max_words=_integer(read("ONEMIN_SEARCH_MAX_WORDS", "2000"), "ONEMIN_SEARCH_MAX_WORDS", 100, 2000),
             onemin_timeout_seconds=_integer(read("ONEMIN_TIMEOUT_SECONDS", "125"), "ONEMIN_TIMEOUT_SECONDS", 10, 180),
+            ui_locale=parse_ui_locale(read("UI_LOCALE", "zh-TW")),
             output_locale=parse_locale(read("OUTPUT_LOCALE", "none")),
             output_terms=parse_terms(read("OUTPUT_TERMS_JSON", "{}")),
             prose_cleanup_enabled=_bool(read("PROSE_CLEANUP_ENABLED", "false"), "PROSE_CLEANUP_ENABLED"),

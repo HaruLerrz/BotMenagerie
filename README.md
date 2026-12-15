@@ -53,6 +53,7 @@ NATIVE_MEDIA_MAX_TOTAL_BYTES=8388608
 **v0.2.0.dev7 功能對齊：**可選 OpenCC 台灣繁體轉換、限域用字補正、名稱／詞語保護、自訂表情符號及重複標點整理、Discord 表格列表化與完整程式碼區塊分段。JSON 模式維持原字串；文字預覽、最終回覆及本機記憶採相同轉換。另補齊 1min.AI 可選啟動模型清單檢查、每輪能力提示及工具模式的一次 JSON 整理，並保留已回傳的 token 統計。
 
 ```dotenv
+UI_LOCALE=zh-TW
 OUTPUT_LOCALE=zh-TW
 PROSE_CLEANUP_ENABLED=true
 DISCORD_TABLE_FORMAT=true
@@ -136,3 +137,5 @@ botmenagerie run
 ## Persistent API accounting
 
 Owner-only `/COMMAND_GROUP usage_stats` supports numeric 1/7/30 UTC days, a concise summary, `detailed:true` for percentiles and feature groups, and `export:true` for anonymous CSV. Existing quota remains intact; optional retention settings are documented in [Persistent API accounting](docs/USAGE-ACCOUNTING.md).
+
+介面語言預設為 `UI_LOCALE=zh-TW`，也可設為 `en`。指令名稱、參數值、模型 ID、JSON 和 CSV 欄位保持相容。`OUTPUT_LOCALE` 獨立控制模型輸出的本機文字轉換。Cloudflare `@cf/組織/模型` ID 可正常記錄；舊的遮蔽資料保留原值。

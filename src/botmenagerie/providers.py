@@ -234,7 +234,10 @@ class OpenAICompatible(HttpAdapter):
             finish = choice.get("finish_reason")
             if finish not in (None, "stop", "length") or choice["message"].get("tool_calls") or choice["message"].get("refusal"):
                 raise ProviderError("Provider did not return a complete text response")
-            reply = _ensure_answer(choice["message"]["content"], data.get("usage"))
+            content = choice["message"].get("content")
+            if finish == "length" and (content is None or isinstance(content, str) and not content.strip()):
+                raise ProviderError("Output limit reached before visible text was returned")
+            reply = _ensure_answer(content, data.get("usage"))
         except (KeyError, IndexError, TypeError) as exc:
             raise ProviderError("Unexpected chat/completions response") from exc
         return _final_reply(reply, truncated=finish == "length", json_output=json_output)

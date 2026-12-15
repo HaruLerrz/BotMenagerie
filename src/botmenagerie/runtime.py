@@ -41,6 +41,7 @@ def capability_context(cfg, caps, *, advanced, use_web, remote_count, local_text
             f"local tools available this turn {bool(not advanced and cfg.local_tools_enabled and caps.tools)}; "
             f"JSON requested {json_output}. "
             "Do not claim to have viewed an attachment or verified current information without evidence. "
+            "Local text/XLSX support is read-only extraction and analysis. Do not claim to edit, create, or export actual Excel workbooks or other document files. Validated JSON and long text may be delivered as attachments. "
             "No arbitrary code execution or server access. Describe available features accurately even when not used this turn.")
 
 

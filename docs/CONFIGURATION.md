@@ -72,6 +72,7 @@ Quota limits count attempts, not provider credits. `TIMEZONE` controls quota res
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
+| `UI_LOCALE` | `zh-TW` | `zh-TW` or `en`; bot messages, commands, usage reports and default wrong-channel hint. Independent of model output; custom hint text is preserved. |
 | `OUTPUT_LOCALE` | `none` | `none` or `zh-TW`; OpenCC s2twp with a narrow channel-locative correction |
 | `OUTPUT_TERMS_JSON` | `{}` | Up to 32 literal-to-canonical string pairs; same-value pairs protect spelling; BOT_NAME is always protected when transforms run |
 | `PROSE_CLEANUP_ENABLED` | `false` | Collapse repeated Chinese apologies and three or more exclamation marks; enable configured emoji cleanup |
@@ -83,6 +84,7 @@ Example for an invented character; use your own canonical name and variants:
 
 ```dotenv
 BOT_NAME=小葉
+UI_LOCALE=zh-TW
 OUTPUT_LOCALE=zh-TW
 OUTPUT_TERMS_JSON='{"小叶":"小葉","葉子":"葉子"}'
 PROSE_CLEANUP_ENABLED=true

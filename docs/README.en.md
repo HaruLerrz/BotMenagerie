@@ -65,3 +65,5 @@ With Message Content Intent enabled in the Portal and `MESSAGE_CONTENT_INTENT=tr
 ## Persistent API accounting
 
 Owner-only `/COMMAND_GROUP usage_stats` supports numeric 1/7/30 UTC days, a concise summary, `detailed:true` for percentiles and feature groups, and `export:true` for anonymous CSV. Existing quota remains intact; optional retention settings are documented in [Persistent API accounting](USAGE-ACCOUNTING.md).
+
+Set `UI_LOCALE=en` for the English interface; the default is `zh-TW`. This setting is independent of `OUTPUT_LOCALE` and does not change model output or CSV keys. Provider errors expose only fixed diagnostic codes/HTTP statuses and are not retried automatically.

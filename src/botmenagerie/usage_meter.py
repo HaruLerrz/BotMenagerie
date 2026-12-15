@@ -57,10 +57,18 @@ def _provider(value):
 
 def _model(value):
     # Only short model identifiers; never persist URLs, whitespace, query strings or secret-like values.
-    if (isinstance(value, str) and re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}', value)
+    if (isinstance(value, str) and len(value) <= 128 and
+            (re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}', value) or
+             re.fullmatch(r'@cf/[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*', value))
             and '://' not in value and not value.startswith(('sk-', 'sk_', 'AIza', 'AKIA', 'eyJ'))):
         return value
     return 'redacted-model'
+
+
+def _csv_model(value):
+    # CSV cells starting with @ may be interpreted as formulas by spreadsheet programs.
+    # Keep the exact provider model in SQLite and Discord; export a literal-text prefix.
+    return "'" + value if value.startswith('@') else value
 
 
 def _feature(tags):
@@ -376,12 +384,13 @@ class Ledger:
                 writer.writerow(['record_type',*cols,'questions'])
                 for row in db.execute('SELECT '+','.join(cols)+' FROM meter_daily WHERE '+cond+' ORDER BY day,provider,model,feature,outcome,cost_unit,cost_source',filt):
                     row=list(row)
+                    row[2]=_csv_model(row[2])
                     for i,name in enumerate(cols):
                         if name.endswith('_sum') and row[i-1]==0: row[i]=None
                     writer.writerow(['api_daily',*row,''])
                     if output.tell()>MAX_CSV_BYTES: raise ValueError('CSV too large; select a shorter period')
                 for day,provider,model,n in db.execute('SELECT day,provider,model,questions FROM meter_questions WHERE '+cond+' ORDER BY day,provider,model',filt):
-                    writer.writerow(['questions',day,provider,model,*(['']*(len(cols)-3)),n])
+                    writer.writerow(['questions',day,provider,_csv_model(model),*(['']*(len(cols)-3)),n])
                     if output.tell()>MAX_CSV_BYTES: raise ValueError('CSV too large; select a shorter period')
                 result['csv']=output.getvalue().encode('utf-8-sig')
             db.execute('COMMIT')

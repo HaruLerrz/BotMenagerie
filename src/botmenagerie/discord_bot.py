@@ -14,6 +14,8 @@ from .routing import (ChannelScope, HintCooldown, hint_destination, resolve_chan
                       strip_bot_mentions, resolve_reply_message, quote_payload, managed_bot_role_mentions)
 from .web_evidence import evidence_json
 from .output import discord_tables, split_discord
+from .ui import ui, provider_failure, provider_error_text, validation_text
+from .config import DEFAULT_HINT
 
 log = logging.getLogger("botmenagerie")
 
@@ -50,15 +52,16 @@ def render_reply(cfg: Config, reply: Reply, *, json_output: bool = False) -> tup
     name = display_name(cfg.bot_name)
     # Provider model strings are operator supplied; truncate only header, never reply body.
     model = display_name(cfg.model[:64])
+    tr = lambda en, zh: ui(cfg.ui_locale, en, zh)
     header = f'**{name} · {model}**'
     if reply.truncated:
-        header += '\n(Output limit reached; ask to continue.)'
+        header += tr('\n(Output limit reached; ask to continue.)', '\n（已達輸出上限，可追問繼續。）')
     # Header length (including astral characters/escaping) is measured in UTF-16.
     limit = min(cfg.reply_chunk_units, 2000 - _utf16units(header) - 24)
     if json_output:
         if reply.truncated:
             raise ProviderError('Incomplete JSON response')
-        content, file = 'Valid JSON object attached.', ('answer.json', reply.text.encode('utf-8'))
+        content, file = tr('Valid JSON object attached.', '合法 JSON 物件見附件。'), ('answer.json', reply.text.encode('utf-8'))
         files = [file]
         sidecar = search_attachment(reply)
         if sidecar:
@@ -69,7 +72,7 @@ def render_reply(cfg: Config, reply: Reply, *, json_output: bool = False) -> tup
         if chunks:
             return ([f'{header}\n{chunk}' if len(chunks) == 1 else
                      f'{header} · {n}/{len(chunks)}\n{chunk}' for n, chunk in enumerate(chunks, 1)], [])
-        content, files = 'Full reply attached.', [('answer.txt', reply.text.encode('utf-8'))]
+        content, files = tr('Full reply attached.', '完整回覆見附件。'), [('answer.txt', reply.text.encode('utf-8'))]
     if any(len(data) > cfg.reply_file_max_bytes for _, data in files):
         raise RequestError('Reply exceeds the configured attachment limit; ask for a smaller output.')
     return [header + '\n' + content], files
@@ -116,7 +119,10 @@ def visible_hint(cfg: Config, guild, channel_id, user) -> str | None:
         return None
     if not perms.view_channel or not perms.send_messages:
         return None
-    return cfg.wrong_channel_hint_template.format(bot_name=display_name(cfg.bot_name), channel=f'<#{destination}>')
+    template = cfg.wrong_channel_hint_template
+    if template == DEFAULT_HINT:
+        template = ui(cfg.ui_locale, DEFAULT_HINT, '{bot_name} 在 {channel} 等你喔！')
+    return template.format(bot_name=display_name(cfg.bot_name), channel=f'<#{destination}>')
 
 
 async def reply_to_this_bot(message, bot_id: int, *, message_type, http_exception) -> bool:
@@ -137,6 +143,8 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
     hint_cd = HintCooldown(cfg.wrong_channel_hint_cooldown_seconds, cfg.wrong_channel_hint_cache_capacity)
     guilds = [discord.Object(id=route.guild_id) for route in cfg.guild_routes if route.guild_id]
     name = display_name(cfg.bot_name)
+    tr = lambda en, zh: ui(cfg.ui_locale, en, zh)
+    zh = cfg.ui_locale == 'zh-TW'
 
     def channel_scope(channel, guild_id, channel_id, actor):
         return resolve_channel_scope(channel, guild_id, channel_id, actor,
@@ -159,7 +167,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             last = now
             # Plain status plus a bounded preview; never emit JSON fragments.
             preview = text[:cfg.progress_preview_chars]
-            label = f'**{name} is answering…**' + ('\n' + preview if preview else '')
+            label = tr(f'**{name} is answering…**', f'**{name} 正在回答…**') + ('\n' + preview if preview else '')
             try:
                 await edit(content=label, allowed_mentions=mention_policy)
             except discord.HTTPException:
@@ -169,11 +177,10 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
     def file_objects(files):
         return [discord.File(io.BytesIO(data), filename=filename) for filename, data in files]
 
-    def provider_error_text(exc):
-        # Do not reveal provider bodies, URLs, credentials, or arbitrary exceptions.
-        if str(exc) == 'Response reached the output token limit; JSON is incomplete':
-            return 'No complete JSON object was returned. Ask for a smaller output.'
-        return f'{name} could not get a response from the AI provider. Check settings or try later; no automatic retry.'
+    def describe_provider_error(exc):
+        code, status = provider_failure(exc)
+        log.warning('Provider request failed; code=%s status=%s; content redacted', code, status)
+        return provider_error_text(exc, cfg.ui_locale)
 
     class Client(discord.Client):
         def __init__(self):
@@ -236,14 +243,14 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                 if quoted_context is None and not replying:
                     if can_deliver():
                         try:
-                            await message.reply('I cannot read the referenced message text. Please paste the text and ask again.',
+                            await message.reply(tr('I cannot read the referenced message text. Please paste the text and ask again.', '目前無法讀取你引用的訊息文字，請貼上原文後再問。'),
                                                 mention_author=False, allowed_mentions=mention_policy)
                         except discord.HTTPException:
                             pass
                     return
             question = strip_bot_mentions(message.content or '', self.user.id, role_mentions)
-            question = question or ('Please analyze the attached files.' if message.attachments else
-                                    'Please explain the referenced message.' if quoted_context is not None else 'Hello!')
+            question = question or (tr('Please analyze the attached files.', '請解讀這些附件。') if message.attachments else
+                                    tr('Please explain the referenced message.', '請說明引用的訊息。') if quoted_context is not None else tr('Hello!', '你好！'))
             original = None
             try:
                 if message.attachments and not (cfg.extra_enabled and cfg.attachments_enabled):
@@ -252,7 +259,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                     raise RequestError(f'Question must be 1..{cfg.question_max_chars} characters')
                 if not can_deliver():
                     return
-                original = await message.reply(f'**{name} is thinking…**', mention_author=False, allowed_mentions=mention_policy)
+                original = await message.reply(tr(f'**{name} is thinking…**', f'**{name} 正在思考…**'), mention_author=False, allowed_mentions=mention_policy)
                 if not can_deliver():
                     return
                 result = await runtime.ask(guild_id=gid, channel_id=cid, user_id=uid,
@@ -272,13 +279,12 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                     await message.channel.send(content, allowed_mentions=mention_policy)
                 return
             except (BusyError, QuotaError, RequestError, AccessError) as exc:
-                error = str(exc)
+                error = validation_text(exc, cfg.ui_locale)
             except ProviderError as exc:
-                log.warning('Provider request failed; content redacted')
-                error = provider_error_text(exc)
+                error = describe_provider_error(exc)
             except Exception as exc:
                 log.warning('Discord message handling failed type=%s', type(exc).__name__)
-                error = 'Service error.'
+                error = tr('Service error.', '服務發生錯誤，請稍後再試。')
             try:
                 if not can_deliver():
                     return
@@ -290,7 +296,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                 log.warning('Discord error reply could not be delivered')
 
     bot = Client()
-    group = app_commands.Group(name=cfg.command_group, description=f'{cfg.bot_name} AI commands')
+    group = app_commands.Group(name=cfg.command_group, description=tr(f'{cfg.bot_name} AI commands', f'{cfg.bot_name} AI 指令'))
 
     async def allowed(i) -> ChannelScope | None:
         scope = channel_scope(getattr(i, 'channel', None), i.guild_id, i.channel_id, i.user)
@@ -298,18 +304,18 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             return scope
         hint = visible_hint(cfg, i.guild, i.channel_id, i.user) if scope is not None else None
         # Slash replies are private; don't share the public hint cooldown.
-        await i.response.send_message(hint or 'Not available in this channel or to this member.',
+        await i.response.send_message(hint or tr('Not available in this channel or to this member.', '此指令僅開放指定頻道與授權成員。'),
                                       ephemeral=True, allowed_mentions=mention_policy)
         return None
 
-    @group.command(name='ask', description='Ask the configured AI provider')
-    @app_commands.describe(question='Your question', private='Only you can see this reply',
-                           json_output='Return a validated JSON object as an attachment',
-                           attachment='Optional image, document, spreadsheet or text file',
-                           attachment2='Optional second attachment', web='Search mode: auto, on or off')
-    @app_commands.choices(web=[app_commands.Choice(name='Automatic', value='auto'),
-                               app_commands.Choice(name='Force search', value='on'),
-                               app_commands.Choice(name='No search', value='off')])
+    @group.command(name='ask', description=tr('Ask the configured AI provider', '詢問 AI；請勿提交敏感資料'))
+    @app_commands.describe(question=tr('Your question', '你的問題'), private=tr('Only you can see this reply', '僅自己可見的回覆'),
+                           json_output=tr('Return a validated JSON object as an attachment', '輸出經驗證的 JSON 物件附件'),
+                           attachment=tr('Optional image, document, spreadsheet or text file', '圖片、文件、試算表或文字附件（依供應商能力）'),
+                           attachment2=tr('Optional second attachment', '第二份附件（選填）'), web=tr('Search mode: auto, on or off', '搜尋模式：自動、強制、不搜尋'))
+    @app_commands.choices(web=[app_commands.Choice(name=tr('Automatic', '自動判斷'), value='auto'),
+                               app_commands.Choice(name=tr('Force search', '強制搜尋'), value='on'),
+                               app_commands.Choice(name=tr('No search', '不搜尋'), value='off')])
     async def ask(i: discord.Interaction, question: app_commands.Range[str, 1, cfg.question_max_chars],
                   private: bool = (not cfg.public_default), json_output: bool = False,
                   attachment: discord.Attachment | None = None,
@@ -343,104 +349,133 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                 await i.followup.send(content, ephemeral=private, allowed_mentions=mention_policy)
         except (BusyError, QuotaError, RequestError, AccessError) as exc:
             if can_deliver():
-                await i.edit_original_response(content=str(exc), allowed_mentions=mention_policy)
+                await i.edit_original_response(content=validation_text(exc, cfg.ui_locale), allowed_mentions=mention_policy)
         except ProviderError as exc:
-            log.warning('Provider request failed; content redacted')
+            error = describe_provider_error(exc)
             if can_deliver():
-                await i.edit_original_response(content=provider_error_text(exc), allowed_mentions=mention_policy)
+                await i.edit_original_response(content=error, allowed_mentions=mention_policy)
         except Exception as exc:
             log.warning('Slash request failed type=%s', type(exc).__name__)
             if can_deliver():
-                await i.edit_original_response(content='Service error.', allowed_mentions=mention_policy)
+                await i.edit_original_response(content=tr('Service error.', '服務發生錯誤，請稍後再試。'), allowed_mentions=mention_policy)
 
-    @group.command(name='reset', description='Delete your local context in this channel')
+    @group.command(name='reset', description=tr('Delete your local context in this channel', '清除自己在本頻道的本機對話'))
     async def reset(i: discord.Interaction):
         if not await allowed(i):
             return
         try:
             runtime.reset(i.guild_id, i.channel_id, i.user.id)
-            text = 'Local public and private conversation context cleared. Provider-side retention is separate.'
+            text = tr('Local public and private conversation context cleared. Provider-side retention is separate.', '已清除本機公開與私人對話上下文；供應商留存紀錄另計。')
         except BusyError as exc:
-            text = str(exc)
+            text = validation_text(exc, cfg.ui_locale)
         await i.response.send_message(text, ephemeral=True, allowed_mentions=mention_policy)
 
     stats_lock = asyncio.Lock()
 
-    @group.command(name='usage', description='Your daily generation-request count, not provider credits')
+    @group.command(name='usage', description=tr('Your daily generation-request count, not provider credits', '查詢今日個人提問次數'))
     async def usage(i: discord.Interaction):
         if not await allowed(i):
             return
         own, total = runtime.quota.counts(i.user.id)
-        own_limit = str(cfg.user_daily_limit) if cfg.user_daily_limit else 'unlimited'
-        total_limit = str(cfg.group_daily_limit) if cfg.group_daily_limit else 'unlimited'
+        own_limit = str(cfg.user_daily_limit) if cfg.user_daily_limit else tr('unlimited', '無上限')
+        total_limit = str(cfg.group_daily_limit) if cfg.group_daily_limit else tr('unlimited', '無上限')
         await i.response.send_message(
-            f'Today: {own}/{own_limit} personal attempts. ' + (f'{total}/{total_limit} across this bot. ' if i.user.id == cfg.owner_id else '') +
-            f'Reset timezone: {cfg.timezone_name}. This is not provider credits or the API bill.',
+            tr(f'Today: {own}/{own_limit} personal attempts. ', f'今日個人提問：{own}/{own_limit} 次。') +
+            (tr(f'{total}/{total_limit} across this bot. ', f'全服務：{total}/{total_limit} 次。') if i.user.id == cfg.owner_id else '') +
+            tr(f'Reset timezone: {cfg.timezone_name}. This is not provider credits or the API bill.', f'重置時區：{cfg.timezone_name}。此為本機提問次數，非上游 Credits 或帳單。'),
             ephemeral=True, allowed_mentions=mention_policy)
 
-    @group.command(name='usage_stats', description='Owner-only aggregate API accounting; UTC days')
-    @app_commands.describe(days='Enter 1, 7 or 30 (UTC); default 1', export='Attach anonymous daily CSV', detailed='Include percentiles and feature breakdown')
+    @group.command(name='usage_stats', description=tr('Owner-only aggregate API accounting; UTC days', '僅管理者：API 用量及匿名 CSV（UTC 日期）'))
+    @app_commands.describe(days=tr('Enter 1, 7 or 30 (UTC); default 1', '輸入 1、7 或 30 天（UTC）；預設今日'), export=tr('Attach anonymous daily CSV', '附上匿名每日 CSV'), detailed=tr('Include percentiles and feature breakdown', '顯示百分位數與功能明細'))
     async def usage_stats(i: discord.Interaction, days: int = 1, export: bool = False, detailed: bool = False):
         scope = await allowed(i)
         if scope is None:
             return
         if i.user.id != cfg.owner_id:
-            await i.response.send_message('Owner only.', ephemeral=True, allowed_mentions=mention_policy)
+            await i.response.send_message(tr('Owner only.', '僅限 Bot 管理者。'), ephemeral=True, allowed_mentions=mention_policy)
             return
         if days not in (1, 7, 30):
-            await i.response.send_message('Enter 1, 7 or 30 for days; default is today (UTC).', ephemeral=True, allowed_mentions=mention_policy)
+            await i.response.send_message(tr('Enter 1, 7 or 30 for days; default is today (UTC).', '天數請輸入 1、7 或 30；預設今日（UTC）。'), ephemeral=True, allowed_mentions=mention_policy)
             return
         if stats_lock.locked():
-            await i.response.send_message('Accounting report is busy.', ephemeral=True, allowed_mentions=mention_policy)
+            await i.response.send_message(tr('Accounting report is busy.', '統計查詢進行中，請稍後再試。'), ephemeral=True, allowed_mentions=mention_policy)
             return
         async with stats_lock:
             await i.response.defer(ephemeral=True, thinking=True)
             try:
                 report = await runtime.usage_meter.report_async(days, export)
-                text = format_report(report, detailed=detailed)
+                text = format_report(report, zh=zh, detailed=detailed)
                 files = []
                 if _utf16units(text) > 1750:
                     files.append(('usage-summary.txt', text.encode('utf-8')))
-                    text = format_report(report) if detailed else 'API accounting summary attached.'
+                    text = format_report(report, zh=zh) if detailed else tr('API accounting summary attached.', '完整 API 用量統計見附件。')
                 if export:
                     files.append(('usage-daily.csv', report['csv']))
                 if not still_allowed(getattr(i, 'channel', None), i.guild_id, i.channel_id, i.user, scope):
                     return
                 await i.edit_original_response(content=text, attachments=file_objects(files), allowed_mentions=mention_policy)
             except Exception:
-                await i.edit_original_response(content='Accounting unavailable; select a shorter period or try later.', allowed_mentions=mention_policy)
+                await i.edit_original_response(content=tr('Accounting unavailable; select a shorter period or try later.', '目前無法取得統計，請縮短查詢期間或稍後再試。'), allowed_mentions=mention_policy)
 
-    @group.command(name='about', description='Bot and provider capabilities')
+    @group.command(name='about', description=tr('Bot and provider capabilities', '認識 Bot 及目前可用功能'))
     async def about(i: discord.Interaction):
         if not await allowed(i):
             return
         cap = runtime.provider.capabilities
         def state(ok):
-            return 'enabled' if ok else 'disabled'
+            return tr('enabled', '開啟') if ok else tr('disabled', '停用')
         attachments = cfg.attachments_enabled and cfg.extra_enabled
-        media = ('Native media profile: ' + ', '.join(sorted(cap.media_policy.mime_types)) + '.\n'
+        media = (tr('Native media profile: ', '原生媒體格式：') + ', '.join(sorted(cap.media_policy.mime_types)) + '.\n'
                  if attachments and cap.media_policy is not None else '')
-        await i.response.send_message(
-            f'**{name}** · provider: {display_name(cfg.provider)} · model: {display_name(cfg.model[:64])}\n'
-            f'Text: yes; validated JSON: {state(cap.validated_json and cfg.json_enabled)}; '
-            f'images: {state(cap.images and attachments)}; '
-            f'remote documents: {state(cap.documents and attachments)}; '
-            f'local text/XLSX: {state(attachments)}; '
-            f'web search: {state(cap.web_search and cfg.search_enabled and cfg.extra_enabled)}; '
-            f'YouTube transcript attempt: {state(cap.youtube and cfg.youtube_enabled and cfg.extra_enabled)}; '
-            f'local tools: {state(cap.tools and cfg.local_tools_enabled)}; '
-            f'streaming: {state(cap.streaming)}; '
-            f'model-requested search: {state(cap.interactive_text and cap.model_requested_search and cap.web_search and cfg.extra_enabled and cfg.search_enabled and cfg.auto_search_tool_enabled and cfg.tool_max_rounds > 0)}; '
-            f'history: {state(cfg.history_enabled)}; threads: {state(cfg.threads_enabled)}.\n'
-            + media +
-            'Models, endpoints and costs vary. Uploaded files may be sent to the provider. Do not submit secrets.',
-            ephemeral=not cfg.about_public, allowed_mentions=mention_policy)
+        if zh:
+            items = [
+                ('文字', cap.text), ('JSON 驗證', cap.validated_json and cfg.json_enabled),
+                ('圖片', cap.images and attachments), ('遠端文件', cap.documents and attachments),
+                ('本機文字／XLSX（唯讀分析）', attachments),
+                ('網路搜尋', cap.web_search and cfg.search_enabled and cfg.extra_enabled),
+                ('YouTube 逐字稿（嘗試）', cap.youtube and cfg.youtube_enabled and cfg.extra_enabled),
+                ('本機工具', cap.tools and cfg.local_tools_enabled), ('串流', cap.streaming),
+                ('模型主動搜尋', cap.interactive_text and cap.model_requested_search and cap.web_search and cfg.extra_enabled and cfg.search_enabled and cfg.auto_search_tool_enabled and cfg.tool_max_rounds > 0),
+                ('對話記憶', cfg.history_enabled), ('討論串', cfg.threads_enabled),
+            ]
+            content = (f'**{name}**\n供應商：{display_name(cfg.provider)}\n模型：{display_name(cfg.model[:64])}\n\n'
+                       '**目前可用功能**\n' + '｜'.join(f'{label}：{state(ok)}' for label, ok in items) + '\n' + media +
+                       '\n功能及費用依模型與端點而異。附件可能送往供應商，請勿提交機密資料。')
+        else:
+            content = (f'**{name}** · provider: {display_name(cfg.provider)} · model: {display_name(cfg.model[:64])}\n'
+                       f'Text: {"yes" if cap.text else "no"}; validated JSON: {state(cap.validated_json and cfg.json_enabled)}; '
+                       f'images: {state(cap.images and attachments)}; remote documents: {state(cap.documents and attachments)}; '
+                       f'local text/XLSX: {state(attachments)} (read-only analysis); '
+                       f'web search: {state(cap.web_search and cfg.search_enabled and cfg.extra_enabled)}; '
+                       f'YouTube transcript attempt: {state(cap.youtube and cfg.youtube_enabled and cfg.extra_enabled)}; '
+                       f'local tools: {state(cap.tools and cfg.local_tools_enabled)}; streaming: {state(cap.streaming)}; '
+                       f'model-requested search: {state(cap.interactive_text and cap.model_requested_search and cap.web_search and cfg.extra_enabled and cfg.search_enabled and cfg.auto_search_tool_enabled and cfg.tool_max_rounds > 0)}; '
+                       f'history: {state(cfg.history_enabled)}; threads: {state(cfg.threads_enabled)}.\n' + media +
+                       'Models, endpoints and costs vary. Uploaded files may be sent to the provider. Do not submit secrets.')
+        await i.response.send_message(content, ephemeral=not cfg.about_public, allowed_mentions=mention_policy)
 
-    @group.command(name='help', description='Commands, options and privacy')
+    @group.command(name='help', description=tr('Commands, options and privacy', '操作指南與隱私提醒'))
     async def help_command(i: discord.Interaction):
         if not await allowed(i):
             return
         prefix = '/' + cfg.command_group
+        if zh:
+            thread_mode = '可用討論串的上下文各自獨立。' if cfg.threads_enabled else '目前停用討論串互動。'
+            quote_mode = ('回覆訊息並標註 Bot，可將可讀取的引用文字納入提問；不下載被引用附件。'
+                          if cfg.reply_context_enabled else '目前停用引用訊息功能。')
+            reply_mode = '可直接回覆 Bot 的訊息。' if cfg.reply_to_bot_enabled and cfg.message_content_intent else '請直接標註 Bot 提問。'
+            limit = f'{cfg.attachment_max_bytes / (1024*1024):g} MiB'
+            content = (f'**{name} 使用指南**\n\n'
+                       f'**聊天與提問**\n`{prefix} ask`：公開／私人回覆、JSON 驗證、最多 {cfg.attachment_max_count} 份附件（每份 {limit}）。'
+                       f'搜尋可選自動、強制或不搜尋，依供應商能力而定。{reply_mode}\n'
+                       f'{thread_mode}{quote_mode}\n\n'
+                       f'**其他指令**\n`{prefix} reset`：清除自己的本機對話。\n'
+                       f'`{prefix} usage`：今日個人提問次數。\n`{prefix} about`：目前可用功能。\n'
+                       f'管理者可用 `{prefix} usage_stats` 查詢 1／7／30 天 UTC 用量；`detailed:true` 顯示明細，`export:true` 匯出 CSV。\n\n'
+                       '**隱私提醒**\n公開與私人對話各自獨立；遠端附件原檔不保留於歷史紀錄。'
+                       '文字與附件可能送往供應商，請勿提交敏感資料。搜尋、工具與遠端媒體可能額外消耗額度；本機重置不會清除供應商留存紀錄。')
+            await i.response.send_message(content, ephemeral=True, allowed_mentions=mention_policy)
+            return
         thread_mode = 'Authorized active threads have separate context.' if cfg.threads_enabled else 'Thread interaction is disabled.'
         quote_mode = ('Reply to a message and mention me to include its visible text in the AI request. Quoted attachments are not downloaded.'
                       if cfg.reply_context_enabled else 'Quoted-message context is disabled.')
