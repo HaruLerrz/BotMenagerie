@@ -11,7 +11,7 @@ python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -e '.[test]'
 cp .env.example .env
-# Fill in your own Discord token, guild/channel/owner IDs, provider, model, and credentials.
+# Fill in your own Discord token, GUILDS_JSON and owner ID, provider, model, and credentials.
 botmenagerie check
 python -m pytest -q
 botmenagerie run
@@ -31,7 +31,7 @@ The Docker image includes only baseline dependencies by default. Set `INSTALL_EX
 
 ## Configuration
 
-Edit `persona.txt` to customize the character, and `.env` to set `BOT_NAME` and `COMMAND_GROUP`. Commands are `/<group> ask`, `reset`, `usage`, `about`, `help`; direct @mentions are also supported. Ordinary members in the designated channel are enabled by default (`ALLOW_MEMBERS=true`, `ALLOWED_ROLE_ID=0`). Set a nonzero role ID to restrict members, or `ALLOW_MEMBERS=false` for owner-only. Explicit existing values are preserved.
+Edit `persona.txt` to customize the character, and `.env` to set `BOT_NAME` and `COMMAND_GROUP`. Commands are `/<group> ask`, `reset`, `usage`, `about`, `help`; direct @mentions are also supported. Each guild in `GUILDS_JSON` has independent access; `allow_members` defaults to true, `allowed_role_id` to 0. Set a nonzero role ID to restrict members, or `allow_members: false` for owner-only. Explicit existing values are preserved.
 
 Provider presets: `openai`, `onemin`, `azure`, `gemini`, `vertex`, `anthropic`, `bedrock`, `openrouter`, `deepseek`, `groq`, `ollama`, `lmstudio`, and `openai_compatible`. See [provider details](PROVIDERS.md) for endpoint and credential requirements. The `openai_compatible` option uses a user-configured API URL, not a promise of compatibility with every model.
 
@@ -45,7 +45,7 @@ The code retains no conversation bodies after process restart. A SQLite database
 
 ## Discord feature alignment
 
-`BOT_NAME` is the canonical visible name and the identity instruction given to the model; `{{BOT_NAME}}` can be used in a persona file. `COMMAND_GROUP` remains independent. Additional guild routes use `ADDITIONAL_GUILDS_JSON`, with one designated channel and independent member/role settings per guild. A direct mention in a wrong channel receives a local fixed hint only if the actor is eligible and can view and send to the configured target. Cooldown is per guild, source channel and user; slash hints are ephemeral and not subject to the public cooldown. Neither route calls an AI provider. In the authorized channel, same-channel replies without mentions require both the Discord Portal Message Content Intent and `MESSAGE_CONTENT_INTENT=true` plus `REPLY_TO_BOT_ENABLED=true`.
+`BOT_NAME` is the canonical visible name and the identity instruction given to the model; `{{BOT_NAME}}` can be used in a persona file. `COMMAND_GROUP` remains independent. All guild routes use `GUILDS_JSON`, with independent single/allowlist/all/denylist and member/role settings. Use `botmenagerie migrate-guilds --apply` to migrate existing configuration; see [guild configuration](CHANNEL-POLICIES.md). A direct mention in a wrong channel receives a local fixed hint only if the actor is eligible and can view and send to the configured target. Cooldown is per guild, source channel and user; slash hints are ephemeral and not subject to the public cooldown. Neither route calls an AI provider. In the authorized channel, same-channel replies without mentions require both the Discord Portal Message Content Intent and `MESSAGE_CONTENT_INTENT=true` plus `REPLY_TO_BOT_ENABLED=true`.
 
 With `REPLY_CONTEXT_ENABLED=true` (default), explicitly replying to a same-channel message and mentioning the bot includes its readable text as bounded, untrusted data. Quoted attachments are not downloaded; unavailable text gets a local prompt to paste it. The raw quote is not retained in local history.
 

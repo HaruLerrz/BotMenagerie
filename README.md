@@ -14,7 +14,7 @@
 
 - `/menagerie ask`（可改指令群組）、`reset`、`usage`、`about`、`help`；斜線指令可選私人回覆、經驗證的 JSON 物件、`web=auto/on/off`、兩份附件；直接 @ Bot 也可公開提問並附檔。
 - 個人／頻道／公開或私人脈絡隔離，對話記憶預設只存在程序記憶體；重啟即消失。SQLite 只記錄提問次數，不儲存內容。
-- 指定頻道預設開放一般成員（`ALLOW_MEMBERS=true`、`ALLOWED_ROLE_ID=0`）；若需限制，設定非零身分組 ID 或 `ALLOW_MEMBERS=false`（僅擁有者）。既有明確設定保留。
+- 每個伺服器預設開放一般成員（`allow_members: true`、`allowed_role_id: 0`）；可在 `GUILDS_JSON` 中獨立限制角色或僅擁有者。既有明確設定保留。
 - 13 個供應商選項，透過四種通訊方式實作文字聊天。依實際 model、區域、部署及驗證情況，支援性不同；對話 API 失敗不自動重試。
 - Windows、macOS、Linux、Linux VPS、一般雲端 VM、Raspberry Pi 64 位元及 Docker 的建置方式。這些是部署路徑，不代表已在每種設備實機測試。
 - **預設不需要聲音／攝影機權限、不抓取任意連結、不開放 Shell 或遠端程式執行。**
@@ -29,7 +29,7 @@
 **v0.2.0.dev2 新增：**
 
 - 以 `BOT_NAME` 為正式自稱；角色檔可使用 `{{BOT_NAME}}`，固定回覆、提示、進度與使用指南採同一名稱。`COMMAND_GROUP` 可獨立設定。模型輸出仍可能不遵從角色指令。
-- `ADDITIONAL_GUILDS_JSON` 可為額外伺服器各自設定預設頻道及角色權限；`GUILD_CHANNEL_POLICIES_JSON` 支援每個伺服器獨立白名單、全伺服器與黑名單。未設定政策維持單頻道。詳見 [頻道政策](docs/CHANNEL-POLICIES.md)。
+- `GUILDS_JSON` 集中設定所有伺服器、成員／角色權限與 single、allowlist、all、denylist 模式。既有部署可用 `botmenagerie migrate-guilds --apply` 安全遷移。詳見 [頻道政策](docs/CHANNEL-POLICIES.md)。
 - 錯誤頻道直接提及時，以本地固定文字指引授權且實際可檢視／傳訊的指定頻道。每個使用者、來源頻道與伺服器各自計算 CD，不使用 AI 或扣本機提問額度。錯誤頻道的 slash 指令提示為私人訊息，獨立於公開提示 CD。
 - 指定頻道支援直接提及及同頻道回覆 Bot；未提及的回覆需 `MESSAGE_CONTENT_INTENT=true`（同時在 Discord Developer Portal 啟用）和 `REPLY_TO_BOT_ENABLED=true`。
 - `REPLY_CONTEXT_ENABLED=true`（預設）：回覆同頻道訊息並提及 Bot 時，僅讀取明確引用的可見文字；上限 2,000 字元且 JSON 資料塊最多 2,400 字元。引用文字可能送往 AI，不下載引用附件，不直接保存引用原文。無法取得時提示貼上原文，不呼叫 AI。
@@ -79,7 +79,7 @@ ONEMIN_MODEL_CHECK_ENABLED=true
    Copy-Item .env.example .env
    ```
 
-3. 用純文字編輯器開啟 `.env`，至少設定 `DISCORD_TOKEN`、`DISCORD_GUILD_ID`、`DISCORD_CHANNEL_ID`、`OWNER_USER_ID`、`PROVIDER`、`MODEL` 及依供應商所需的 `API_KEY`。`persona.txt` 是角色 Prompt，可自行編輯。
+3. 用純文字編輯器開啟 `.env`，至少設定 `DISCORD_TOKEN`、`GUILDS_JSON`、`OWNER_USER_ID`、`PROVIDER`、`MODEL` 及依供應商所需的 `API_KEY`。`persona.txt` 是角色 Prompt，可自行編輯。
 4. 先檢查，再啟動：
 
    ```powershell

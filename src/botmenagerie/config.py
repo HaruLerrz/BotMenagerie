@@ -6,7 +6,7 @@ import re
 import json
 from string import Formatter
 
-from .channel_policy import GuildRoute, ChannelPolicy, parse_additional_guilds, parse_policies
+from .channel_policy import GuildRoute, ChannelPolicy, parse_additional_guilds, parse_policies, parse_guilds
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -217,11 +217,15 @@ class Config:
         token = read("DISCORD_TOKEN")
         if require_discord and (not token or token.startswith("replace_")):
             raise ValueError("DISCORD_TOKEN must be configured")
-        guild_id = _integer(read("DISCORD_GUILD_ID", "0"), "DISCORD_GUILD_ID", 0, 10**20)
-        channel_id = _integer(read("DISCORD_CHANNEL_ID", "0"), "DISCORD_CHANNEL_ID", 0, 10**20)
+        unified, unified_policies = parse_guilds(read("GUILDS_JSON", "[]"))
         owner_id = _integer(read("OWNER_USER_ID", "0"), "OWNER_USER_ID", 0, 10**20)
-        if require_discord and not all((guild_id, channel_id, owner_id)):
-            raise ValueError("DISCORD_GUILD_ID, DISCORD_CHANNEL_ID, OWNER_USER_ID are required")
+        if unified:
+            guild_id, channel_id = unified[0].guild_id, unified[0].channel_id
+        else:
+            guild_id = _integer(read("DISCORD_GUILD_ID", "0"), "DISCORD_GUILD_ID", 0, 10**20)
+            channel_id = _integer(read("DISCORD_CHANNEL_ID", "0"), "DISCORD_CHANNEL_ID", 0, 10**20)
+        if require_discord and not (owner_id and (unified or (guild_id and channel_id))):
+            raise ValueError("GUILDS_JSON (or legacy guild/channel) and OWNER_USER_ID are required")
         group = read("COMMAND_GROUP", "menagerie").lower()
         if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", group):
             raise ValueError("COMMAND_GROUP must be a lowercase Discord slash name")
@@ -245,8 +249,11 @@ class Config:
         data_dir = Path(read("DATA_DIR", "./data"))
         if not data_dir.is_absolute():
             data_dir = root / data_dir
-        allow_members = _bool(read("ALLOW_MEMBERS", "true"), "ALLOW_MEMBERS")
-        allowed_role = _integer(read("ALLOWED_ROLE_ID", "0"), "ALLOWED_ROLE_ID", 0, 10**20)
+        if unified:
+            allow_members, allowed_role = unified[0].allow_members, unified[0].allowed_role_id
+        else:
+            allow_members = _bool(read("ALLOW_MEMBERS", "true"), "ALLOW_MEMBERS")
+            allowed_role = _integer(read("ALLOWED_ROLE_ID", "0"), "ALLOWED_ROLE_ID", 0, 10**20)
         timezone_name = read("TIMEZONE", "UTC")
         try:
             ZoneInfo(timezone_name)
@@ -267,8 +274,11 @@ class Config:
         usage_detail_days = _integer(read("USAGE_DETAIL_DAYS", "30"), "USAGE_DETAIL_DAYS", 1, 90)
         usage_daily_days = _integer(read("USAGE_DAILY_DAYS", "365"), "USAGE_DAILY_DAYS", usage_detail_days, 730)
         usage_max_detail_rows = _integer(read("USAGE_MAX_DETAIL_ROWS", "100000"), "USAGE_MAX_DETAIL_ROWS", 100, 250000)
-        additional = _additional_guilds(read("ADDITIONAL_GUILDS_JSON", "[]"), guild_id)
-        policies = parse_policies(read("GUILD_CHANNEL_POLICIES_JSON", "[]"), (guild_id, *(r.guild_id for r in additional)))
+        if unified:
+            additional, policies = unified[1:], unified_policies
+        else:
+            additional = _additional_guilds(read("ADDITIONAL_GUILDS_JSON", "[]"), guild_id)
+            policies = parse_policies(read("GUILD_CHANNEL_POLICIES_JSON", "[]"), (guild_id, *(r.guild_id for r in additional)))
         return cls(
             provider=provider, model=model, api_key=api_key, base_url=base_url,
             discord_token=token, guild_id=guild_id, channel_id=channel_id,
