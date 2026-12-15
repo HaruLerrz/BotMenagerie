@@ -9,6 +9,7 @@ from collections import OrderedDict
 from dataclasses import dataclass
 
 from .config import Config, GuildRoute
+from .channel_policy import channel_allowed, hint_target, policy_for
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,8 @@ def member_allowed(cfg: Config, route: GuildRoute, user_id: int, roles: set[int]
 
 def authorized(cfg: Config, guild_id: int | None, channel_id: int | None,
                user_id: int, roles: set[int], *, scope: ChannelScope | None = None) -> bool:
+    actual_id = channel_id
+    parent_id = None
     if scope is not None:
         if (scope.guild_id, scope.channel_id, scope.actor_id) != (guild_id, channel_id, user_id):
             return False
@@ -70,20 +73,18 @@ def authorized(cfg: Config, guild_id: int | None, channel_id: int | None,
             if (not cfg.threads_enabled or type(scope.parent_channel_id) is not int
                     or scope.parent_channel_id <= 0 or scope.parent_channel_id == channel_id):
                 return False
-            channel_id = scope.parent_channel_id
+            parent_id = scope.parent_channel_id
     route = cfg.route_for(guild_id)
-    return bool(route and route.channel_id and route.channel_id == channel_id
+    return bool(route and channel_allowed(route, policy_for(cfg.guild_channel_policies, guild_id), actual_id, parent_id)
                 and member_allowed(cfg, route, user_id, roles))
 
 
 def hint_destination(cfg: Config, guild_id: int | None, channel_id: int | None,
-                     user_id: int, roles: set[int]) -> int | None:
+                     user_id: int, roles: set[int], *, parent_id: int | None = None) -> int | None:
     route = cfg.route_for(guild_id)
-    if (not cfg.wrong_channel_hint_enabled or not route or not route.channel_id
-            or channel_id is None or route.channel_id == channel_id
-            or not member_allowed(cfg, route, user_id, roles)):
+    if not cfg.wrong_channel_hint_enabled or not route or not member_allowed(cfg, route, user_id, roles):
         return None
-    return route.channel_id
+    return hint_target(route, policy_for(cfg.guild_channel_policies, guild_id), channel_id, parent_id)
 
 
 class HintCooldown:

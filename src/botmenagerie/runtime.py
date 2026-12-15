@@ -312,5 +312,7 @@ class Runtime:
         try:
             await self.provider.close()
         finally:
-            self.usage_meter.close()
-            self.quota.close()
+            try:
+                self.usage_meter.close()
+            finally:
+                self.quota.close()
