@@ -10,6 +10,8 @@ from .usage_meter import format_report
 from .providers import ProviderError, Reply, create_provider
 from .runtime import AccessError, BusyError, QuotaError, RequestError, Runtime
 from .assets import InputFile, MAX_ATTACHMENTS, MAX_FILE_BYTES
+from .channel_policy import native_channel_allowed, policy_for
+from .shutdown import close_once
 from .routing import (ChannelScope, HintCooldown, hint_destination, resolve_channel_scope,
                       strip_bot_mentions, resolve_reply_message, quote_payload, managed_bot_role_mentions)
 from .web_evidence import evidence_json
@@ -103,11 +105,11 @@ def _role_ids(user):
     return {r.id for r in getattr(user, 'roles', [])}
 
 
-def visible_hint(cfg: Config, guild, channel_id, user) -> str | None:
+def visible_hint(cfg: Config, guild, channel_id, user, *, parent_id=None) -> str | None:
     """Don't disclose a target channel the actor cannot actually view/use in Discord."""
     if guild is None or getattr(user, 'bot', False):
         return None
-    destination = hint_destination(cfg, guild.id, channel_id, user.id, _role_ids(user))
+    destination = hint_destination(cfg, guild.id, channel_id, user.id, _role_ids(user), parent_id=parent_id)
     if destination is None:
         return None
     target = guild.get_channel(destination)
@@ -147,13 +149,16 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
     zh = cfg.ui_locale == 'zh-TW'
 
     def channel_scope(channel, guild_id, channel_id, actor):
-        return resolve_channel_scope(channel, guild_id, channel_id, actor,
-                                     thread_type=getattr(discord, 'Thread', ()))
+        scope = resolve_channel_scope(channel, guild_id, channel_id, actor,
+                                      thread_type=getattr(discord, 'Thread', ()))
+        if (scope is not None and scope.parent_channel_id is None
+                and policy_for(cfg.guild_channel_policies, guild_id) is not None
+                and not native_channel_allowed(channel, guild_id, channel_id, actor)):
+            return None
+        return scope
 
     def still_allowed(channel, guild_id, channel_id, actor, scope):
-        if scope.parent_channel_id is None:
-            return True
-        # Recheck cached thread state before each delivery; Discord remains authoritative.
+        # Recheck cached channel/role/thread state before each delivery.
         return (channel_scope(channel, guild_id, channel_id, actor) == scope
                 and runtime.authorized(guild_id, channel_id, actor.id, _role_ids(actor), scope=scope))
 
@@ -203,8 +208,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                     log.warning('Additional guild command sync failed; status=%s', exc.status)
 
         async def close(self):
-            await runtime.close()
-            await super().close()
+            await close_once(self, runtime.close, super().close)
 
         async def on_ready(self):
             log.info('Bot connected: provider=%s, configured guild count=%d', cfg.provider, len(guilds))
@@ -221,7 +225,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                 return  # Never send public guidance into an unusable thread.
             if not runtime.authorized(gid, cid, uid, roles, scope=scope):
                 if mentioned:
-                    hint = visible_hint(cfg, message.guild, cid, message.author)
+                    hint = visible_hint(cfg, message.guild, cid, message.author, parent_id=scope.parent_channel_id)
                     if hint and hint_cd.allow(gid, cid, uid):
                         try:
                             await message.reply(hint, mention_author=False, allowed_mentions=mention_policy)
@@ -302,7 +306,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
         scope = channel_scope(getattr(i, 'channel', None), i.guild_id, i.channel_id, i.user)
         if scope is not None and runtime.authorized(i.guild_id, i.channel_id, i.user.id, _role_ids(i.user), scope=scope):
             return scope
-        hint = visible_hint(cfg, i.guild, i.channel_id, i.user) if scope is not None else None
+        hint = visible_hint(cfg, i.guild, i.channel_id, i.user, parent_id=scope.parent_channel_id) if scope is not None else None
         # Slash replies are private; don't share the public hint cooldown.
         await i.response.send_message(hint or tr('Not available in this channel or to this member.', '此指令僅開放指定頻道與授權成員。'),
                                       ephemeral=True, allowed_mentions=mention_policy)

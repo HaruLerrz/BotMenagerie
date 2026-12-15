@@ -9,7 +9,8 @@ The `.env.example` file is the complete commented configuration catalog. Existin
 | `BOT_NAME` | `Menagerie` | Canonical name, 1–64 characters; fixed replies and model identity instruction |
 | `COMMAND_GROUP` | `menagerie` | Slash group, independent of the visible name |
 | `PROMPT_FILE` | `persona.txt` | Operator-authored persona; optional literal `{{BOT_NAME}}` placeholder |
-| `ADDITIONAL_GUILDS_JSON` | `[]` | Up to 32 additional guild routes, one channel per guild |
+| `ADDITIONAL_GUILDS_JSON` | `[]` | Up to 32 additional guild routes, each with a default channel; see [channel policies](CHANNEL-POLICIES.md) |
+| `GUILD_CHANNEL_POLICIES_JSON` | `[]` | Per-guild allowlist/all/denylist; empty preserves existing routing |
 | `ALLOW_MEMBERS` / `ALLOWED_ROLE_ID` | `true` / `0` | Open designated channel by default; false = owner-only; nonzero role = restricted members |
 | `REPLY_TO_BOT_ENABLED` | `true` | Same-channel explicit reply without mention requires Message Content Intent |
 | `REPLY_CONTEXT_ENABLED` | `true` | Include readable same-channel reference text, independently of non-mentioned reply trigger |

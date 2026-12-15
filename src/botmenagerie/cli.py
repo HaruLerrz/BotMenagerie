@@ -11,6 +11,7 @@ from .config import Config, SUPPORTED
 from .discord_bot import build_client
 from .env_organizer import organize_file, EnvFormatError
 from .output import TextNormalizer
+from .shutdown import run_client
 
 
 def main():
@@ -51,7 +52,7 @@ def main():
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     client = build_client(cfg)
-    client.run(cfg.discord_token, log_handler=None)
+    run_client(client, cfg.discord_token)
 
 
 if __name__ == "__main__":

@@ -5,6 +5,8 @@ import os
 import re
 import json
 from string import Formatter
+
+from .channel_policy import GuildRoute, ChannelPolicy, parse_additional_guilds, parse_policies
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -72,47 +74,8 @@ def _native_media_types(raw: str, provider: str) -> frozenset[str]:
     return frozenset(items)
 
 
-@dataclass(frozen=True)
-class GuildRoute:
-    guild_id: int
-    channel_id: int
-    allow_members: bool = True
-    allowed_role_id: int = 0
-
-
 def _additional_guilds(raw: str, primary: int) -> tuple[GuildRoute, ...]:
-    """One designated channel per guild; routes never inherit member access."""
-    def unique(pairs):
-        result = {}
-        for key, value in pairs:
-            if key in result:
-                raise ValueError("duplicate key")
-            result[key] = value
-        return result
-    try:
-        if len(raw) > 16_384:
-            raise ValueError("too long")
-        entries = json.loads(raw, object_pairs_hook=unique)
-        if not isinstance(entries, list) or len(entries) > 32:
-            raise ValueError("expected at most 32 routes")
-        seen = {primary}
-        routes = []
-        for entry in entries:
-            if not isinstance(entry, dict) or set(entry) - {"guild_id", "channel_id", "allow_members", "allowed_role_id"}:
-                raise ValueError("invalid route")
-            guild, channel = entry.get("guild_id"), entry.get("channel_id")
-            role = entry.get("allowed_role_id", 0)
-            members = entry.get("allow_members", True)
-            if any(type(x) is not int or not 1 <= x < 2**64 for x in (guild, channel)):
-                raise ValueError("invalid IDs")
-            if guild in seen or type(role) is not int or not 0 <= role < 2**64 or type(members) is not bool:
-                raise ValueError("invalid or duplicate route")
-            seen.add(guild)
-            routes.append(GuildRoute(guild, channel, members, role))
-        return tuple(routes)
-    except (ValueError, TypeError, RecursionError) as exc:
-        raise ValueError("ADDITIONAL_GUILDS_JSON must contain unique guild routes with integer IDs and boolean access settings") from None
-
+    return parse_additional_guilds(raw, (primary,))
 
 DEFAULT_HINT = "{bot_name} is waiting in {channel}. You can find me there!"
 
@@ -176,6 +139,7 @@ class Config:
     usage_daily_days: int = 365
     usage_max_detail_rows: int = 100000
     additional_guilds: tuple[GuildRoute, ...] = ()
+    guild_channel_policies: tuple[ChannelPolicy, ...] = ()
     reply_to_bot_enabled: bool = True
     reply_context_enabled: bool = True
     threads_enabled: bool = True
@@ -303,6 +267,8 @@ class Config:
         usage_detail_days = _integer(read("USAGE_DETAIL_DAYS", "30"), "USAGE_DETAIL_DAYS", 1, 90)
         usage_daily_days = _integer(read("USAGE_DAILY_DAYS", "365"), "USAGE_DAILY_DAYS", usage_detail_days, 730)
         usage_max_detail_rows = _integer(read("USAGE_MAX_DETAIL_ROWS", "100000"), "USAGE_MAX_DETAIL_ROWS", 100, 250000)
+        additional = _additional_guilds(read("ADDITIONAL_GUILDS_JSON", "[]"), guild_id)
+        policies = parse_policies(read("GUILD_CHANNEL_POLICIES_JSON", "[]"), (guild_id, *(r.guild_id for r in additional)))
         return cls(
             provider=provider, model=model, api_key=api_key, base_url=base_url,
             discord_token=token, guild_id=guild_id, channel_id=channel_id,
@@ -329,7 +295,7 @@ class Config:
             json_enabled=_bool(read("JSON_ENABLED", "true"), "JSON_ENABLED"),
             history_enabled=_bool(read("HISTORY_ENABLED", "true"), "HISTORY_ENABLED"),
             usage_detail_days=usage_detail_days, usage_daily_days=usage_daily_days, usage_max_detail_rows=usage_max_detail_rows,
-            additional_guilds=_additional_guilds(read("ADDITIONAL_GUILDS_JSON", "[]"), guild_id),
+            additional_guilds=additional, guild_channel_policies=policies,
             reply_to_bot_enabled=_bool(read("REPLY_TO_BOT_ENABLED", "true"), "REPLY_TO_BOT_ENABLED"),
             reply_context_enabled=_bool(read("REPLY_CONTEXT_ENABLED", "true"), "REPLY_CONTEXT_ENABLED"),
             threads_enabled=_bool(read("THREADS_ENABLED", "true"), "THREADS_ENABLED"),

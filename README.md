@@ -29,7 +29,7 @@
 **v0.2.0.dev2 新增：**
 
 - 以 `BOT_NAME` 為正式自稱；角色檔可使用 `{{BOT_NAME}}`，固定回覆、提示、進度與使用指南採同一名稱。`COMMAND_GROUP` 可獨立設定。模型輸出仍可能不遵從角色指令。
-- `ADDITIONAL_GUILDS_JSON` 可為額外伺服器各自指定一個頻道及角色權限。每個路由預設開放一般成員，可獨立限制身分組或僅擁有者。
+- `ADDITIONAL_GUILDS_JSON` 可為額外伺服器各自設定預設頻道及角色權限；`GUILD_CHANNEL_POLICIES_JSON` 支援每個伺服器獨立白名單、全伺服器與黑名單。未設定政策維持單頻道。詳見 [頻道政策](docs/CHANNEL-POLICIES.md)。
 - 錯誤頻道直接提及時，以本地固定文字指引授權且實際可檢視／傳訊的指定頻道。每個使用者、來源頻道與伺服器各自計算 CD，不使用 AI 或扣本機提問額度。錯誤頻道的 slash 指令提示為私人訊息，獨立於公開提示 CD。
 - 指定頻道支援直接提及及同頻道回覆 Bot；未提及的回覆需 `MESSAGE_CONTENT_INTENT=true`（同時在 Discord Developer Portal 啟用）和 `REPLY_TO_BOT_ENABLED=true`。
 - `REPLY_CONTEXT_ENABLED=true`（預設）：回覆同頻道訊息並提及 Bot 時，僅讀取明確引用的可見文字；上限 2,000 字元且 JSON 資料塊最多 2,400 字元。引用文字可能送往 AI，不下載引用附件，不直接保存引用原文。無法取得時提示貼上原文，不呼叫 AI。
