@@ -130,3 +130,57 @@ def native_channel_allowed(channel, guild_id, channel_id, actor):
         return True
     except Exception:
         return False
+
+# Canonical registry: one complete object per guild. Keep the original single
+# route semantics (including hints and native permission checks) on migration.
+def parse_guilds(raw):
+    try:
+        if len(raw) > 65536:
+            raise ValueError
+        entries = json.loads(raw, object_pairs_hook=_unique)
+        if not isinstance(entries, list) or len(entries) > 34:
+            raise ValueError
+        routes, policies, seen = [], [], set()
+        for entry in entries:
+            if not isinstance(entry, dict) or set(entry) - {'guild_id', 'mode', 'channel_ids', 'channel_id', 'allow_members', 'allowed_role_id'}:
+                raise ValueError
+            gid = entry.get('guild_id')
+            mode = entry.get('mode', 'single')
+            ids = entry.get('channel_ids', [])
+            members = entry.get('allow_members', True)
+            role = entry.get('allowed_role_id', 0)
+            if not _id(gid) or gid in seen or type(members) is not bool or type(role) is not int or not 0 <= role < 2**64:
+                raise ValueError
+            if mode not in ('single', 'allowlist', 'all', 'denylist') or not isinstance(ids, list) or len(ids) > 256 or any(not _id(x) for x in ids) or len(ids) != len(set(ids)):
+                raise ValueError
+            if (mode == 'single' and len(ids) != 1) or (mode == 'allowlist' and not ids) or (mode == 'all' and ids):
+                raise ValueError
+            anchor = entry.get('channel_id', ids[0] if mode in ('single', 'allowlist') else 0)
+            if type(anchor) is not int or not 0 <= anchor < 2**64 or (mode == 'single' and anchor != ids[0]):
+                raise ValueError
+            routes.append(GuildRoute(gid, anchor, members, role))
+            if mode != 'single':
+                policies.append(ChannelPolicy(gid, mode, tuple(ids)))
+            seen.add(gid)
+        return tuple(routes), tuple(policies)
+    except (ValueError, TypeError, RecursionError):
+        raise ValueError('GUILDS_JSON must contain unique guild objects with valid IDs, access settings and channel modes') from None
+
+
+def serialize_guilds(routes, policies):
+    entries = []
+    for route in routes:
+        policy = policy_for(policies, route.guild_id)
+        entry = dict(guild_id=route.guild_id, allow_members=route.allow_members,
+                     allowed_role_id=route.allowed_role_id,
+                     mode=policy.mode if policy else 'single',
+                     channel_ids=list(policy.channel_ids) if policy else [route.channel_id])
+        # Retain the old hint anchor exactly, even for a policy that does not use it.
+        if policy and route.channel_id != (entry['channel_ids'][0] if policy.mode == 'allowlist' else 0):
+            entry['channel_id'] = route.channel_id
+        entries.append(entry)
+    result = json.dumps(entries, separators=(',', ':'))
+    parsed_routes, parsed_policies = parse_guilds(result)
+    if parsed_routes != tuple(routes) or set(parsed_policies) != set(policies):
+        raise ValueError('Guild migration equivalence check failed')
+    return result

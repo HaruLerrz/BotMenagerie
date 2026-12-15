@@ -9,9 +9,7 @@ The `.env.example` file is the complete commented configuration catalog. Existin
 | `BOT_NAME` | `Menagerie` | Canonical name, 1–64 characters; fixed replies and model identity instruction |
 | `COMMAND_GROUP` | `menagerie` | Slash group, independent of the visible name |
 | `PROMPT_FILE` | `persona.txt` | Operator-authored persona; optional literal `{{BOT_NAME}}` placeholder |
-| `ADDITIONAL_GUILDS_JSON` | `[]` | Up to 32 additional guild routes, each with a default channel; see [channel policies](CHANNEL-POLICIES.md) |
-| `GUILD_CHANNEL_POLICIES_JSON` | `[]` | Per-guild allowlist/all/denylist; empty preserves existing routing |
-| `ALLOW_MEMBERS` / `ALLOWED_ROLE_ID` | `true` / `0` | Open designated channel by default; false = owner-only; nonzero role = restricted members |
+| `GUILDS_JSON` | `[]` | Full guild registry: IDs, member/role rules, single/allowlist/all/denylist; see [channel policies](CHANNEL-POLICIES.md) |
 | `REPLY_TO_BOT_ENABLED` | `true` | Same-channel explicit reply without mention requires Message Content Intent |
 | `REPLY_CONTEXT_ENABLED` | `true` | Include readable same-channel reference text, independently of non-mentioned reply trigger |
 | `THREADS_ENABLED` | `true` | Active child threads inherit parent authorization; actual thread IDs isolate history/reset/hint CD |
@@ -22,10 +20,10 @@ The `.env.example` file is the complete commented configuration catalog. Existin
 | `WRONG_CHANNEL_HINT_CACHE_CAPACITY` | `10000` | 1–100000 in-memory entries |
 | `WRONG_CHANNEL_HINT_TEMPLATE` | English generic prompt | Exactly `{bot_name}` and `{channel}` placeholders; no format expressions |
 
-Additional routes have independent access settings; omitted `allow_members` defaults to true. Explicit false remains restricted. Existing `.env` values are preserved. Example using synthetic IDs:
+Each guild has independent access settings; omitted `allow_members` defaults to true. Explicit false remains restricted. Use `botmenagerie migrate-guilds --apply` to migrate existing settings without changing authorization. Example using synthetic IDs:
 
 ```dotenv
-ADDITIONAL_GUILDS_JSON='[{"guild_id":111,"channel_id":222,"allow_members":true,"allowed_role_id":0}]'
+GUILDS_JSON='[{"guild_id":111,"mode":"single","channel_ids":[222],"allow_members":true,"allowed_role_id":0}]'
 BOT_NAME=Starling
 COMMAND_GROUP=star
 WRONG_CHANNEL_HINT_TEMPLATE="{bot_name} 在 {channel} 等你！"

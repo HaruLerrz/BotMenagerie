@@ -42,3 +42,22 @@ def test_expanded_transport_recheck(config):
     assert ns['still_allowed'](channel,101,900,actor,scope)
     channel.permissions_for=lambda a:NS(view_channel=True,send_messages=False)
     assert not ns['still_allowed'](channel,101,900,actor,scope)
+
+
+def test_canonical_config_without_legacy_keys(tmp_path):
+    import json
+    (tmp_path/'persona.txt').write_text('example',encoding='utf-8')
+    env=dict(PROVIDER='openai',MODEL='example',API_KEY='fake',DISCORD_TOKEN='fake',OWNER_USER_ID='303',PROMPT_FILE='persona.txt')
+    env['GUILDS_JSON']=json.dumps([dict(guild_id=101,mode='all'),dict(guild_id=404,mode='single',channel_ids=[505],allow_members=False),dict(guild_id=606,mode='allowlist',channel_ids=[707,708],allowed_role_id=909)])
+    cfg=Config.from_env(env,root=tmp_path)
+    assert [r.guild_id for r in cfg.guild_routes]==[101,404,606]
+    assert authorized(cfg,101,999,707,set())
+    assert not authorized(cfg,404,505,707,set())
+    assert authorized(cfg,404,505,303,set())
+    assert not authorized(cfg,404,506,303,set())
+    assert authorized(cfg,606,708,707,{909})
+    assert not authorized(cfg,606,708,707,set())
+    assert not authorized(cfg,999,708,303,set())
+    # Canonical list is authoritative and independent of stale legacy values.
+    same=Config.from_env(env|{'DISCORD_GUILD_ID':'stale','ALLOW_MEMBERS':'stale'},root=tmp_path)
+    assert same.guild_routes==cfg.guild_routes and same.guild_channel_policies==cfg.guild_channel_policies

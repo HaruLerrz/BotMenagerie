@@ -12,13 +12,21 @@ from .discord_bot import build_client
 from .env_organizer import organize_file, EnvFormatError
 from .output import TextNormalizer
 from .shutdown import run_client
+from .guild_migration import migrate_file
 
 
 def main():
     parser = argparse.ArgumentParser(description="BotMenagerie – configurable Discord AI bot")
-    parser.add_argument("action", choices=("run", "check", "providers", "organize-env"), nargs="?", default="run")
-    parser.add_argument("--apply", action="store_true", help="Write changes only for organize-env; default is read-only preview")
+    parser.add_argument("action", choices=("run", "check", "providers", "organize-env", "migrate-guilds"), nargs="?", default="run")
+    parser.add_argument("--apply", action="store_true", help="Write changes for organize-env or migrate-guilds; default is read-only preview")
     opts = parser.parse_args()
+    if opts.action == "migrate-guilds":
+        try:
+            changed, count, backup = migrate_file(Path.cwd()/".env", "mena", apply=opts.apply)
+        except (ValueError, OSError):
+            parser.error("Guild migration refused; verify .env syntax and route settings")
+        print(f"GUILD MIGRATION {'PASS' if opts.apply or not changed else 'PREVIEW PASS'} ({count} guilds); " + (f"backup: {backup.name}" if backup else "no file changed"))
+        return
     if opts.action == "organize-env":
         try:
             changed, backup = organize_file(Path.cwd(), apply=opts.apply)
@@ -32,7 +40,7 @@ def main():
             print("ENV ORGANIZE PASS: already organized; no file changed")
         return
     if opts.apply:
-        parser.error("--apply is only supported with organize-env")
+        parser.error("--apply is only supported with organize-env or migrate-guilds")
     if opts.action == "providers":
         print("Available text provider adapters:")
         for name in SUPPORTED:
