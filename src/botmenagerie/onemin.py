@@ -20,6 +20,7 @@ from .assets import InputFile, IMAGE_EXT, DOC_EXT, MAX_FILE_BYTES
 from .providers import Capabilities, OpenAICompatible, ProviderError, Reply, checked_json, _ensure_answer, _final_reply, _json_instruction
 from .local_tools import LOCAL_TOOLS, WEB_TOOL, parse_args, run_tool
 from .web_evidence import search_evidence
+from .usage_meter import json_repair
 
 log = logging.getLogger('botmenagerie.onemin')
 
@@ -115,6 +116,7 @@ class OneminAdapter(OpenAICompatible):
             raise ProviderError('1min.AI did not return a valid asset reference')
         return kind, ref
 
+    @json_repair
     async def _format_json(self, system: str, question: str, answer: str, *,
                            sources: tuple[str, ...] = (), search_status: str | None = None) -> Reply:
         # A single native-JSON formatting pass, with the same bounded SSE parser.

@@ -17,6 +17,7 @@ from .assets import InputFile, prepare_files, AttachmentError
 from .web_evidence import web_requested, FRESH, YOUTUBE
 from .routing import ChannelScope, authorized
 from .output import TextNormalizer
+from .usage_meter import Ledger, attach_meter, begin_request, end_request, request_tags
 
 
 log = logging.getLogger(__name__)
@@ -97,6 +98,7 @@ class Quota:
         if str(path) != ":memory:":
             p = Path(path)
             p.parent.mkdir(parents=True, exist_ok=True)
+        self.path = path
         self.timezone = ZoneInfo(timezone_name)
         self.db = sqlite3.connect(path, timeout=10.0, isolation_level=None)
         self.db.execute("CREATE TABLE IF NOT EXISTS usage (day TEXT, uid TEXT, n INTEGER NOT NULL, PRIMARY KEY(day, uid))")
@@ -137,6 +139,8 @@ class Runtime:
         self.provider = provider
         self.normalizer = TextNormalizer(cfg)
         self.quota = quota or Quota(cfg.data_dir / "usage.sqlite3", timezone_name=cfg.timezone_name)
+        self.usage_meter = Ledger(self.quota.path, detail_days=cfg.usage_detail_days, daily_days=cfg.usage_daily_days, max_rows=cfg.usage_max_detail_rows)
+        attach_meter(provider, self.usage_meter, cfg.provider, cfg.model)
         self.history = History(turns=cfg.history_turns, ttl=cfg.history_ttl_seconds,
                                max_chars=cfg.history_chars, capacity=cfg.history_capacity)
         self._parse_gate = asyncio.Semaphore(cfg.attachment_parse_concurrent)
@@ -194,6 +198,7 @@ class Runtime:
         if now - self._last.get(user_id, -1e12) < self.cfg.cooldown_seconds:
             raise BusyError("Cooldown in effect")
         self._active.add(user_id)
+        meter_token = None
         try:
             # The Discord transport supplies a loader so attachment downloads are also
             # subject to the request concurrency gate, not just parsing and generation.
@@ -267,6 +272,9 @@ class Runtime:
                 context = context[2:]
             if not self.quota.reserve(user_id, self.cfg.user_daily_limit, self.cfg.group_daily_limit):
                 raise QuotaError("Daily request limit reached")
+            meter_token = begin_request(self.usage_meter, self.cfg.provider, self.cfg.model,
+                request_tags(json_output=json_output, youtube=youtube, local_text=bool(prepared.local_text),
+                             remote_names=(f.name for f in prepared.remote)))
             self._last[user_id] = time.monotonic()
             self._last.move_to_end(user_id)
             while len(self._last) > self.cfg.cooldown_cache_capacity:
@@ -296,8 +304,12 @@ class Runtime:
                                  answer.text)
             return answer
         finally:
+            end_request(meter_token)
             self._active.discard(user_id)
 
     async def close(self) -> None:
-        await self.provider.close()
-        self.quota.close()
+        try:
+            await self.provider.close()
+        finally:
+            self.usage_meter.close()
+            self.quota.close()

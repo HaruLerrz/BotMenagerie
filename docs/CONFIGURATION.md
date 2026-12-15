@@ -144,3 +144,8 @@ The tests use synthetic settings, mock HTTP responses, temporary SQLite database
 GitHub is used for source/version management; prefer local verification. Do not enable or invoke GitHub-hosted CI merely to obtain a green check. If an existing workflow has automatic push/PR triggers, disable Actions in repository settings before submitting changes. Actual OS, Docker, provider/model and Discord gateway certification remains separate from these offline tests.
 
 With both Message Content Intent switches enabled, the bot also accepts explicit mentions of its own managed role in the current guild. Other roles are not triggers; this does not grant access.
+
+
+## Persistent API accounting
+
+Owner-only `/COMMAND_GROUP usage_stats` supports 1/7/30 UTC days and anonymous CSV export. Existing quota remains intact; optional retention settings are documented in [Persistent API accounting](USAGE-ACCOUNTING.md).

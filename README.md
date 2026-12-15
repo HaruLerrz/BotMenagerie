@@ -131,3 +131,8 @@ botmenagerie run
 ### 受管理身分組標註
 
 開啟 Developer Portal 的 Message Content Intent 並設定 `MESSAGE_CONTENT_INTENT=true` 後，標註 Bot 自己的受管理身分組也能提問。依 Discord 的身分組所有權資料識別，不需要設定名稱或 ID；沿用既有授權、頻道引導與冷卻。同時標註帳號和身分組只觸發一次。
+
+
+## Persistent API accounting
+
+Owner-only `/COMMAND_GROUP usage_stats` supports 1/7/30 UTC days and anonymous CSV export. Existing quota remains intact; optional retention settings are documented in [Persistent API accounting](docs/USAGE-ACCOUNTING.md).

@@ -60,3 +60,8 @@ Set `OUTPUT_LOCALE=zh-TW` for OpenCC Taiwanese Traditional Chinese prose normali
 ### Managed role mentions
 
 With Message Content Intent enabled in the Portal and `MESSAGE_CONTENT_INTENT=true`, mentioning this bot’s own Discord-managed role triggers the same request or local channel hint as a direct mention. Ownership is checked using Discord role metadata; no role name or ID configuration is required. Combined mentions trigger once, with unchanged authorization.
+
+
+## Persistent API accounting
+
+Owner-only `/COMMAND_GROUP usage_stats` supports 1/7/30 UTC days and anonymous CSV export. Existing quota remains intact; optional retention settings are documented in [Persistent API accounting](USAGE-ACCOUNTING.md).

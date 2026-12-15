@@ -15,6 +15,7 @@ from urllib.parse import quote
 import httpx
 
 from .config import Config
+from .usage_meter import Call, CONTEXT
 
 from .assets import InputFile, MediaPolicy, AttachmentError, MAX_FILE_BYTES
 
@@ -388,11 +389,23 @@ class BedrockConverse:
                 # The SDK otherwise retries failed billable generation calls by default.
                 self.client = boto3.client("bedrock-runtime", region_name=self.cfg.aws_region,
                                            config=AWSConfig(retries={"total_max_attempts": 1, "mode": "standard"}))
-            response = await asyncio.to_thread(
-                self.client.converse, modelId=self.cfg.model,
-                system=[{"text": _json_instruction(system, json_output)}],
-                messages=messages, inferenceConfig={"maxTokens": self.cfg.max_output_tokens},
-            )
+            ctx = CONTEXT.get()
+            call = Call(getattr(self, 'usage_meter', None), self.cfg.provider, self.cfg.model,
+                        {'text'} | (set(ctx[1]) if ctx else set()), 'chat')
+            try:
+                response = await asyncio.to_thread(
+                    self.client.converse, modelId=self.cfg.model,
+                    system=[{"text": _json_instruction(system, json_output)}],
+                    messages=messages, inferenceConfig={"maxTokens": self.cfg.max_output_tokens},
+                )
+                call.observe(response)
+                call.outcome = 'error' if call.error else 'ok'
+            except BaseException as exc:
+                call.observe(getattr(exc, 'response', None))
+                call.outcome = 'cancelled' if isinstance(exc, asyncio.CancelledError) else 'error'
+                raise
+            finally:
+                call.save()
         except ProviderError:
             raise
         except Exception as exc:

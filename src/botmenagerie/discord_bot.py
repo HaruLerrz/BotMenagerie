@@ -6,6 +6,7 @@ import re
 import time
 
 from .config import Config
+from .usage_meter import format_report
 from .providers import ProviderError, Reply, create_provider
 from .runtime import AccessError, BusyError, QuotaError, RequestError, Runtime
 from .assets import InputFile, MAX_ATTACHMENTS, MAX_FILE_BYTES
@@ -363,6 +364,8 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             text = str(exc)
         await i.response.send_message(text, ephemeral=True, allowed_mentions=mention_policy)
 
+    stats_lock = asyncio.Lock()
+
     @group.command(name='usage', description='Your daily generation-request count, not provider credits')
     async def usage(i: discord.Interaction):
         if not await allowed(i):
@@ -371,9 +374,40 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
         own_limit = str(cfg.user_daily_limit) if cfg.user_daily_limit else 'unlimited'
         total_limit = str(cfg.group_daily_limit) if cfg.group_daily_limit else 'unlimited'
         await i.response.send_message(
-            f'Today: {own}/{own_limit} personal attempts; {total}/{total_limit} across this bot. '
+            f'Today: {own}/{own_limit} personal attempts. ' + (f'{total}/{total_limit} across this bot. ' if i.user.id == cfg.owner_id else '') +
             f'Reset timezone: {cfg.timezone_name}. This is not provider credits or the API bill.',
             ephemeral=True, allowed_mentions=mention_policy)
+
+    @group.command(name='usage_stats', description='Owner-only aggregate API accounting; UTC days')
+    @app_commands.choices(days=[app_commands.Choice(name='Today (UTC)', value=1),
+                                app_commands.Choice(name='Last 7 UTC days', value=7),
+                                app_commands.Choice(name='Last 30 UTC days', value=30)])
+    async def usage_stats(i: discord.Interaction, days: int = 1, export: bool = False):
+        scope = await allowed(i)
+        if scope is None:
+            return
+        if i.user.id != cfg.owner_id:
+            await i.response.send_message('Owner only.', ephemeral=True, allowed_mentions=mention_policy)
+            return
+        if stats_lock.locked():
+            await i.response.send_message('Accounting report is busy.', ephemeral=True, allowed_mentions=mention_policy)
+            return
+        async with stats_lock:
+            await i.response.defer(ephemeral=True, thinking=True)
+            try:
+                report = await runtime.usage_meter.report_async(days, export)
+                text = format_report(report)
+                files = []
+                if _utf16units(text) > 1750:
+                    files.append(('usage-summary.txt', text.encode('utf-8')))
+                    text = 'API accounting summary attached. Unknown usage is not zero.'
+                if export:
+                    files.append(('usage-daily.csv', report['csv']))
+                if not still_allowed(getattr(i, 'channel', None), i.guild_id, i.channel_id, i.user, scope):
+                    return
+                await i.edit_original_response(content=text, attachments=file_objects(files), allowed_mentions=mention_policy)
+            except Exception:
+                await i.edit_original_response(content='Accounting unavailable; select a shorter period or try later.', allowed_mentions=mention_policy)
 
     @group.command(name='about', description='Bot and provider capabilities')
     async def about(i: discord.Interaction):

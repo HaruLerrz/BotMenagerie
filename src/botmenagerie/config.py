@@ -171,6 +171,9 @@ class Config:
     youtube_enabled: bool = True
     json_enabled: bool = True
     history_enabled: bool = True
+    usage_detail_days: int = 30
+    usage_daily_days: int = 365
+    usage_max_detail_rows: int = 100000
     additional_guilds: tuple[GuildRoute, ...] = ()
     reply_to_bot_enabled: bool = True
     reply_context_enabled: bool = True
@@ -295,6 +298,9 @@ class Config:
         question_max = _integer(read("QUESTION_MAX_CHARS", "6000"), "QUESTION_MAX_CHARS", 1, 6000)
         combined_max = _integer(read("COMBINED_MAX_CHARS", "80000"), "COMBINED_MAX_CHARS", question_max, 80000)
         context_max = _integer(read("CONTEXT_MAX_CHARS", "90000"), "CONTEXT_MAX_CHARS", combined_max, 90000)
+        usage_detail_days = _integer(read("USAGE_DETAIL_DAYS", "30"), "USAGE_DETAIL_DAYS", 1, 90)
+        usage_daily_days = _integer(read("USAGE_DAILY_DAYS", "365"), "USAGE_DAILY_DAYS", usage_detail_days, 730)
+        usage_max_detail_rows = _integer(read("USAGE_MAX_DETAIL_ROWS", "100000"), "USAGE_MAX_DETAIL_ROWS", 100, 250000)
         return cls(
             provider=provider, model=model, api_key=api_key, base_url=base_url,
             discord_token=token, guild_id=guild_id, channel_id=channel_id,
@@ -320,6 +326,7 @@ class Config:
             youtube_enabled=_bool(read("YOUTUBE_ENABLED", "true"), "YOUTUBE_ENABLED"),
             json_enabled=_bool(read("JSON_ENABLED", "true"), "JSON_ENABLED"),
             history_enabled=_bool(read("HISTORY_ENABLED", "true"), "HISTORY_ENABLED"),
+            usage_detail_days=usage_detail_days, usage_daily_days=usage_daily_days, usage_max_detail_rows=usage_max_detail_rows,
             additional_guilds=_additional_guilds(read("ADDITIONAL_GUILDS_JSON", "[]"), guild_id),
             reply_to_bot_enabled=_bool(read("REPLY_TO_BOT_ENABLED", "true"), "REPLY_TO_BOT_ENABLED"),
             reply_context_enabled=_bool(read("REPLY_CONTEXT_ENABLED", "true"), "REPLY_CONTEXT_ENABLED"),
