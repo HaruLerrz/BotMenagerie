@@ -1,6 +1,6 @@
 # BotMenagerie — English quickstart
 
-BotMenagerie is a small, configurable Discord AI bot framework. **v0.2.0.dev7 is a development preview**: the text kernel, opt-in native image/PDF requests and optional 1min.AI Unified search/media adapter have mock tests, not live provider certification. Live provider billing, multimodal features, and cross-platform device tests are not yet complete.
+BotMenagerie is a small, configurable Discord AI bot framework. **v0.2.0.dev8 is a development preview**: the text kernel, opt-in native image/PDF requests and optional 1min.AI Unified search/media adapter have mock tests, not live provider certification. Live provider billing, multimodal features, and cross-platform device tests are not yet complete.
 
 ## Setup
 
@@ -56,3 +56,7 @@ The response layer splits compatible plain text without dropping content and att
 ## Optional output formatting
 
 Set `OUTPUT_LOCALE=zh-TW` for OpenCC Taiwanese Traditional Chinese prose normalization, `PROSE_CLEANUP_ENABLED=true` for repeated apology/punctuation/emoji cleanup, and `DISCORD_TABLE_FORMAT=true` for readable lists instead of ordinary pipe tables. `OUTPUT_TERMS_JSON` defines literal spellings and canonical replacements; the configured bot name is protected. JSON mode, fenced/inline code and URLs stay intact. The default keeps the model's original language. Optional 1min.AI model-list startup check and one bounded JSON formatting pass after tool-mode text completion are available; consult [configuration](CONFIGURATION.md).
+
+### Managed role mentions
+
+With Message Content Intent enabled in the Portal and `MESSAGE_CONTENT_INTENT=true`, mentioning this bot’s own Discord-managed role triggers the same request or local channel hint as a direct mention. Ownership is checked using Discord role metadata; no role name or ID configuration is required. Combined mentions trigger once, with unchanged authorization.

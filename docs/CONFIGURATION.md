@@ -142,3 +142,5 @@ python -m compileall -q src tests
 The tests use synthetic settings, mock HTTP responses, temporary SQLite databases and simulated Discord events. If discord.py is installed, a no-network registration test also checks the real command schema. No Discord gateway or paid provider calls are needed. `python -m pytest -q -rs` shows skipped tests.
 
 GitHub is used for source/version management; prefer local verification. Do not enable or invoke GitHub-hosted CI merely to obtain a green check. If an existing workflow has automatic push/PR triggers, disable Actions in repository settings before submitting changes. Actual OS, Docker, provider/model and Discord gateway certification remains separate from these offline tests.
+
+With both Message Content Intent switches enabled, the bot also accepts explicit mentions of its own managed role in the current guild. Other roles are not triggers; this does not grant access.

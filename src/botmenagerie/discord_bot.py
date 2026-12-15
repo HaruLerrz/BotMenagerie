@@ -10,7 +10,7 @@ from .providers import ProviderError, Reply, create_provider
 from .runtime import AccessError, BusyError, QuotaError, RequestError, Runtime
 from .assets import InputFile, MAX_ATTACHMENTS, MAX_FILE_BYTES
 from .routing import (ChannelScope, HintCooldown, hint_destination, resolve_channel_scope,
-                      strip_bot_mentions, resolve_reply_message, quote_payload)
+                      strip_bot_mentions, resolve_reply_message, quote_payload, managed_bot_role_mentions)
 from .web_evidence import evidence_json
 from .output import discord_tables, split_discord
 
@@ -206,7 +206,8 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                 return
             gid, cid, uid = message.guild.id, message.channel.id, message.author.id
             roles = _role_ids(message.author)
-            mentioned = any(m.id == self.user.id for m in message.mentions)
+            role_mentions = managed_bot_role_mentions(message, self.user.id, content_enabled=cfg.message_content_intent)
+            mentioned = bool(role_mentions) or any(m.id == self.user.id for m in message.mentions)
             scope = channel_scope(message.channel, gid, cid, message.author)
             if scope is None:
                 return  # Never send public guidance into an unusable thread.
@@ -239,7 +240,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                         except discord.HTTPException:
                             pass
                     return
-            question = strip_bot_mentions(message.content or '', self.user.id)
+            question = strip_bot_mentions(message.content or '', self.user.id, role_mentions)
             question = question or ('Please analyze the attached files.' if message.attachments else
                                     'Please explain the referenced message.' if quoted_context is not None else 'Hello!')
             original = None

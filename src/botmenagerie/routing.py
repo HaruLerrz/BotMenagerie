@@ -107,8 +107,29 @@ class HintCooldown:
         return True
 
 
-def strip_bot_mentions(content: str, bot_id: int) -> str:
-    return re.sub(rf"<@!?{bot_id}>", "", content).strip()
+def managed_bot_role_mentions(message, bot_id, *, content_enabled):
+    """Trust only explicit mentions of this bot's managed role in this guild."""
+    content = getattr(message, 'content', None)
+    guild_id = getattr(getattr(message, 'guild', None), 'id', None)
+    if not content_enabled or not guild_id or not isinstance(content, str) or not content:
+        return ()
+    ids = set()
+    for role in getattr(message, 'role_mentions', ()):
+        rid = getattr(role, 'id', None)
+        if (type(rid) is int and rid > 0 and rid != guild_id
+                and getattr(role, 'managed', False) is True
+                and getattr(getattr(role, 'guild', None), 'id', None) == guild_id
+                and getattr(getattr(role, 'tags', None), 'bot_id', None) == bot_id
+                and f'<@&{rid}>' in content):
+            ids.add(rid)
+    return tuple(sorted(ids))
+
+
+def strip_bot_mentions(content: str, bot_id: int, role_ids=()) -> str:
+    text = re.sub(rf"<@!?{bot_id}>", "", content)
+    for rid in role_ids:
+        text = text.replace(f"<@&{rid}>", "")
+    return text.strip()
 
 
 async def resolve_reply_message(message, *, message_type):
