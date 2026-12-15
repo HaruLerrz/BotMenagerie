@@ -73,11 +73,18 @@ def test_reject_invalid_new_settings(tmp_path,key,value):
 
 
 def test_env_template_covers_config_keys_once():
-    # All literal reads plus the Compose-only build setting.
+    # All literal reads plus the Compose-only build setting. Legacy routing
+    # keys remain readable for compatibility but are deliberately absent from
+    # the canonical GUILDS_JSON template.
     source=(ROOT/'src/botmenagerie/config.py').read_text(encoding='utf-8')
     keys=set(re.findall(r'\bread\("([A-Z][A-Z0-9_]*)"',source)) | {'INSTALL_EXTRAS'}
     entries=re.findall(r'^([A-Z][A-Z0-9_]*)=',(ROOT/'.env.example').read_text(encoding='utf-8'),re.M)
-    assert len(entries)==len(set(entries)) and keys==set(entries)
+    legacy = {'DISCORD_GUILD_ID', 'DISCORD_CHANNEL_ID', 'ALLOW_MEMBERS',
+              'ALLOWED_ROLE_ID', 'ADDITIONAL_GUILDS_JSON', 'GUILD_CHANNEL_POLICIES_JSON'}
+    assert len(entries)==len(set(entries))
+    assert legacy <= keys
+    assert 'GUILDS_JSON' in keys
+    assert set(entries)==keys-legacy
 
 
 def test_hint_cd_per_source_channel_user_and_guild():
