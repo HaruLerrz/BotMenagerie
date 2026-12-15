@@ -29,7 +29,7 @@ async def test_compatible_request(provider, key, config_factory):
     try:
         reply = await adapter.complete(cfg.system_prompt, [], "hello")
         assert reply.text == "ok" and reply.tokens_in == 4 and reply.tokens_out == 3
-        assert adapter.capabilities.images is False and adapter.capabilities.web_search is False
+        assert adapter.capabilities.images is (provider == "onemin") and adapter.capabilities.web_search is (provider == "onemin")
     finally:
         await adapter.close()
 

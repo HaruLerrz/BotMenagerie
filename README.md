@@ -4,7 +4,7 @@
 
 繁體中文使用說明見下方；[English quickstart](docs/README.en.md) | [Provider matrix](docs/PROVIDERS.md) | [Architecture](docs/ARCHITECTURE.md) | [Deployment](docs/DEPLOY.md) | [Roadmap](docs/ROADMAP.md)
 
-> **Development release v0.1.0** — Tested text adapters and Discord transport source, not a complete replacement for advanced multimodal bots. This package has **not been published publicly or live-tested with paid provider credentials**. Provider support means an adapter is implemented and mock-tested, not that every model, tool or region has been verified.
+> **Development preview v0.2.0.dev8** — multi-provider text kernel, opt-in native image/PDF inputs, optional 1min.AI media/search/interactive tools, and configurable Discord routing; not a production-ready multimodal release. This package has **not been published publicly or live-tested with paid provider credentials**. Provider support means an adapter is implemented and mock-tested, not that every model, tool or region has been verified.
 
 ## 設計目的
 
@@ -12,14 +12,61 @@
 
 **這版已具備：**
 
-- `/menagerie ask`（可改指令群組）、`reset`、`usage`、`about`；斜線指令可選私人回覆與經本機驗證的 JSON 物件檔案；直接 @ Bot 可公開提問。
+- `/menagerie ask`（可改指令群組）、`reset`、`usage`、`about`、`help`；斜線指令可選私人回覆、經驗證的 JSON 物件、`web=auto/on/off`、兩份附件；直接 @ Bot 也可公開提問並附檔。
 - 個人／頻道／公開或私人脈絡隔離，對話記憶預設只存在程序記憶體；重啟即消失。SQLite 只記錄提問次數，不儲存內容。
-- 預設只允許擁有者在指定頻道使用；若要開放其他成員，需主動設定 `ALLOW_MEMBERS=true`，可搭配 Discord Role ID。
+- 指定頻道預設開放一般成員（`ALLOW_MEMBERS=true`、`ALLOWED_ROLE_ID=0`）；若需限制，設定非零身分組 ID 或 `ALLOW_MEMBERS=false`（僅擁有者）。既有明確設定保留。
 - 13 個供應商選項，透過四種通訊方式實作文字聊天。依實際 model、區域、部署及驗證情況，支援性不同；對話 API 失敗不自動重試。
 - Windows、macOS、Linux、Linux VPS、一般雲端 VM、Raspberry Pi 64 位元及 Docker 的建置方式。這些是部署路徑，不代表已在每種設備實機測試。
 - **預設不需要聲音／攝影機權限、不抓取任意連結、不開放 Shell 或遠端程式執行。**
 
-**這版尚未具備：**圖片、PDF、Word、Excel、網頁搜尋、YouTube 逐字稿、模型函式工具、回覆 Bot 而未提及、原生結構化 Schema、串流輸出、多個同時運作的不同角色。這些列入後續階段，不能因為原供應商有相關 API 就宣稱本框架已支援。
+**v0.2 開發分支新增（皆已做無金鑰 mock 測試，尚未經真實 1min.AI 帳號驗證）：**
+
+- 所有文字供應商可處理本機擷取的文字、程式碼、CSV 與 XLSX；Excel 使用受限制的解壓量、列數、工作表數及字元預算，超出時明確標示截斷。
+- `PROVIDER=onemin` 專用 Unified API：可上傳 PNG/JPG/WEBP/GIF、PDF、Word，支援強制搜尋、根據時效性關鍵字觸發的自動搜尋、YouTube 網址逐字稿嘗試，以及與 JSON 輸出的組合。來源 metadata 由供應商回傳並獨立存放；格式整理最多增加一次相容 API 呼叫。**上游結果與實際費用均待實測。**
+- 可設定 `EXTRA_ENABLED` 總開關及 `SEARCH_ENABLED`、`ATTACHMENTS_ENABLED`、`YOUTUBE_ENABLED`、`JSON_ENABLED`、`HISTORY_ENABLED` 個別開關；不支援的能力在扣除本機每日額度前拒絕。
+- 所有供應商預設採保守能力宣告；原生附件由管理員依模型及端點明確啟用，內建搜尋也需有對應適配器。
+
+**v0.2.0.dev2 新增：**
+
+- 以 `BOT_NAME` 為正式自稱；角色檔可使用 `{{BOT_NAME}}`，固定回覆、提示、進度與使用指南採同一名稱。`COMMAND_GROUP` 可獨立設定。模型輸出仍可能不遵從角色指令。
+- `ADDITIONAL_GUILDS_JSON` 可為額外伺服器各自指定一個頻道及角色權限。每個路由預設開放一般成員，可獨立限制身分組或僅擁有者。
+- 錯誤頻道直接提及時，以本地固定文字指引授權且實際可檢視／傳訊的指定頻道。每個使用者、來源頻道與伺服器各自計算 CD，不使用 AI 或扣本機提問額度。錯誤頻道的 slash 指令提示為私人訊息，獨立於公開提示 CD。
+- 指定頻道支援直接提及及同頻道回覆 Bot；未提及的回覆需 `MESSAGE_CONTENT_INTENT=true`（同時在 Discord Developer Portal 啟用）和 `REPLY_TO_BOT_ENABLED=true`。
+- `REPLY_CONTEXT_ENABLED=true`（預設）：回覆同頻道訊息並提及 Bot 時，僅讀取明確引用的可見文字；上限 2,000 字元且 JSON 資料塊最多 2,400 字元。引用文字可能送往 AI，不下載引用附件，不直接保存引用原文。無法取得時提示貼上原文，不呼叫 AI。
+- `THREADS_ENABLED=true`（預設）允許指定頻道下可驗證授權的活躍討論串；實際討論串 ID 各自保存記憶、reset 與提醒 CD。需 Bot 及使用者具備 View Channel、Send Messages in Threads，Bot 另需 Read Message History。私人串需要可驗證的成員資格或管理討論串權限；缺少快取證據時拒絕。程式不主動加入或解封討論串。
+- 長回覆依 UTF-16 安全分段；無法保留完整格式時附原始文字檔。普通文字達輸出上限時保留已取得的內容並提示可追問；不完整 JSON 不作成功檔案交付。
+- `PROVIDER=onemin` 且 `ONEMIN_INTERACTIVE_ENABLED=true` 時可選擇原生串流文字、基本算術、設定時區的時間工具，以及模型主動要求的一次搜尋升級。僅對相容模型啟用；額外 API 呼叫可能另計費，沒有自動重試。既有 Unified 媒體／搜尋路徑不因工具設定改寫。
+- 依用途整理 `.env.example`；冷卻、容量、記憶、附件、分段、預覽、工具輪次等行為上限可設定，仍保留安全及協定上界。`botmenagerie organize-env` 為只讀預覽，`botmenagerie organize-env --apply` 才進行保留原始賦值的備份與原子重排；缺少的設定僅列註解，避免變更既有行為。
+
+**v0.2.0.dev3 強化：**核心執行層依供應商宣告的能力選擇文字、進階媒體／搜尋、互動工具路由，不再判斷特定供應商名稱。設定、訊息、回覆及附件物件的預設除錯表示隱藏敏感內容；拒絕 API Key 佔位值與不安全的 Vertex 區域字串，並停用本框架建立的 Bedrock SDK 生成請求自動重試。這些改動已通過離線回歸測試，不等同實際供應商認證。
+
+**v0.2.0.dev4 原生附件輸入：**OpenAI-compatible Chat Completions、Anthropic Messages、Gemini／Vertex `generateContent`、Bedrock Converse 新增原生 PNG、JPEG、WebP 與 PDF 請求編碼；只有經管理員按實際模型及端點確認並在 `NATIVE_MEDIA_TYPES` 列出的 MIME 格式才會啟用。既有 1min.AI 的資產上傳／Unified 路徑保持獨立。原生附件直接放進一次生成請求，不另建遠端檔案，不因錯誤自動改用純文字或重送；格式、單檔及總位元組上限在扣除本機額度前檢查。此版本僅完成官方協定核對及模擬測試，仍需個別模型實測。
+
+```dotenv
+# 確認模型支援之後，才啟用所需格式（示例，不是任何模型的保證）。
+NATIVE_MEDIA_TYPES=image/png,image/jpeg,image/webp,application/pdf
+NATIVE_MEDIA_MAX_TOTAL_BYTES=8388608
+```
+
+完整設定及驗證方式見 [設定與本機測試](docs/CONFIGURATION.md)。
+
+**v0.2.0.dev7 功能對齊：**可選 OpenCC 台灣繁體轉換、限域用字補正、名稱／詞語保護、自訂表情符號及重複標點整理、Discord 表格列表化與完整程式碼區塊分段。JSON 模式維持原字串；文字預覽、最終回覆及本機記憶採相同轉換。另補齊 1min.AI 可選啟動模型清單檢查、每輪能力提示及工具模式的一次 JSON 整理，並保留已回傳的 token 統計。
+
+```dotenv
+UI_LOCALE=zh-TW
+OUTPUT_LOCALE=zh-TW
+PROSE_CLEANUP_ENABLED=true
+DISCORD_TABLE_FORMAT=true
+# 可依自訂角色設定名稱變體、保護詞語及表情符號。
+OUTPUT_TERMS_JSON={}
+COLLAPSE_EMOJI_JSON=[]
+REMOVE_EMOJI_JSON=[]
+# 若使用相容的 1min.AI 模型，可開啟原有互動工具路徑及啟動檢查。
+ONEMIN_INTERACTIVE_ENABLED=true
+ONEMIN_MODEL_CHECK_ENABLED=true
+```
+
+本階段以現有功能完整對齊及驗收為優先。實際 OpenCC、Discord SDK、Gateway 與供應商帳號測試須在具備依賴及權限的環境完成。
 
 ## 快速開始（Windows）
 
@@ -41,7 +88,7 @@
    .\.venv\Scripts\botmenagerie.exe run
    ```
 
-5. 邀請 Discord Bot 到測試伺服器，授予 View Channel、Send Messages、Use Application Commands 及 Attach Files（長回覆會附檔）；在指定頻道測試 `/<COMMAND_GROUP> ask`。應先用擁有者身分測試。
+5. 邀請 Discord Bot 到測試伺服器，授予 View Channel、Send Messages、Read Message History、Use Application Commands 及 Attach Files（長回覆與 JSON 會附檔）；在指定頻道測試 `/<COMMAND_GROUP> ask`（搜尋與遠端附件僅在對應 provider 支援時可用）。應先用擁有者身分測試。
 
 API 帳單由你選擇的供應商管理，`/usage` 顯示的是**呼叫次數**，不是模型 Credits 或費用。
 
@@ -78,6 +125,17 @@ botmenagerie run
 
 ## 安全與隱私
 
-`ALLOW_MEMBERS=false` 是刻意的安全預設。只要 Bot 被加入伺服器，不代表所有成員已被授權產生費用。開放班群或公眾前先確認服務商條款、費用上限、隱私告知與 Discord 權限。不要提交個資、API Key、Discord Token、私有 `.env`、對話資料、SQLite 檔案或金鑰備份。程式不自動保留對話內容，但**模型供應商與 Discord 可能依各自政策儲存資料**。
+一般成員僅可於管理員指定的頻道及已授權討論串使用。`ALLOW_MEMBERS=false` 可切換為僅擁有者；明確設定不會被更新程式覆蓋。開放班群或公眾前先確認服務商條款、費用上限、隱私告知與 Discord 權限。不要提交個資、API Key、Discord Token、私有 `.env`、對話資料、SQLite 檔案或金鑰備份。對話內容僅保留在受限制的程序記憶體中，**模型供應商與 Discord 可能依各自政策儲存資料**。
 
 [MIT 授權](LICENSE)。對外正式發布前，仍需進行一次人工程式碼、依賴授權及秘密掃描。本版本的程式打包與單元測試不代表該公開發布稽核已完成。
+
+### 受管理身分組標註
+
+開啟 Developer Portal 的 Message Content Intent 並設定 `MESSAGE_CONTENT_INTENT=true` 後，標註 Bot 自己的受管理身分組也能提問。依 Discord 的身分組所有權資料識別，不需要設定名稱或 ID；沿用既有授權、頻道引導與冷卻。同時標註帳號和身分組只觸發一次。
+
+
+## Persistent API accounting
+
+Owner-only `/COMMAND_GROUP usage_stats` supports numeric 1/7/30 UTC days, a concise summary, `detailed:true` for percentiles and feature groups, and `export:true` for anonymous CSV. Existing quota remains intact; optional retention settings are documented in [Persistent API accounting](docs/USAGE-ACCOUNTING.md).
+
+介面語言預設為 `UI_LOCALE=zh-TW`，也可設為 `en`。指令名稱、參數值、模型 ID、JSON 和 CSV 欄位保持相容。`OUTPUT_LOCALE` 獨立控制模型輸出的本機文字轉換。Cloudflare `@cf/組織/模型` ID 可正常記錄；舊的遮蔽資料保留原值。

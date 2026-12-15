@@ -1,10 +1,21 @@
-"""Discord transport only; never touches provider secrets or user content logs."""
+"""Discord transport; routing and identity come from operator configuration."""
+import asyncio
 import io
 import logging
+import re
+import time
 
 from .config import Config
+from .usage_meter import format_report
 from .providers import ProviderError, Reply, create_provider
 from .runtime import AccessError, BusyError, QuotaError, RequestError, Runtime
+from .assets import InputFile, MAX_ATTACHMENTS, MAX_FILE_BYTES
+from .routing import (ChannelScope, HintCooldown, hint_destination, resolve_channel_scope,
+                      strip_bot_mentions, resolve_reply_message, quote_payload, managed_bot_role_mentions)
+from .web_evidence import evidence_json
+from .output import discord_tables, split_discord
+from .ui import ui, provider_failure, provider_error_text, validation_text
+from .config import DEFAULT_HINT
 
 log = logging.getLogger("botmenagerie")
 
@@ -13,13 +24,111 @@ def _utf16units(text: str) -> int:
     return len(text.encode("utf-16-le")) // 2
 
 
+def display_name(name: str) -> str:
+    # Treat operator-provided names as literal text, not Discord markdown or mentions.
+    return re.sub(r"([\\`*_~|>\[\]#])", r"\\\1", name).replace("@", "@\u200b").replace("<", "<\u200b")
+
+
 def message_payload(reply: Reply, json_output: bool = False) -> tuple[str, tuple[str, bytes] | None]:
-    """Keep replies in one message or attach lossless UTF-8 content (Discord 2000-unit limit)."""
+    """Legacy single-message helper; JSON stays intact."""
     if json_output:
         return "Valid JSON object attached.", ("answer.json", reply.text.encode("utf-8"))
     if _utf16units(reply.text) <= 1800:
         return reply.text, None
     return "Full reply attached.", ("answer.txt", reply.text.encode("utf-8"))
+
+
+def search_attachment(reply: Reply) -> tuple[str, bytes] | None:
+    if reply.search_status is None:
+        return None
+    return ('search-sources.json', evidence_json(reply.sources, reply.search_status, reply.search_entries))
+
+
+def _split_text(text: str, limit: int, max_parts: int) -> list[str] | None:
+    return split_discord(text, limit, max_parts)
+
+
+def render_reply(cfg: Config, reply: Reply, *, json_output: bool = False) -> tuple[list[str], list[tuple[str, bytes]]]:
+    name = display_name(cfg.bot_name)
+    # Provider model strings are operator supplied; truncate only header, never reply body.
+    model = display_name(cfg.model[:64])
+    tr = lambda en, zh: ui(cfg.ui_locale, en, zh)
+    header = f'**{name} · {model}**'
+    if reply.truncated:
+        header += tr('\n(Output limit reached; ask to continue.)', '\n（已達輸出上限，可追問繼續。）')
+    # Header length (including astral characters/escaping) is measured in UTF-16.
+    limit = min(cfg.reply_chunk_units, 2000 - _utf16units(header) - 24)
+    if json_output:
+        if reply.truncated:
+            raise ProviderError('Incomplete JSON response')
+        content, file = tr('Valid JSON object attached.', '合法 JSON 物件見附件。'), ('answer.json', reply.text.encode('utf-8'))
+        files = [file]
+        sidecar = search_attachment(reply)
+        if sidecar:
+            files.append(sidecar)
+    else:
+        display = discord_tables(reply.text, locale=cfg.output_locale) if cfg.discord_table_format else reply.text
+        chunks = _split_text(display, limit, cfg.reply_max_parts) if limit > 0 else None
+        if chunks:
+            return ([f'{header}\n{chunk}' if len(chunks) == 1 else
+                     f'{header} · {n}/{len(chunks)}\n{chunk}' for n, chunk in enumerate(chunks, 1)], [])
+        content, files = tr('Full reply attached.', '完整回覆見附件。'), [('answer.txt', reply.text.encode('utf-8'))]
+    if any(len(data) > cfg.reply_file_max_bytes for _, data in files):
+        raise RequestError('Reply exceeds the configured attachment limit; ask for a smaller output.')
+    return [header + '\n' + content], files
+
+
+async def read_files(attachments, cfg: Config | None = None) -> tuple[InputFile, ...]:
+    """Read only explicitly supplied Discord attachments; enforce both declared and actual size."""
+    max_count = cfg.attachment_max_count if cfg else MAX_ATTACHMENTS
+    max_bytes = cfg.attachment_max_bytes if cfg else MAX_FILE_BYTES
+    timeout = cfg.attachment_read_timeout_seconds if cfg else 30
+    if len(attachments) > max_count:
+        raise RequestError(f'At most {max_count} attachments are supported')
+    if any(attachment.size > max_bytes for attachment in attachments):
+        raise RequestError('Attachment exceeds 8 MiB' if max_bytes == MAX_FILE_BYTES else 'Attachment exceeds configured byte limit')
+    files = []
+    for attachment in attachments:
+        try:
+            data = await asyncio.wait_for(attachment.read(), timeout=timeout)
+        except (asyncio.TimeoutError, OSError) as exc:
+            raise RequestError('Unable to read attachment') from exc
+        if not isinstance(data, bytes) or len(data) > max_bytes:
+            raise RequestError('Attachment exceeds configured byte limit or is invalid')
+        files.append(InputFile(attachment.filename, data))
+    return tuple(files)
+
+
+def _role_ids(user):
+    return {r.id for r in getattr(user, 'roles', [])}
+
+
+def visible_hint(cfg: Config, guild, channel_id, user) -> str | None:
+    """Don't disclose a target channel the actor cannot actually view/use in Discord."""
+    if guild is None or getattr(user, 'bot', False):
+        return None
+    destination = hint_destination(cfg, guild.id, channel_id, user.id, _role_ids(user))
+    if destination is None:
+        return None
+    target = guild.get_channel(destination)
+    if target is None:
+        return None
+    try:
+        perms = target.permissions_for(user)
+    except (AttributeError, TypeError):
+        return None
+    if not perms.view_channel or not perms.send_messages:
+        return None
+    template = cfg.wrong_channel_hint_template
+    if template == DEFAULT_HINT:
+        template = ui(cfg.ui_locale, DEFAULT_HINT, '{bot_name} 在 {channel} 等你喔！')
+    return template.format(bot_name=display_name(cfg.bot_name), channel=f'<#{destination}>')
+
+
+async def reply_to_this_bot(message, bot_id: int, *, message_type, http_exception) -> bool:
+    """Follow only a same-channel explicit reply reference; never read another channel."""
+    target = await resolve_reply_message(message, message_type=message_type)
+    return target is not None and target.author.id == bot_id
 
 
 def build_client(cfg: Config, runtime: Runtime | None = None):
@@ -31,6 +140,47 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
 
     runtime = runtime or Runtime(cfg, create_provider(cfg))
     mention_policy = discord.AllowedMentions.none()
+    hint_cd = HintCooldown(cfg.wrong_channel_hint_cooldown_seconds, cfg.wrong_channel_hint_cache_capacity)
+    guilds = [discord.Object(id=route.guild_id) for route in cfg.guild_routes if route.guild_id]
+    name = display_name(cfg.bot_name)
+    tr = lambda en, zh: ui(cfg.ui_locale, en, zh)
+    zh = cfg.ui_locale == 'zh-TW'
+
+    def channel_scope(channel, guild_id, channel_id, actor):
+        return resolve_channel_scope(channel, guild_id, channel_id, actor,
+                                     thread_type=getattr(discord, 'Thread', ()))
+
+    def still_allowed(channel, guild_id, channel_id, actor, scope):
+        if scope.parent_channel_id is None:
+            return True
+        # Recheck cached thread state before each delivery; Discord remains authoritative.
+        return (channel_scope(channel, guild_id, channel_id, actor) == scope
+                and runtime.authorized(guild_id, channel_id, actor.id, _role_ids(actor), scope=scope))
+
+    def progress_writer(edit, *, json_output=False, can_deliver=lambda: True):
+        last = None
+        async def update(text):
+            nonlocal last
+            now = time.monotonic()
+            if json_output or not can_deliver() or (last is not None and now - last < cfg.progress_update_seconds):
+                return
+            last = now
+            # Plain status plus a bounded preview; never emit JSON fragments.
+            preview = text[:cfg.progress_preview_chars]
+            label = tr(f'**{name} is answering…**', f'**{name} 正在回答…**') + ('\n' + preview if preview else '')
+            try:
+                await edit(content=label, allowed_mentions=mention_policy)
+            except discord.HTTPException:
+                pass
+        return update
+
+    def file_objects(files):
+        return [discord.File(io.BytesIO(data), filename=filename) for filename, data in files]
+
+    def describe_provider_error(exc):
+        code, status = provider_failure(exc)
+        log.warning('Provider request failed; code=%s status=%s; content redacted', code, status)
+        return provider_error_text(exc, cfg.ui_locale)
 
     class Client(discord.Client):
         def __init__(self):
@@ -42,111 +192,305 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             self.tree = app_commands.CommandTree(self)
 
         async def setup_hook(self):
-            await self.tree.sync(guild=discord.Object(id=cfg.guild_id))
+            if cfg.onemin_model_check_enabled and cfg.provider == "onemin":
+                await runtime.provider.check_model()
+            for n, guild in enumerate(guilds):
+                try:
+                    await self.tree.sync(guild=guild)
+                except discord.HTTPException as exc:
+                    if n == 0:
+                        raise
+                    log.warning('Additional guild command sync failed; status=%s', exc.status)
 
         async def close(self):
             await runtime.close()
             await super().close()
 
         async def on_ready(self):
-            log.info("Bot connected: provider=%s, guild configured=%s", cfg.provider, bool(cfg.guild_id))
+            log.info('Bot connected: provider=%s, configured guild count=%d', cfg.provider, len(guilds))
 
         async def on_message(self, message):
-            if message.guild is None or message.author.bot or message.webhook_id or message.is_system() or self.user is None:
+            if message.guild is None or message.author.bot or message.webhook_id is not None or message.is_system() or self.user is None:
                 return
-            if not any(m.id == self.user.id for m in message.mentions):
+            gid, cid, uid = message.guild.id, message.channel.id, message.author.id
+            roles = _role_ids(message.author)
+            role_mentions = managed_bot_role_mentions(message, self.user.id, content_enabled=cfg.message_content_intent)
+            mentioned = bool(role_mentions) or any(m.id == self.user.id for m in message.mentions)
+            scope = channel_scope(message.channel, gid, cid, message.author)
+            if scope is None:
+                return  # Never send public guidance into an unusable thread.
+            if not runtime.authorized(gid, cid, uid, roles, scope=scope):
+                if mentioned:
+                    hint = visible_hint(cfg, message.guild, cid, message.author)
+                    if hint and hint_cd.allow(gid, cid, uid):
+                        try:
+                            await message.reply(hint, mention_author=False, allowed_mentions=mention_policy)
+                        except discord.HTTPException:
+                            log.debug('Wrong-channel hint could not be delivered')
                 return
-            if not runtime.authorized(message.guild.id, message.channel.id, message.author.id,
-                                      {r.id for r in getattr(message.author, "roles", [])}):
+            can_deliver = lambda: still_allowed(message.channel, gid, cid, message.author, scope)
+            target = None
+            if message.reference and ((mentioned and cfg.reply_context_enabled) or
+                    (not mentioned and cfg.reply_to_bot_enabled and cfg.message_content_intent
+                     and (message.content or message.attachments))):
+                target = await resolve_reply_message(message, message_type=discord.Message)
+            replying = target is not None and target.author.id == self.user.id
+            if not (mentioned or replying):
                 return
-            # Discord permits message content access for direct mentions; older clients may need portal intents.
-            question = message.content.replace(f"<@{self.user.id}>", "").replace(f"<@!{self.user.id}>", "").strip()
-            if not question:
-                return
+            quoted_context = None
+            if message.reference and cfg.reply_context_enabled:
+                quoted_context = quote_payload(message, target)
+                if quoted_context is None and not replying:
+                    if can_deliver():
+                        try:
+                            await message.reply(tr('I cannot read the referenced message text. Please paste the text and ask again.', '目前無法讀取你引用的訊息文字，請貼上原文後再問。'),
+                                                mention_author=False, allowed_mentions=mention_policy)
+                        except discord.HTTPException:
+                            pass
+                    return
+            question = strip_bot_mentions(message.content or '', self.user.id, role_mentions)
+            question = question or (tr('Please analyze the attached files.', '請解讀這些附件。') if message.attachments else
+                                    tr('Please explain the referenced message.', '請說明引用的訊息。') if quoted_context is not None else tr('Hello!', '你好！'))
+            original = None
             try:
-                result = await runtime.ask(guild_id=message.guild.id, channel_id=message.channel.id,
-                                           user_id=message.author.id, private=False, question=question,
-                                           role_ids={r.id for r in getattr(message.author, "roles", [])})
-                content, file = message_payload(result)
-                opts = {"mention_author": False, "allowed_mentions": mention_policy}
-                if file:
-                    if len(file[1]) > 7 * 1024 * 1024:
-                        content, file = "Reply too large to attach.", None
-                    else:
-                        opts["file"] = discord.File(io.BytesIO(file[1]), filename=file[0])
-                await message.reply(content, **opts)
+                if message.attachments and not (cfg.extra_enabled and cfg.attachments_enabled):
+                    raise RequestError('Attachments are disabled by the administrator')
+                if len(question) > cfg.question_max_chars:
+                    raise RequestError(f'Question must be 1..{cfg.question_max_chars} characters')
+                if not can_deliver():
+                    return
+                original = await message.reply(tr(f'**{name} is thinking…**', f'**{name} 正在思考…**'), mention_author=False, allowed_mentions=mention_policy)
+                if not can_deliver():
+                    return
+                result = await runtime.ask(guild_id=gid, channel_id=cid, user_id=uid,
+                    private=False, question=question, role_ids=roles, scope=scope, quoted_context=quoted_context,
+                    load_files=(lambda: read_files(message.attachments, cfg)) if message.attachments else None,
+                    progress=progress_writer(original.edit, can_deliver=can_deliver))
+                if not can_deliver():
+                    return
+                contents, attachments = render_reply(cfg, result)
+                opts = {'allowed_mentions': mention_policy}
+                if attachments:
+                    opts['attachments'] = file_objects(attachments)
+                await original.edit(content=contents[0], **opts)
+                for content in contents[1:]:
+                    if not can_deliver():
+                        return
+                    await message.channel.send(content, allowed_mentions=mention_policy)
+                return
             except (BusyError, QuotaError, RequestError, AccessError) as exc:
-                await message.reply(str(exc), mention_author=False, allowed_mentions=mention_policy)
-            except ProviderError:
-                log.warning("Provider request failed; content redacted")
-                await message.reply("AI provider could not answer. Check settings or try later.", mention_author=False, allowed_mentions=mention_policy)
+                error = validation_text(exc, cfg.ui_locale)
+            except ProviderError as exc:
+                error = describe_provider_error(exc)
             except Exception as exc:
-                log.warning("Discord message handling failed type=%s", type(exc).__name__)
-                await message.reply("Service error.", mention_author=False, allowed_mentions=mention_policy)
+                log.warning('Discord message handling failed type=%s', type(exc).__name__)
+                error = tr('Service error.', '服務發生錯誤，請稍後再試。')
+            try:
+                if not can_deliver():
+                    return
+                if original is not None:
+                    await original.edit(content=error, allowed_mentions=mention_policy)
+                else:
+                    await message.reply(error, mention_author=False, allowed_mentions=mention_policy)
+            except discord.HTTPException:
+                log.warning('Discord error reply could not be delivered')
 
     bot = Client()
-    guild = discord.Object(id=cfg.guild_id)
-    group = app_commands.Group(name=cfg.command_group, description=f"{cfg.bot_name} AI commands")
+    group = app_commands.Group(name=cfg.command_group, description=tr(f'{cfg.bot_name} AI commands', f'{cfg.bot_name} AI 指令'))
 
-    async def allowed(i) -> bool:
-        roles = {r.id for r in getattr(i.user, "roles", [])}
-        if runtime.authorized(i.guild_id, i.channel_id, i.user.id, roles):
-            return True
-        await i.response.send_message("Not available in this channel or to this member.", ephemeral=True)
-        return False
+    async def allowed(i) -> ChannelScope | None:
+        scope = channel_scope(getattr(i, 'channel', None), i.guild_id, i.channel_id, i.user)
+        if scope is not None and runtime.authorized(i.guild_id, i.channel_id, i.user.id, _role_ids(i.user), scope=scope):
+            return scope
+        hint = visible_hint(cfg, i.guild, i.channel_id, i.user) if scope is not None else None
+        # Slash replies are private; don't share the public hint cooldown.
+        await i.response.send_message(hint or tr('Not available in this channel or to this member.', '此指令僅開放指定頻道與授權成員。'),
+                                      ephemeral=True, allowed_mentions=mention_policy)
+        return None
 
-    @group.command(name="ask", description="Ask the configured AI provider")
-    @app_commands.describe(question="Your question", private="Only you can see this reply", json_output="Return a validated JSON object as an attachment")
-    async def ask(i: discord.Interaction, question: app_commands.Range[str, 1, 6000], private: bool = (not cfg.public_default), json_output: bool = False):
-        if not await allowed(i):
+    @group.command(name='ask', description=tr('Ask the configured AI provider', '詢問 AI；請勿提交敏感資料'))
+    @app_commands.describe(question=tr('Your question', '你的問題'), private=tr('Only you can see this reply', '僅自己可見的回覆'),
+                           json_output=tr('Return a validated JSON object as an attachment', '輸出經驗證的 JSON 物件附件'),
+                           attachment=tr('Optional image, document, spreadsheet or text file', '圖片、文件、試算表或文字附件（依供應商能力）'),
+                           attachment2=tr('Optional second attachment', '第二份附件（選填）'), web=tr('Search mode: auto, on or off', '搜尋模式：自動、強制、不搜尋'))
+    @app_commands.choices(web=[app_commands.Choice(name=tr('Automatic', '自動判斷'), value='auto'),
+                               app_commands.Choice(name=tr('Force search', '強制搜尋'), value='on'),
+                               app_commands.Choice(name=tr('No search', '不搜尋'), value='off')])
+    async def ask(i: discord.Interaction, question: app_commands.Range[str, 1, cfg.question_max_chars],
+                  private: bool = (not cfg.public_default), json_output: bool = False,
+                  attachment: discord.Attachment | None = None,
+                  attachment2: discord.Attachment | None = None, web: str = 'auto'):
+        scope = await allowed(i)
+        if scope is None:
             return
+        can_deliver = lambda: still_allowed(getattr(i, 'channel', None), i.guild_id, i.channel_id, i.user, scope)
         await i.response.defer(ephemeral=private, thinking=True)
         try:
-            result = await runtime.ask(guild_id=i.guild_id, channel_id=i.channel_id, user_id=i.user.id,
-                                       private=private, question=question, json_output=json_output,
-                                       role_ids={r.id for r in getattr(i.user, "roles", [])})
-            content, file = message_payload(result, json_output=json_output)
-            opts = {"allowed_mentions": mention_policy}
-            if file:
-                if len(file[1]) > 7 * 1024 * 1024:
-                    content, file = "Reply too large to attach.", None
-                else:
-                    opts["attachments"] = [discord.File(io.BytesIO(file[1]), filename=file[0])]
-            await i.edit_original_response(content=content, **opts)
+            if not can_deliver():
+                return
+            supplied = [f for f in (attachment, attachment2) if f is not None]
+            if supplied and not (cfg.extra_enabled and cfg.attachments_enabled):
+                raise RequestError('Attachments are disabled by the administrator')
+            result = await runtime.ask(guild_id=i.guild_id, channel_id=i.channel_id,
+                user_id=i.user.id, private=private, question=question,
+                json_output=json_output, web=web, role_ids=_role_ids(i.user), scope=scope,
+                load_files=(lambda: read_files(supplied, cfg)) if supplied else None,
+                progress=progress_writer(i.edit_original_response, json_output=json_output, can_deliver=can_deliver))
+            if not can_deliver():
+                return
+            contents, attachments = render_reply(cfg, result, json_output=json_output)
+            opts = {'allowed_mentions': mention_policy}
+            if attachments:
+                opts['attachments'] = file_objects(attachments)
+            await i.edit_original_response(content=contents[0], **opts)
+            for content in contents[1:]:
+                if not can_deliver():
+                    return
+                await i.followup.send(content, ephemeral=private, allowed_mentions=mention_policy)
         except (BusyError, QuotaError, RequestError, AccessError) as exc:
-            await i.edit_original_response(content=str(exc), allowed_mentions=mention_policy)
-        except ProviderError:
-            log.warning("Provider request failed; content redacted")
-            await i.edit_original_response(content="AI provider could not answer. Check settings or try later.", allowed_mentions=mention_policy)
+            if can_deliver():
+                await i.edit_original_response(content=validation_text(exc, cfg.ui_locale), allowed_mentions=mention_policy)
+        except ProviderError as exc:
+            error = describe_provider_error(exc)
+            if can_deliver():
+                await i.edit_original_response(content=error, allowed_mentions=mention_policy)
         except Exception as exc:
-            log.warning("Slash request failed type=%s", type(exc).__name__)
-            await i.edit_original_response(content="Service error.", allowed_mentions=mention_policy)
+            log.warning('Slash request failed type=%s', type(exc).__name__)
+            if can_deliver():
+                await i.edit_original_response(content=tr('Service error.', '服務發生錯誤，請稍後再試。'), allowed_mentions=mention_policy)
 
-    @group.command(name="reset", description="Delete your local context in this channel")
+    @group.command(name='reset', description=tr('Delete your local context in this channel', '清除自己在本頻道的本機對話'))
     async def reset(i: discord.Interaction):
         if not await allowed(i):
             return
-        runtime.history.reset(i.guild_id, i.channel_id, i.user.id)
-        await i.response.send_message("Local conversation context cleared. Provider-side retention is separate.", ephemeral=True)
+        try:
+            runtime.reset(i.guild_id, i.channel_id, i.user.id)
+            text = tr('Local public and private conversation context cleared. Provider-side retention is separate.', '已清除本機公開與私人對話上下文；供應商留存紀錄另計。')
+        except BusyError as exc:
+            text = validation_text(exc, cfg.ui_locale)
+        await i.response.send_message(text, ephemeral=True, allowed_mentions=mention_policy)
 
-    @group.command(name="usage", description="Your daily generation-request count, not provider credits")
+    stats_lock = asyncio.Lock()
+
+    @group.command(name='usage', description=tr('Your daily generation-request count, not provider credits', '查詢今日個人提問次數'))
     async def usage(i: discord.Interaction):
         if not await allowed(i):
             return
         own, total = runtime.quota.counts(i.user.id)
-        await i.response.send_message(f"Your attempted requests today: {own}; whole bot: {total}. This is not the API bill.", ephemeral=True)
+        own_limit = str(cfg.user_daily_limit) if cfg.user_daily_limit else tr('unlimited', '無上限')
+        total_limit = str(cfg.group_daily_limit) if cfg.group_daily_limit else tr('unlimited', '無上限')
+        await i.response.send_message(
+            tr(f'Today: {own}/{own_limit} personal attempts. ', f'今日個人提問：{own}/{own_limit} 次。') +
+            (tr(f'{total}/{total_limit} across this bot. ', f'全服務：{total}/{total_limit} 次。') if i.user.id == cfg.owner_id else '') +
+            tr(f'Reset timezone: {cfg.timezone_name}. This is not provider credits or the API bill.', f'重置時區：{cfg.timezone_name}。此為本機提問次數，非上游 Credits 或帳單。'),
+            ephemeral=True, allowed_mentions=mention_policy)
 
-    @group.command(name="about", description="Bot and provider capabilities")
+    @group.command(name='usage_stats', description=tr('Owner-only aggregate API accounting; UTC days', '僅管理者：API 用量及匿名 CSV（UTC 日期）'))
+    @app_commands.describe(days=tr('Enter 1, 7 or 30 (UTC); default 1', '輸入 1、7 或 30 天（UTC）；預設今日'), export=tr('Attach anonymous daily CSV', '附上匿名每日 CSV'), detailed=tr('Include percentiles and feature breakdown', '顯示百分位數與功能明細'))
+    async def usage_stats(i: discord.Interaction, days: int = 1, export: bool = False, detailed: bool = False):
+        scope = await allowed(i)
+        if scope is None:
+            return
+        if i.user.id != cfg.owner_id:
+            await i.response.send_message(tr('Owner only.', '僅限 Bot 管理者。'), ephemeral=True, allowed_mentions=mention_policy)
+            return
+        if days not in (1, 7, 30):
+            await i.response.send_message(tr('Enter 1, 7 or 30 for days; default is today (UTC).', '天數請輸入 1、7 或 30；預設今日（UTC）。'), ephemeral=True, allowed_mentions=mention_policy)
+            return
+        if stats_lock.locked():
+            await i.response.send_message(tr('Accounting report is busy.', '統計查詢進行中，請稍後再試。'), ephemeral=True, allowed_mentions=mention_policy)
+            return
+        async with stats_lock:
+            await i.response.defer(ephemeral=True, thinking=True)
+            try:
+                report = await runtime.usage_meter.report_async(days, export)
+                text = format_report(report, zh=zh, detailed=detailed)
+                files = []
+                if _utf16units(text) > 1750:
+                    files.append(('usage-summary.txt', text.encode('utf-8')))
+                    text = format_report(report, zh=zh) if detailed else tr('API accounting summary attached.', '完整 API 用量統計見附件。')
+                if export:
+                    files.append(('usage-daily.csv', report['csv']))
+                if not still_allowed(getattr(i, 'channel', None), i.guild_id, i.channel_id, i.user, scope):
+                    return
+                await i.edit_original_response(content=text, attachments=file_objects(files), allowed_mentions=mention_policy)
+            except Exception:
+                await i.edit_original_response(content=tr('Accounting unavailable; select a shorter period or try later.', '目前無法取得統計，請縮短查詢期間或稍後再試。'), allowed_mentions=mention_policy)
+
+    @group.command(name='about', description=tr('Bot and provider capabilities', '認識 Bot 及目前可用功能'))
     async def about(i: discord.Interaction):
         if not await allowed(i):
             return
         cap = runtime.provider.capabilities
-        await i.response.send_message(
-            f"**{cfg.bot_name}** · provider: `{cfg.provider}` · model: `{cfg.model}`\n"
-            f"Text: yes; validated JSON: {'yes' if cap.validated_json else 'no'}; "
-            f"images: {'yes' if cap.images else 'not yet'}; files: {'yes' if cap.documents else 'not yet'}; "
-            f"web search: {'yes' if cap.web_search else 'not yet'}.\n"
-            "Model/provider capabilities and fees vary. Do not submit secrets.", ephemeral=True, allowed_mentions=mention_policy)
+        def state(ok):
+            return tr('enabled', '開啟') if ok else tr('disabled', '停用')
+        attachments = cfg.attachments_enabled and cfg.extra_enabled
+        media = (tr('Native media profile: ', '原生媒體格式：') + ', '.join(sorted(cap.media_policy.mime_types)) + '.\n'
+                 if attachments and cap.media_policy is not None else '')
+        if zh:
+            items = [
+                ('文字', cap.text), ('JSON 驗證', cap.validated_json and cfg.json_enabled),
+                ('圖片', cap.images and attachments), ('遠端文件', cap.documents and attachments),
+                ('本機文字／XLSX（唯讀分析）', attachments),
+                ('網路搜尋', cap.web_search and cfg.search_enabled and cfg.extra_enabled),
+                ('YouTube 逐字稿（嘗試）', cap.youtube and cfg.youtube_enabled and cfg.extra_enabled),
+                ('本機工具', cap.tools and cfg.local_tools_enabled), ('串流', cap.streaming),
+                ('模型主動搜尋', cap.interactive_text and cap.model_requested_search and cap.web_search and cfg.extra_enabled and cfg.search_enabled and cfg.auto_search_tool_enabled and cfg.tool_max_rounds > 0),
+                ('對話記憶', cfg.history_enabled), ('討論串', cfg.threads_enabled),
+            ]
+            content = (f'**{name}**\n供應商：{display_name(cfg.provider)}\n模型：{display_name(cfg.model[:64])}\n\n'
+                       '**目前可用功能**\n' + '｜'.join(f'{label}：{state(ok)}' for label, ok in items) + '\n' + media +
+                       '\n功能及費用依模型與端點而異。附件可能送往供應商，請勿提交機密資料。')
+        else:
+            content = (f'**{name}** · provider: {display_name(cfg.provider)} · model: {display_name(cfg.model[:64])}\n'
+                       f'Text: {"yes" if cap.text else "no"}; validated JSON: {state(cap.validated_json and cfg.json_enabled)}; '
+                       f'images: {state(cap.images and attachments)}; remote documents: {state(cap.documents and attachments)}; '
+                       f'local text/XLSX: {state(attachments)} (read-only analysis); '
+                       f'web search: {state(cap.web_search and cfg.search_enabled and cfg.extra_enabled)}; '
+                       f'YouTube transcript attempt: {state(cap.youtube and cfg.youtube_enabled and cfg.extra_enabled)}; '
+                       f'local tools: {state(cap.tools and cfg.local_tools_enabled)}; streaming: {state(cap.streaming)}; '
+                       f'model-requested search: {state(cap.interactive_text and cap.model_requested_search and cap.web_search and cfg.extra_enabled and cfg.search_enabled and cfg.auto_search_tool_enabled and cfg.tool_max_rounds > 0)}; '
+                       f'history: {state(cfg.history_enabled)}; threads: {state(cfg.threads_enabled)}.\n' + media +
+                       'Models, endpoints and costs vary. Uploaded files may be sent to the provider. Do not submit secrets.')
+        await i.response.send_message(content, ephemeral=not cfg.about_public, allowed_mentions=mention_policy)
 
-    bot.tree.add_command(group, guild=guild)
+    @group.command(name='help', description=tr('Commands, options and privacy', '操作指南與隱私提醒'))
+    async def help_command(i: discord.Interaction):
+        if not await allowed(i):
+            return
+        prefix = '/' + cfg.command_group
+        if zh:
+            thread_mode = '可用討論串的上下文各自獨立。' if cfg.threads_enabled else '目前停用討論串互動。'
+            quote_mode = ('回覆訊息並標註 Bot，可將可讀取的引用文字納入提問；不下載被引用附件。'
+                          if cfg.reply_context_enabled else '目前停用引用訊息功能。')
+            reply_mode = '可直接回覆 Bot 的訊息。' if cfg.reply_to_bot_enabled and cfg.message_content_intent else '請直接標註 Bot 提問。'
+            limit = f'{cfg.attachment_max_bytes / (1024*1024):g} MiB'
+            content = (f'**{name} 使用指南**\n\n'
+                       f'**聊天與提問**\n`{prefix} ask`：公開／私人回覆、JSON 驗證、最多 {cfg.attachment_max_count} 份附件（每份 {limit}）。'
+                       f'搜尋可選自動、強制或不搜尋，依供應商能力而定。{reply_mode}\n'
+                       f'{thread_mode}{quote_mode}\n\n'
+                       f'**其他指令**\n`{prefix} reset`：清除自己的本機對話。\n'
+                       f'`{prefix} usage`：今日個人提問次數。\n`{prefix} about`：目前可用功能。\n'
+                       f'管理者可用 `{prefix} usage_stats` 查詢 1／7／30 天 UTC 用量；`detailed:true` 顯示明細，`export:true` 匯出 CSV。\n\n'
+                       '**隱私提醒**\n公開與私人對話各自獨立；遠端附件原檔不保留於歷史紀錄。'
+                       '文字與附件可能送往供應商，請勿提交敏感資料。搜尋、工具與遠端媒體可能額外消耗額度；本機重置不會清除供應商留存紀錄。')
+            await i.response.send_message(content, ephemeral=True, allowed_mentions=mention_policy)
+            return
+        thread_mode = 'Authorized active threads have separate context.' if cfg.threads_enabled else 'Thread interaction is disabled.'
+        quote_mode = ('Reply to a message and mention me to include its visible text in the AI request. Quoted attachments are not downloaded.'
+                      if cfg.reply_context_enabled else 'Quoted-message context is disabled.')
+        reply_mode = 'Replying without a mention is enabled.' if cfg.reply_to_bot_enabled and cfg.message_content_intent else 'Directly mention the bot to ask questions.'
+        await i.response.send_message(
+            f'**{name} usage**\n'
+            f'`{prefix} ask`: public/private reply, validated JSON, up to {cfg.attachment_max_count} '
+            f'attachments ({cfg.attachment_max_bytes} bytes each), and web auto/on/off. {reply_mode}\n'
+            f'`{prefix} reset` clears your local public and private context in this channel; '
+            f'`{prefix} usage` shows attempt counts, not credits; `{prefix} about` lists capabilities.\n'
+            f'Owner: `{prefix} usage_stats` accepts days 1/7/30 (UTC), detailed=true for percentiles, export=true for CSV.\n'
+            f'{thread_mode} {quote_mode} Public and private conversations are isolated; remote attachment bytes are not kept in history. '
+            'Capabilities depend on settings and the provider. Search, tools, and remote media may cause extra API calls. '
+            'Avoid sensitive data. Local reset does not erase provider records.',
+            ephemeral=True, allowed_mentions=mention_policy)
+
+    bot.tree.add_command(group, guilds=guilds)
     return bot

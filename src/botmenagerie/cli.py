@@ -9,12 +9,29 @@ from dotenv import load_dotenv
 
 from .config import Config, SUPPORTED
 from .discord_bot import build_client
+from .env_organizer import organize_file, EnvFormatError
+from .output import TextNormalizer
 
 
 def main():
     parser = argparse.ArgumentParser(description="BotMenagerie – configurable Discord AI bot")
-    parser.add_argument("action", choices=("run", "check", "providers"), nargs="?", default="run")
+    parser.add_argument("action", choices=("run", "check", "providers", "organize-env"), nargs="?", default="run")
+    parser.add_argument("--apply", action="store_true", help="Write changes only for organize-env; default is read-only preview")
     opts = parser.parse_args()
+    if opts.action == "organize-env":
+        try:
+            changed, backup = organize_file(Path.cwd(), apply=opts.apply)
+        except (EnvFormatError, OSError) as exc:
+            parser.error(str(exc) if isinstance(exc, EnvFormatError) else "Unable to safely read/write environment files")
+        if backup is not None:
+            print(f"ENV ORGANIZE PASS: all existing assignments preserved; backup: {backup.name}")
+        elif changed:
+            print("ENV ORGANIZE PREVIEW PASS: no file changed; pass --apply to format")
+        else:
+            print("ENV ORGANIZE PASS: already organized; no file changed")
+        return
+    if opts.apply:
+        parser.error("--apply is only supported with organize-env")
     if opts.action == "providers":
         print("Available text provider adapters:")
         for name in SUPPORTED:
@@ -24,6 +41,7 @@ def main():
     load_dotenv(dotenv_path=Path.cwd() / ".env", override=False)
     try:
         cfg = Config.from_env(root=Path.cwd())
+        TextNormalizer(cfg)
     except ValueError as exc:
         parser.error(str(exc))
     if opts.action == "check":
