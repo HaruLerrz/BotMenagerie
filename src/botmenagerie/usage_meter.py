@@ -579,31 +579,80 @@ def attach_meter(adapter, ledger, provider, model):
         if isinstance(client,httpx.AsyncClient): setattr(adapter,name,MeteredClient(client,ledger,provider,model))
 
 
-def format_report(r, *, zh=False):
-    def fmt(v): return '?' if v is None else f'{v:,.2f}' if isinstance(v,float) else f'{v:,}'
-    lines=[f"UTC {r['start']}..{r['end']}",f"Tracked questions: {r['questions']:,} | API attempts: {r['calls']:,} | non-success/incomplete upstream: {r['failed']:,}",
-        f"All 3 token fields reported: {r['complete']:,}/{r['calls']:,} ({(100*r['complete']/r['calls']):.1f}% complete) | retained detail: {r['retained']:,}" if r['calls'] else 'All 3 token fields reported: 0/0 (no calls)',
-        f"Generation attempts: {r['generation_calls']:,}; complete tokens: {r['generation_complete']:,}/{r['generation_calls']:,}",
-        'Token metrics (reported samples; ? = unavailable):']
+def format_report(r, *, zh=False, detailed=False):
+    """Human-readable view of the existing report; CSV and accounting remain unchanged."""
+    def tr(zh_text, en_text):
+        return zh_text if zh else en_text
+
+    def fmt(v):
+        if isinstance(v, float):
+            return f'{v:,.2f}' if not v.is_integer() else f'{v:,.0f}'
+        return f'{v:,}'
+
+    labels = dict(zip(METRICS, ('輸入 Token', '輸出 Token', '總 Token', '快取 Token', '推理 Token') if zh else
+                      ('Input tokens', 'Output tokens', 'Total tokens', 'Cached tokens', 'Reasoning tokens')))
+    gen, full = r['generation_calls'], r['generation_complete']
+    other = r['calls'] - gen
+    period = r['start'] if r['start'] == r['end'] else f"{r['start']} – {r['end']}"
+    lines = [tr('**API 用量統計**', '**API usage report**'), f'{period} (UTC)',
+             tr(f"提問 {r['questions']:,} 次 · API 呼叫 {r['calls']:,} 次",
+                f"Questions: {r['questions']:,} · API attempts: {r['calls']:,}"),
+             tr(f'模型生成 {gen:,} 次 · 其他 API 呼叫 {other:,} 次',
+                f'Generation: {gen:,} · Other API attempts: {other:,}'),
+             tr(f'模型生成用量完整率：{full:,}/{gen:,}（{100*full/gen:.1f}%）',
+                f'Generation token completeness: {full:,}/{gen:,} ({100*full/gen:.1f}%)') if gen else
+             tr('尚無模型生成樣本。', 'No generation samples yet.')]
+    # Group identifiers are validated storage metadata; show only the leading models here.
+    models = list(dict.fromkeys((p,m) for p,m,*_ in r['groups']))
+    if models:
+        lines.append(tr('主要供應商／模型：', 'Leading provider/model: ') +
+                     ' · '.join(f'`{p}/{m}`' for p,m in models[:3]) + (' …' if len(models)>3 else ''))
+    lines.extend(['', tr('**Token（已回傳合計）**', '**Tokens (reported sums)**')])
+    missing = []
     for name in METRICS:
-        s=r['metrics'][name]
-        lines.append(f"{name}: sum {fmt(s['sum'])}; n {s['known']:,}; avg {fmt(s['average'])}; median {fmt(s['median'])}; P90 {fmt(s['p90'])}; P95 {fmt(s['p95'])}; max {fmt(s['max'])}")
-    for unit,source,n,cost in r['costs']: lines.append(f'Reported cost: {cost:.10g} {unit} ({source}; {n} calls)')
-    if not r['costs']: lines.append('Cost/credits: unknown (no reported per-call amount)')
-    lines.append(f"Dropped accounting writes (this process): {r['write_failures_this_process']}")
-    lines.append('Provider/model/feature (top 20; calls, total-token samples, total):')
-    for p,m,f,c,full,n,total in r['groups']: lines.append(f'{p}/{m} [{f}]: {c}, {n}, {fmt(total if n else None)}')
-    if zh:
-        labels={'Tracked questions':'已追蹤提問','API attempts':'API 呼叫嘗試','non-success/incomplete upstream':'上游未成功／未完成',
-                'All 3 token fields reported':'三項 Token 欄位完整','retained detail':'保留明細',
-                'Generation attempts':'模型生成呼叫','complete tokens':'完整 Token 回傳',
-                'Token metrics (reported samples; ? = unavailable)':'Token 統計（實際回傳樣本；? = 未知）',
-                'Reported cost':'回傳費用','Cost/credits: unknown (no reported per-call amount)':'費用／Credits：未知（無單次回傳數值）',
-                'Dropped accounting writes (this process)':'本次程序統計寫入失敗',
-                'Provider/model/feature (top 20; calls, total-token samples, total)':'供應商／模型／功能（前 20 組；呼叫數、總 Token 樣本數、總量）'}
-        for i,line in enumerate(lines):
-            for a,b in labels.items(): line=line.replace(a,b)
-            lines[i]=line
+        s = r['metrics'][name]
+        if not s['known']:
+            missing.append(labels[name]); continue
+        # Known sample counts make partial or provider-dependent fields interpretable.
+        lines.append(tr(f"{labels[name]}：{fmt(s['sum'])}（{s['known']:,} 筆）",
+                        f"{labels[name]}: {fmt(s['sum'])} ({s['known']:,} samples)"))
+    if not r['costs']:
+        missing.append(tr('費用／Credits', 'Cost/credits'))
+    if missing:
+        lines.append(tr('未回傳：', 'Not reported: ') + ('、' if zh else ', ').join(missing))
+    for unit,source,n,cost in r['costs']:
+        lines.append(tr(f'已回傳費用：{cost:.10g} {unit}（{n:,} 筆）',
+                        f'Reported cost: {cost:.10g} {unit} ({n:,} samples)'))
+    if r['costs']:
+        lines.append(tr('費用僅涵蓋已回傳樣本。', 'Costs cover reported samples only.'))
+    lines.append(tr(f"上游未成功／未完成：{r['failed']:,} · 本次程序統計寫入失敗：{r['write_failures_this_process']:,}",
+                    f"Non-success/incomplete: {r['failed']:,} · Dropped writes (this process): {r['write_failures_this_process']:,}"))
+    if not detailed:
+        return '\n'.join(lines)
+
+    lines.extend(['', tr('**詳細統計**', '**Detailed statistics**'),
+                  tr(f"所有 API 呼叫的完整 Token 回傳：{r['complete']:,}/{r['calls']:,}；保留明細 {r['retained']:,} 筆",
+                     f"All API attempts with complete tokens: {r['complete']:,}/{r['calls']:,}; retained detail: {r['retained']:,}") if r['calls'] else
+                  tr('尚無 API 呼叫。', 'No API attempts yet.')])
+    rank_missing = False
+    for name in METRICS:
+        s = r['metrics'][name]
+        if not s['known']:
+            continue
+        values = [(tr('平均', 'Mean'), s['average']), (tr('中位數', 'Median'), s['median']),
+                  ('P90', s['p90']), ('P95', s['p95']), (tr('最大值', 'Max'), s['max'])]
+        rank_missing |= any(s[k] is None for k in ('median','p90','p95'))
+        lines.append(f"{labels[name]}：" + ' · '.join(f'{label} {fmt(value)}' for label,value in values if value is not None))
+    if rank_missing:
+        lines.append(tr('部分已回傳明細不齊，相關中位數與百分位數不顯示。',
+                        'Some reported detail is no longer retained; unavailable medians/percentiles are omitted.'))
+    for unit,source,n,cost in r['costs']:
+        lines.append(tr(f'費用來源：{source}（{unit}）', f'Cost source: {source} ({unit})'))
+    if r['groups']:
+        lines.append(tr('**供應商／模型／功能（前 20 組）**', '**Provider/model/feature (top 20)**'))
+        for p,m,f,c,full,n,total in r['groups']:
+            tokens = tr(f'{fmt(total)} Token（{n:,} 筆）', f'{fmt(total)} tokens ({n:,} samples)') if n else tr('無 Token 回傳', 'No tokens reported')
+            lines.append(f'`{p}/{m}` [{f}] — ' + tr(f'{c:,} 次；{tokens}', f'{c:,} calls; {tokens}'))
     return '\n'.join(lines)
 
 

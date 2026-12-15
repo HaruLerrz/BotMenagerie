@@ -60,6 +60,50 @@ class LedgerTests(unittest.TestCase):
             unknown=next(x for x in rows if x['feature']=='search+unified'); self.assertEqual(unknown['total_tokens_sum'],'')
             self.assertIn('UTC',format_report(r,zh=True)); l.close()
 
+    def test_concise_report_real_sample_and_csv_unchanged(self):
+        l=Ledger(':memory:',clock=lambda:NOW)
+        try:
+            add(l,(None,)*5,feature='models',model='qwen3.7-flash')
+            l.question('onemin','qwen3.7-flash')
+            add(l,(1616,28,1644,0,None),model='qwen3.7-flash')
+            r=l.report(1,True); csv_before=r['csv']
+            short=format_report(r,zh=True)
+            self.assertIn('模型生成用量完整率：1/1（100.0%）',short)
+            self.assertIn('其他 API 呼叫 1 次',short)
+            for s in ('輸入 Token：1,616','輸出 Token：28','總 Token：1,644','快取 Token：0','未回傳：推理 Token、費用／Credits'):
+                self.assertIn(s,short)
+            self.assertNotIn('?',short); self.assertNotIn('P90',short); self.assertNotIn('50.0%',short)
+            self.assertEqual(short.count('未回傳：'),1)
+            self.assertLess(len(short.encode('utf-16-le'))//2,1750)
+            long=format_report(r,zh=True,detailed=True)
+            self.assertIn('P90 1,644',long); self.assertIn('1/2；保留明細 2 筆',long)
+            self.assertIn('[models] — 1 次；無 Token 回傳',long); self.assertNotIn('?',long)
+            self.assertEqual(l.report(1,True)['csv'],csv_before)
+            en=format_report(r)
+            self.assertIn('Generation token completeness: 1/1 (100.0%)',en)
+            self.assertIn('Cached tokens: 0',en); self.assertNotIn('?',en)
+        finally:l.close()
+
+    def test_report_empty_non_generation_partial_and_missing_ranks(self):
+        l=Ledger(':memory:',clock=lambda:NOW,max_rows=100)
+        try:
+            for r in (l.report(),):
+                for zh in (False,True):
+                    for detailed in (False,True):
+                        s=format_report(r,zh=zh,detailed=detailed)
+                        self.assertNotIn('?',s);self.assertNotIn('0/0',s);self.assertNotIn('100.0%',s)
+            add(l,(None,)*5,feature='models')
+            add(l,(None,)*5,feature='image+upload')
+            self.assertIn('尚無模型生成樣本',format_report(l.report(),zh=True))
+            add(l,(None,)*5,feature='unified+search')
+            for _ in range(101):add(l,(1,2,3,0,1),provider='openrouter',cost=.0001)
+            r=l.report();s=format_report(r,zh=True,detailed=True)
+            self.assertIn('101/102（99.0%）',s)
+            self.assertIn('已回傳費用：0.0101 USD',s);self.assertIn('usage.cost',s)
+            self.assertIn('部分已回傳明細不齊',s);self.assertNotIn('P95',s);self.assertNotIn('?',s)
+            self.assertIn('總 Token：303（101 筆）',s)
+        finally:l.close()
+
     def test_retention_and_cap_no_double_count(self):
         with tempfile.TemporaryDirectory() as d:
             clock=[NOW]; l=Ledger(Path(d)/'db',detail_days=2,daily_days=4,max_rows=100,clock=lambda:clock[0]);

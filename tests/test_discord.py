@@ -52,6 +52,12 @@ async def test_real_discord_command_registration(config):
         group = groups[0]
         assert group.name == config.command_group
         assert {command.name for command in group.commands} == {"ask", "reset", "usage", "usage_stats", "about", "help"}
+        stats = next(command for command in group.commands if command.name == "usage_stats")
+        assert [param.name for param in stats.parameters] == ["days", "export", "detailed"]
+        days, export, detailed = stats.parameters
+        assert days.type == discord.AppCommandOptionType.integer and not days.choices and not days.required and days.default == 1
+        assert export.type == detailed.type == discord.AppCommandOptionType.boolean
+        assert not detailed.required and detailed.default is False
         ask = next(command for command in group.commands if command.name == "ask")
         assert [param.name for param in ask.parameters] == ["question", "private", "json_output", "attachment", "attachment2", "web"]
     finally:

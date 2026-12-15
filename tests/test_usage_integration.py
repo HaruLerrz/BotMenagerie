@@ -84,13 +84,17 @@ async def test_owner_only_report(config,monkeypatch):
     cfg=replace(config,allow_members=True); r=Runtime(cfg,FakeProvider(),quota=Quota(':memory:'))
     client=build_client(cfg,r)
     try:
-        for uid in (707,303):
-            m=Message(uid=uid)
-            i=NS(guild=m.guild,guild_id=101,channel_id=202,user=m.author,response=NS(send_message=AsyncMock(),defer=AsyncMock()),edit_original_response=AsyncMock())
-            await client.tree.group.commands['usage_stats'](i,days=7,export=True)
-            if uid==707:
+        for uid,days,export,detailed in [(707,1,True,True),(303,2,True,True),(303,1,False,False),(303,7,True,True),(303,30,True,False)]:
+            msg=Message(uid=uid)
+            i=NS(guild=msg.guild,guild_id=101,channel_id=202,user=msg.author,response=NS(send_message=AsyncMock(),defer=AsyncMock()),edit_original_response=AsyncMock())
+            await client.tree.group.commands['usage_stats'](i,days=days,export=export,detailed=detailed)
+            if uid==707 or days==2:
                 i.response.send_message.assert_awaited_once(); i.edit_original_response.assert_not_awaited()
+                assert i.response.send_message.await_args.kwargs['ephemeral'] is True
             else:
                 assert i.response.defer.await_args.kwargs['ephemeral'] is True
-                assert any(f.filename=='usage-daily.csv' for f in i.edit_original_response.await_args.kwargs['attachments'])
+                kw=i.edit_original_response.await_args.kwargs
+                assert 'API usage report' in kw['content'] and '?' not in kw['content']
+                assert ('Detailed statistics' in kw['content']) == detailed
+                assert any(f.filename=='usage-daily.csv' for f in kw['attachments']) == export
     finally: await r.close()

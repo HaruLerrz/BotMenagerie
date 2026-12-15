@@ -148,4 +148,4 @@ With both Message Content Intent switches enabled, the bot also accepts explicit
 
 ## Persistent API accounting
 
-Owner-only `/COMMAND_GROUP usage_stats` supports 1/7/30 UTC days and anonymous CSV export. Existing quota remains intact; optional retention settings are documented in [Persistent API accounting](USAGE-ACCOUNTING.md).
+Owner-only `/COMMAND_GROUP usage_stats` supports numeric 1/7/30 UTC days, a concise summary, `detailed:true` for percentiles and feature groups, and `export:true` for anonymous CSV. Existing quota remains intact; optional retention settings are documented in [Persistent API accounting](USAGE-ACCOUNTING.md).

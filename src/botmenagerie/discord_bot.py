@@ -379,15 +379,16 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             ephemeral=True, allowed_mentions=mention_policy)
 
     @group.command(name='usage_stats', description='Owner-only aggregate API accounting; UTC days')
-    @app_commands.choices(days=[app_commands.Choice(name='Today (UTC)', value=1),
-                                app_commands.Choice(name='Last 7 UTC days', value=7),
-                                app_commands.Choice(name='Last 30 UTC days', value=30)])
-    async def usage_stats(i: discord.Interaction, days: int = 1, export: bool = False):
+    @app_commands.describe(days='Enter 1, 7 or 30 (UTC); default 1', export='Attach anonymous daily CSV', detailed='Include percentiles and feature breakdown')
+    async def usage_stats(i: discord.Interaction, days: int = 1, export: bool = False, detailed: bool = False):
         scope = await allowed(i)
         if scope is None:
             return
         if i.user.id != cfg.owner_id:
             await i.response.send_message('Owner only.', ephemeral=True, allowed_mentions=mention_policy)
+            return
+        if days not in (1, 7, 30):
+            await i.response.send_message('Enter 1, 7 or 30 for days; default is today (UTC).', ephemeral=True, allowed_mentions=mention_policy)
             return
         if stats_lock.locked():
             await i.response.send_message('Accounting report is busy.', ephemeral=True, allowed_mentions=mention_policy)
@@ -396,11 +397,11 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             await i.response.defer(ephemeral=True, thinking=True)
             try:
                 report = await runtime.usage_meter.report_async(days, export)
-                text = format_report(report)
+                text = format_report(report, detailed=detailed)
                 files = []
                 if _utf16units(text) > 1750:
                     files.append(('usage-summary.txt', text.encode('utf-8')))
-                    text = 'API accounting summary attached. Unknown usage is not zero.'
+                    text = format_report(report) if detailed else 'API accounting summary attached.'
                 if export:
                     files.append(('usage-daily.csv', report['csv']))
                 if not still_allowed(getattr(i, 'channel', None), i.guild_id, i.channel_id, i.user, scope):
@@ -450,6 +451,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             f'attachments ({cfg.attachment_max_bytes} bytes each), and web auto/on/off. {reply_mode}\n'
             f'`{prefix} reset` clears your local public and private context in this channel; '
             f'`{prefix} usage` shows attempt counts, not credits; `{prefix} about` lists capabilities.\n'
+            f'Owner: `{prefix} usage_stats` accepts days 1/7/30 (UTC), detailed=true for percentiles, export=true for CSV.\n'
             f'{thread_mode} {quote_mode} Public and private conversations are isolated; remote attachment bytes are not kept in history. '
             'Capabilities depend on settings and the provider. Search, tools, and remote media may cause extra API calls. '
             'Avoid sensitive data. Local reset does not erase provider records.',
