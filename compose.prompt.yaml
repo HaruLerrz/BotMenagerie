@@ -1,0 +1,10 @@
+# Opt-in read-only private prompt mount; no extra ports.
+services:
+  bot:
+    volumes:
+      - type: bind
+        source: ./.env.private
+        target: /app/.env.private
+        read_only: true
+        bind:
+          create_host_path: false
