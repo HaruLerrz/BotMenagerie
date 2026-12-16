@@ -104,7 +104,7 @@ class Session:
             if directory.is_symlink() or not directory.is_dir():
                 raise SetupError("Expected private directory")
             if os.name == "posix" and directory.stat().st_mode & 0o077:
-                raise SetupError("Private prompt directory must have mode 0700")
+                raise SetupError("Local role settings directory must have mode 0700")
             fd, filename = tempfile.mkstemp(prefix="persona-", suffix=".txt", dir=directory)
             path = Path(filename)
             try:
@@ -117,10 +117,10 @@ class Session:
                 raise
             return path.relative_to(self.root)
         except OSError:
-            raise SetupError("Unable to save private prompt") from None
+            raise SetupError("Unable to save local role settings") from None
 
     def stage_prompt(self, text):
-        """Save new private prompt and stage its selection; still requires explicit .env save."""
+        """Save edited role text locally and stage its optional selection for .env save."""
         if 'PROMPT_FILE' not in self.fields:
             raise SetupError('This profile does not support prompt activation')
         path = self.export_prompt(text)
@@ -144,7 +144,7 @@ def terminal(session):
             value = session.value(key)
             state = ('[set]' if value else '[empty]') if field.secret else value or '[unset]'
             print(f'{i:2}  {key}: {state}')
-        action = input('Number = edit; v = validate; s = save; p = prompt draft; q = cancel: ').strip()
+        action = input('Number = edit; v = validate; s = save; p = role editor (optional); q = cancel: ').strip()
         if action == 'q':
             return
         try:
@@ -170,10 +170,10 @@ def terminal(session):
                         final_text = '\n'.join(edited) if edited else text
                         if input('Select this prompt on next configuration save? [y/N] ').strip().lower() == 'y':
                             result = session.stage_prompt(final_text)
-                            print('Private prompt staged:', result, '(save .env to activate on next start)')
+                            print('Role settings selected:', result, '(save .env to use on next start)')
                         else:
                             result = session.export_prompt(final_text)
-                            print('Private draft:', result, '(not activated)')
+                            print('Saved local role draft:', result, '(not selected)')
                         break
                     edited.append(line)
             elif action.isdecimal() and 1 <= int(action) <= len(keys):
@@ -229,7 +229,7 @@ def desktop(session):
             ttk.Label(form, text=field.help, wraplength=360, justify='left').pack(anchor='w')
         widgets[field.key] = var
     page = ttk.Frame(book, padding=10)
-    book.add(page, text='Prompt / 角色')
+    book.add(page, text='角色設定 / Prompt')
     editor = tk.Text(page, wrap='word', height=10)
     editor.pack(fill='both', expand=True)
     fields = {}
@@ -258,19 +258,19 @@ def desktop(session):
             status.set(str(exc))
     def export_prompt():
         try:
-            if messagebox.askyesno('Prompt', 'Save a new private draft? It will not activate automatically.'):
+            if messagebox.askyesno('Prompt', 'Save these role settings as a new local draft? No running service will change.'):
                 value = editor.get('1.0', 'end-1c')
                 if messagebox.askyesno('Prompt', 'Select this prompt on the next configuration save?'):
                     path = session.stage_prompt(value)
                     widgets['PROMPT_FILE'].set(path.as_posix())
-                    status.set('Private prompt staged; click Save to activate: ' + str(path))
+                    status.set('Role settings selected; click Save to use on next start: ' + str(path))
                 else:
                     path = session.export_prompt(value)
-                    status.set('Saved private draft (not activated): ' + str(path))
+                    status.set('Saved local role draft (not selected): ' + str(path))
         except SetupError as exc:
             status.set(str(exc))
     ttk.Button(tools, text='Load current', command=load_prompt).pack(side='left')
-    ttk.Button(tools, text='Save private draft', command=export_prompt).pack(side='left')
+    ttk.Button(tools, text='Save role settings', command=export_prompt).pack(side='left')
     def collect():
         for key, var in widgets.items():
             if var.get() != session.value(key):
@@ -306,7 +306,7 @@ def main(argv=None, *, profile=None):
     parser.add_argument('--key')
     parser.add_argument('--apply', action='store_true')
     parser.add_argument('--activate', action='store_true',
-                        help='With prompt-draft --apply: select the new private prompt in .env')
+                        help='With prompt-draft --apply: select a local role settings file in .env')
     args = parser.parse_args(argv)
     try:
         if args.activate and (args.action != 'prompt-draft' or not args.apply):
@@ -330,9 +330,9 @@ def main(argv=None, *, profile=None):
                 if args.activate:
                     name = session.stage_prompt(text)
                     session.save(apply=True)
-                    print('Private prompt selected for next start:', name, '(service not restarted)')
+                    print('Role settings selected for next start:', name, '(service not restarted)')
                 else:
-                    print('Private draft saved:', session.export_prompt(text), '(not activated)')
+                    print('Local role draft saved:', session.export_prompt(text), '(not selected)')
             else:
                 if not text.strip() or len(text.encode('utf-8')) > 65536 or '\x00' in text:
                     raise SetupError('Invalid or oversized prompt')
