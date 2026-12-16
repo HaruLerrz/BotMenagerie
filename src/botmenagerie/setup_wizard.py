@@ -119,6 +119,14 @@ class Session:
         except OSError:
             raise SetupError("Unable to save private prompt") from None
 
+    def stage_prompt(self, text):
+        """Save new private prompt and stage its selection; still requires explicit .env save."""
+        if 'PROMPT_FILE' not in self.fields:
+            raise SetupError('This profile does not support prompt activation')
+        path = self.export_prompt(text)
+        self.set('PROMPT_FILE', path.as_posix())
+        return path
+
     def draft(self, **kwargs):
         return draft_persona(**kwargs)
 
@@ -159,8 +167,13 @@ def terminal(session):
                     if line == '.cancel':
                         break
                     if line == '.save':
-                        result = session.export_prompt('\n'.join(edited) if edited else text)
-                        print('Private draft:', result, '(not activated)')
+                        final_text = '\n'.join(edited) if edited else text
+                        if input('Select this prompt on next configuration save? [y/N] ').strip().lower() == 'y':
+                            result = session.stage_prompt(final_text)
+                            print('Private prompt staged:', result, '(save .env to activate on next start)')
+                        else:
+                            result = session.export_prompt(final_text)
+                            print('Private draft:', result, '(not activated)')
                         break
                     edited.append(line)
             elif action.isdecimal() and 1 <= int(action) <= len(keys):
@@ -246,8 +259,14 @@ def desktop(session):
     def export_prompt():
         try:
             if messagebox.askyesno('Prompt', 'Save a new private draft? It will not activate automatically.'):
-                path = session.export_prompt(editor.get('1.0', 'end-1c'))
-                status.set('Saved private draft: ' + str(path))
+                value = editor.get('1.0', 'end-1c')
+                if messagebox.askyesno('Prompt', 'Select this prompt on the next configuration save?'):
+                    path = session.stage_prompt(value)
+                    widgets['PROMPT_FILE'].set(path.as_posix())
+                    status.set('Private prompt staged; click Save to activate: ' + str(path))
+                else:
+                    path = session.export_prompt(value)
+                    status.set('Saved private draft (not activated): ' + str(path))
         except SetupError as exc:
             status.set(str(exc))
     ttk.Button(tools, text='Load current', command=load_prompt).pack(side='left')
@@ -286,8 +305,12 @@ def main(argv=None, *, profile=None):
     parser.add_argument('--root', type=Path, default=Path.cwd())
     parser.add_argument('--key')
     parser.add_argument('--apply', action='store_true')
+    parser.add_argument('--activate', action='store_true',
+                        help='With prompt-draft --apply: select the new private prompt in .env')
     args = parser.parse_args(argv)
     try:
+        if args.activate and (args.action != 'prompt-draft' or not args.apply):
+            raise SetupError('--activate requires prompt-draft --apply')
         session = Session(args.root, profile or mena_profile())
         if args.action == 'gui':
             desktop(session)
@@ -304,7 +327,12 @@ def main(argv=None, *, profile=None):
             # Accept the complete editable prompt via stdin, never shell arguments.
             text = sys.stdin.read(65537)
             if args.apply:
-                print('Private draft saved:', session.export_prompt(text), '(not activated)')
+                if args.activate:
+                    name = session.stage_prompt(text)
+                    session.save(apply=True)
+                    print('Private prompt selected for next start:', name, '(service not restarted)')
+                else:
+                    print('Private draft saved:', session.export_prompt(text), '(not activated)')
             else:
                 if not text.strip() or len(text.encode('utf-8')) > 65536 or '\x00' in text:
                     raise SetupError('Invalid or oversized prompt')

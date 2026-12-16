@@ -2,7 +2,7 @@ import pytest
 from botmenagerie.setup_wizard import Profile, Session, main
 from botmenagerie.setup_model import SetupError
 
-TEMPLATE = '# ── 01 | Identity ──\nBOT_NAME=Example\nALT_TOKEN=replace_me\nFLAG=true\n'.encode()
+TEMPLATE = '# ── 01 | Identity ──\nBOT_NAME=Example\nALT_TOKEN=replace_me\nPROMPT_FILE=persona.txt\nFLAG=true\n'.encode()
 
 
 def profile():
@@ -54,3 +54,28 @@ def test_private_prompt_export_and_load(tmp_path):
     assert (tmp_path / name).read_text(encoding='utf-8') == 'new {{BOT_NAME}} {"x": 1}'
     assert prompt.read_text(encoding='utf-8') == 'original'
     assert name != s.export_prompt('second')
+
+def test_explicit_prompt_stage_and_commit(tmp_path):
+    (tmp_path / 'persona.txt').write_text('original', encoding='utf-8')
+    s = Session(tmp_path, profile())
+    name = s.stage_prompt('edited {{BOT_NAME}} and literal {JSON}')
+    assert name.as_posix().startswith('.env.private/')
+    assert s.value('PROMPT_FILE') == name.as_posix()
+    assert not (tmp_path / '.env').exists()
+    assert s.read_prompt() == 'edited {{BOT_NAME}} and literal {JSON}'
+    assert 'PROMPT_FILE' in s.preview()
+    s.save(apply=True)
+    assert 'PROMPT_FILE=' in (tmp_path / '.env').read_text(encoding='utf-8')
+    assert (tmp_path / 'persona.txt').read_text(encoding='utf-8') == 'original'
+    assert Session(tmp_path, profile()).read_prompt() == 'edited {{BOT_NAME}} and literal {JSON}'
+
+
+def test_cli_prompt_activation_requires_explicit_apply(tmp_path, monkeypatch, capsys):
+    import io
+    monkeypatch.setattr('sys.stdin', io.StringIO('local prompt'))
+    assert main(['prompt-draft', '--root', str(tmp_path), '--activate'], profile=profile()) == 2
+    assert not (tmp_path / '.env').exists()
+    monkeypatch.setattr('sys.stdin', io.StringIO('local prompt'))
+    assert main(['prompt-draft', '--root', str(tmp_path), '--apply', '--activate'], profile=profile()) == 0
+    assert Session(tmp_path, profile()).read_prompt() == 'local prompt'
+    assert 'local prompt' not in capsys.readouterr().out
