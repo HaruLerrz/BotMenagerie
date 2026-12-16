@@ -48,7 +48,7 @@ def _assignment(line: str) -> tuple[str, str] | None:
     return parsed[0].key, parsed[0].value
 
 
-def field_specs(payload: bytes | None = None) -> tuple[FieldSpec, ...]:
+def field_specs(payload: bytes | None = None, *, secret_keys: frozenset[str] = SECRET_KEYS) -> tuple[FieldSpec, ...]:
     doc = EnvDocument(template_bytes() if payload is None else payload)
     section, notes, specs = '', [], []
     for line in doc.lines:
@@ -63,7 +63,7 @@ def field_specs(payload: bytes | None = None) -> tuple[FieldSpec, ...]:
         if item is None:
             continue
         key, default = item
-        secret = key in SECRET_KEYS
+        secret = key in secret_keys
         kind = ('secret' if secret else 'guilds' if key == 'GUILDS_JSON'
                 else 'json' if key.endswith('_JSON') else 'boolean' if default in ('true', 'false')
                 else 'integer' if re.fullmatch(r'\d+', default) else 'path' if key in ('PROMPT_FILE', 'DATA_DIR')

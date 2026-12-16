@@ -1,0 +1,336 @@
+"""Local setup UI and headless CLI/TUI; profile adapters contain runtime rules."""
+from __future__ import annotations
+
+import argparse
+import getpass
+import os
+import tempfile
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+
+from .setup_model import EnvDocument, SetupError, field_specs, read_env, save_env, template_bytes
+from .setup_persona import draft_persona, effective_prompt
+
+
+@dataclass(frozen=True)
+class Profile:
+    template: bytes
+    validate: Callable[[dict[str, str], Path], None]
+    secret_keys: frozenset[str]
+    fixed_name: str | None = None
+    prompt_default: str = "persona.txt"
+
+    def fields(self):
+        return field_specs(self.template, secret_keys=self.secret_keys)
+
+
+def mena_profile():
+    def validate(values, root):
+        from .config import Config
+        from .output import TextNormalizer
+        TextNormalizer(Config.from_env(values, root=root))
+    return Profile(template_bytes(), validate, frozenset({'API_KEY', 'DISCORD_TOKEN'}))
+
+
+class Session:
+    def __init__(self, root: Path, profile: Profile):
+        self.root = root
+        self.profile = profile
+        self.path = root / '.env'
+        current = read_env(self.path)
+        self.original = current.original if current is not None else None
+        self.document = current if current is not None else EnvDocument(profile.template)
+        self.fields = {field.key: field for field in profile.fields()}
+        self.changes = {}
+
+    def value(self, key):
+        return self.changes.get(key, self.document.values().get(key, ''))
+
+    def set(self, key, value):
+        if key not in self.fields:
+            raise SetupError('Unknown setting')
+        # Validate encoding immediately; preserve all other lines.
+        self.document.stage({key: value}, allowed=set(self.fields))
+        self.changes[key] = value
+
+    def staged(self):
+        return self.document.stage(self.changes, allowed=set(self.fields))
+
+    def preview(self):
+        return self.document.changed_keys(self.staged())
+
+    def validate(self):
+        try:
+            self.profile.validate(EnvDocument(self.staged()).values(), self.root)
+        except (ValueError, OSError, ImportError):
+            raise SetupError('Configuration validation failed; check required fields and runtime dependencies') from None
+
+    def save(self, *, apply=False):
+        self.validate()
+        result = self.staged()
+        backup = save_env(self.path, result, original=self.original, apply=apply)
+        if apply:
+            self.original = result
+            self.document = EnvDocument(result)
+            self.changes.clear()
+        return backup
+
+    def name(self):
+        return self.profile.fixed_name or self.value('BOT_NAME')
+
+    def read_prompt(self):
+        raw = self.value("PROMPT_FILE") or self.profile.prompt_default
+        path = self.root / raw
+        try:
+            if path.is_symlink() or not path.is_file() or path.stat().st_size > 65536:
+                raise SetupError("Expected regular UTF-8 prompt file (maximum 64 KiB)")
+            return path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            raise SetupError("Unable to read prompt") from None
+
+    def export_prompt(self, text):
+        # A new file only; never replace a tracked or existing prompt. Both
+        # repositories must ignore .env.* in Git and Docker.
+        payload = text.encode("utf-8")
+        if not text.strip() or b"\x00" in payload or len(payload) > 65536:
+            raise SetupError("Invalid or oversized prompt")
+        directory = self.root / ".env.private"
+        if self.root.is_symlink():
+            raise SetupError("Expected regular profile directory")
+        try:
+            directory.mkdir(mode=0o700, exist_ok=True)
+            if directory.is_symlink() or not directory.is_dir():
+                raise SetupError("Expected private directory")
+            if os.name == "posix" and directory.stat().st_mode & 0o077:
+                raise SetupError("Private prompt directory must have mode 0700")
+            fd, filename = tempfile.mkstemp(prefix="persona-", suffix=".txt", dir=directory)
+            path = Path(filename)
+            try:
+                with os.fdopen(fd, "wb") as f:
+                    f.write(payload)
+                    f.flush()
+                    os.fsync(f.fileno())
+            except BaseException:
+                path.unlink(missing_ok=True)
+                raise
+            return path.relative_to(self.root)
+        except OSError:
+            raise SetupError("Unable to save private prompt") from None
+
+    def draft(self, **kwargs):
+        return draft_persona(**kwargs)
+
+    def preview_prompt(self, text):
+        return effective_prompt(text.strip(), self.name())
+
+
+def terminal(session):
+    if not sys.stdin.isatty():
+        raise SetupError('Interactive setup requires a terminal')
+    keys = list(session.fields)
+    while True:
+        for i, key in enumerate(keys, 1):
+            field = session.fields[key]
+            value = session.value(key)
+            state = ('[set]' if value else '[empty]') if field.secret else value or '[unset]'
+            print(f'{i:2}  {key}: {state}')
+        action = input('Number = edit; v = validate; s = save; p = prompt draft; q = cancel: ').strip()
+        if action == 'q':
+            return
+        try:
+            if action == 'v':
+                session.validate()
+                print('Configuration valid')
+            elif action == 's':
+                print('Changed keys:', ', '.join(session.preview()) or '(none)')
+                if input('Save to local .env? [y/N] ').lower() == 'y':
+                    session.save(apply=True)
+                    print('Saved; no service started')
+            elif action == 'p':
+                fields = {k: input(k + ': ') for k in ('role', 'tasks', 'tone', 'rules', 'language')}
+                text = session.draft(**fields)
+                print(text)
+                print('Edit lines; enter .save alone to finish, .cancel to discard; blank first line keeps draft.')
+                edited = []
+                while True:
+                    line = input()
+                    if line == '.cancel':
+                        break
+                    if line == '.save':
+                        result = session.export_prompt('\n'.join(edited) if edited else text)
+                        print('Private draft:', result, '(not activated)')
+                        break
+                    edited.append(line)
+            elif action.isdecimal() and 1 <= int(action) <= len(keys):
+                key = keys[int(action)-1]
+                field = session.fields[key]
+                print(field.help)
+                value = getpass.getpass('New value: ') if field.secret else input('New value: ')
+                session.set(key, value)
+        except SetupError as exc:
+            print(str(exc))
+
+
+def desktop(session):
+    try:
+        import tkinter as tk
+        from tkinter import ttk, messagebox
+        root = tk.Tk()
+    except (ImportError, RuntimeError):
+        raise SetupError('Desktop UI unavailable; use setup-tui') from None
+    except Exception:
+        raise SetupError('Unable to open desktop UI; use setup-tui') from None
+    root.title('Bot configuration / 班寵設定')
+    root.geometry('780x620')
+    root.minsize(420, 320)
+    status = tk.StringVar(value='Local setup / 本機設定')
+    book = ttk.Notebook(root)
+    book.pack(fill='both', expand=True, padx=10, pady=10)
+    sections = {}
+    widgets = {}
+    for field in session.fields.values():
+        if field.section not in sections:
+            page = ttk.Frame(book)
+            book.add(page, text=field.section)
+            canvas = tk.Canvas(page, highlightthickness=0)
+            bar = ttk.Scrollbar(page, orient='vertical', command=canvas.yview)
+            canvas.configure(yscrollcommand=bar.set)
+            bar.pack(side='right', fill='y')
+            canvas.pack(side='left', fill='both', expand=True)
+            form = ttk.Frame(canvas, padding=8)
+            window = canvas.create_window((0, 0), window=form, anchor='nw')
+            form.bind('<Configure>', lambda e, c=canvas: c.configure(scrollregion=c.bbox('all')))
+            canvas.bind('<Configure>', lambda e, c=canvas, w=window: c.itemconfigure(w, width=e.width))
+            sections[field.section] = form
+        form = sections[field.section]
+        ttk.Label(form, text=field.key).pack(anchor='w', pady=(9, 2))
+        var = tk.StringVar(value=session.value(field.key))
+        if field.kind == 'boolean':
+            widget = ttk.Combobox(form, textvariable=var, values=('true', 'false', ''), state='readonly')
+        else:
+            widget = ttk.Entry(form, textvariable=var, show='*' if field.secret else '')
+        widget.pack(fill='x')
+        if field.help:
+            ttk.Label(form, text=field.help, wraplength=360, justify='left').pack(anchor='w')
+        widgets[field.key] = var
+    page = ttk.Frame(book, padding=10)
+    book.add(page, text='Prompt / 角色')
+    editor = tk.Text(page, wrap='word', height=10)
+    editor.pack(fill='both', expand=True)
+    fields = {}
+    for key in ('role', 'tasks', 'tone', 'rules', 'language'):
+        row = ttk.Frame(page)
+        row.pack(fill='x')
+        ttk.Label(row, text=key, width=10).pack(side='left')
+        var = tk.StringVar()
+        ttk.Entry(row, textvariable=var).pack(side='left', fill='x', expand=True)
+        fields[key] = var
+    def draft():
+        if editor.get('1.0', 'end-1c') and not messagebox.askyesno('Prompt', 'Replace current draft?'):
+            return
+        editor.delete('1.0', 'end')
+        editor.insert('1.0', session.draft(**{k: v.get() for k, v in fields.items()}))
+    tools = ttk.Frame(page)
+    tools.pack(fill='x')
+    ttk.Button(tools, text='Generate draft', command=draft).pack(side='left')
+    def load_prompt():
+        try:
+            text = session.read_prompt()
+            if not editor.get('1.0', 'end-1c') or messagebox.askyesno('Prompt', 'Replace editor text?'):
+                editor.delete('1.0', 'end')
+                editor.insert('1.0', text)
+        except SetupError as exc:
+            status.set(str(exc))
+    def export_prompt():
+        try:
+            if messagebox.askyesno('Prompt', 'Save a new private draft? It will not activate automatically.'):
+                path = session.export_prompt(editor.get('1.0', 'end-1c'))
+                status.set('Saved private draft: ' + str(path))
+        except SetupError as exc:
+            status.set(str(exc))
+    ttk.Button(tools, text='Load current', command=load_prompt).pack(side='left')
+    ttk.Button(tools, text='Save private draft', command=export_prompt).pack(side='left')
+    def collect():
+        for key, var in widgets.items():
+            if var.get() != session.value(key):
+                session.set(key, var.get())
+    def perform(save=False):
+        try:
+            collect()
+            session.validate()
+            if save and messagebox.askyesno('Save', 'Save .env?\n' + ', '.join(session.preview())):
+                session.save(apply=True)
+                status.set('Saved / 已儲存')
+            else:
+                status.set('Valid / 驗證通過')
+        except SetupError as exc:
+            status.set(str(exc))
+    def close():
+        dirty = any(var.get() != session.document.values().get(key, '') for key, var in widgets.items()) or bool(editor.get('1.0', 'end-1c'))
+        if not dirty or messagebox.askyesno('Close', 'Discard unsaved edits and prompt draft?'):
+            root.destroy()
+    footer = ttk.Frame(root, padding=8)
+    footer.pack(fill='x')
+    ttk.Label(footer, textvariable=status).pack(side='left', fill='x', expand=True)
+    ttk.Button(footer, text='Validate', command=perform).pack(side='right')
+    ttk.Button(footer, text='Save', command=lambda: perform(True)).pack(side='right')
+    root.protocol('WM_DELETE_WINDOW', close)
+    root.mainloop()
+
+
+def main(argv=None, *, profile=None):
+    parser = argparse.ArgumentParser(description='Local configuration editor')
+    parser.add_argument('action', choices=('gui', 'tui', 'list', 'check', 'set', 'init', 'prompt-draft'))
+    parser.add_argument('--root', type=Path, default=Path.cwd())
+    parser.add_argument('--key')
+    parser.add_argument('--apply', action='store_true')
+    args = parser.parse_args(argv)
+    try:
+        session = Session(args.root, profile or mena_profile())
+        if args.action == 'gui':
+            desktop(session)
+        elif args.action == 'tui':
+            terminal(session)
+        elif args.action == 'list':
+            for key, field in session.fields.items():
+                # Never print values, even unknown keys that may be secrets.
+                print(key, '[set]' if session.value(key) else '[unset]')
+        elif args.action == 'check':
+            session.validate()
+            print('Configuration valid')
+        elif args.action == 'prompt-draft':
+            # Accept the complete editable prompt via stdin, never shell arguments.
+            text = sys.stdin.read(65537)
+            if args.apply:
+                print('Private draft saved:', session.export_prompt(text), '(not activated)')
+            else:
+                if not text.strip() or len(text.encode('utf-8')) > 65536 or '\x00' in text:
+                    raise SetupError('Invalid or oversized prompt')
+                print('Prompt draft valid; use --apply to save')
+        elif args.action == 'init':
+            if session.original is not None:
+                raise SetupError('Existing profile; use edit instead')
+            # A placeholder template is intentionally not runnable.
+            save_env(session.path, session.staged(), original=None, apply=args.apply)
+            print('Template written; configure required settings' if args.apply else 'Template preview; use --apply')
+        else:
+            if args.key not in session.fields:
+                raise SetupError('Specify an editable --key')
+            field = session.fields[args.key]
+            value = getpass.getpass('New value: ') if field.secret else input('New value: ')
+            session.set(args.key, value)
+            session.save(apply=args.apply)
+            print('Saved' if args.apply else 'Validation passed; no change saved')
+    except (EOFError, KeyboardInterrupt):
+        print('Cancelled; no further changes saved', file=sys.stderr)
+        return 130
+    except SetupError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
