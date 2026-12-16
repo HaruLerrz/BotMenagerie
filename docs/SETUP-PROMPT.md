@@ -1,6 +1,6 @@
-# Private Prompt setup / 私人角色設定（開發候選）
+# Role settings / 角色設定編輯（開發候選）
 
-BotMenagerie 的共用精靈目前提供 GUI、TUI、CLI 三種模式，以及獨立私人 Prompt 儲存。所有選用動作都必須明確確認；設定精靈不啟動 Discord Bot、不呼叫 AI API，也不自動部署。
+BotMenagerie 的共用精靈目前提供 GUI、TUI、CLI 三種模式，以及角色設定的安全本機儲存。所有選用動作都必須明確確認；設定精靈不啟動 Discord Bot、不呼叫 AI API，也不自動部署。
 
 ## Local configuration / 本機設定
 
@@ -21,7 +21,7 @@ Saved private files use restrictive POSIX permissions (0700 for the directory an
 
 ## Docker / 無桌面 VPS
 
-預設 Compose 使用 `persona.txt`。選用 `.env.private/persona-*.txt` 後，需要**明確選擇**唯讀目錄掛載，並檢查 Docker container UID 10001 是否具有遍歷資料夾及讀取該檔案的權限。精靈採 0700／0600，Linux 宿主通常需另外設定精確的 ACL 或安全所有權。請勿用 chmod 777 或 world-readable 權限處理私人 Prompt。
+預設 Compose 使用既有 `persona.txt`，無須額外角色檔案。只有明確選用 `.env.private/persona-*.txt` 後，需要**明確選擇**唯讀目錄掛載，並檢查 Docker container UID 10001 是否具有遍歷資料夾及讀取該檔案的權限。精靈採 0700／0600，Linux 宿主通常需另外設定精確的 ACL 或安全所有權。請勿用 chmod 777 或 world-readable 權限處理私人 Prompt。
 
 ```sh
 docker compose -f compose.yaml -f compose.prompt.yaml config
