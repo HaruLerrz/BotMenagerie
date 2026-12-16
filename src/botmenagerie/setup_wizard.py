@@ -12,6 +12,7 @@ from typing import Callable
 
 from .setup_model import EnvDocument, SetupError, field_specs, read_env, save_env, template_bytes
 from .setup_persona import draft_persona, effective_prompt
+from .setup_guilds import GuildEditError, read_registry, update_registry
 
 
 @dataclass(frozen=True)
@@ -21,17 +22,23 @@ class Profile:
     secret_keys: frozenset[str]
     fixed_name: str | None = None
     prompt_default: str = "persona.txt"
+    guild_validator: Callable[[str], object] | None = None
+    provider_options: tuple[str, ...] = ()
 
     def fields(self):
         return field_specs(self.template, secret_keys=self.secret_keys)
 
 
 def mena_profile():
+    from .config import SUPPORTED
+    from .channel_policy import parse_guilds
+
     def validate(values, root):
         from .config import Config
         from .output import TextNormalizer
         TextNormalizer(Config.from_env(values, root=root))
-    return Profile(template_bytes(), validate, frozenset({'API_KEY', 'DISCORD_TOKEN'}))
+    return Profile(template_bytes(), validate, frozenset({'API_KEY', 'DISCORD_TOKEN'}),
+                   guild_validator=parse_guilds, provider_options=tuple(SUPPORTED))
 
 
 class Session:
@@ -127,11 +134,115 @@ class Session:
         self.set('PROMPT_FILE', path.as_posix())
         return path
 
+    def guild_entries(self):
+        if self.profile.guild_validator is None or 'GUILDS_JSON' not in self.fields:
+            raise SetupError('This profile does not support structured Discord servers')
+        # Explicitly require an earlier, equivalence-checked migration of legacy routes.
+        # Otherwise a new registry may silently replace the live legacy access policy.
+        legacy_keys = ('DISCORD_GUILD_ID', 'DISCORD_CHANNEL_ID', 'CLASS_GUILD_ID',
+                       'CLASS_CHANNEL_ID', 'ADDITIONAL_GUILDS_JSON',
+                       'GUILD_CHANNEL_POLICIES_JSON')
+        if self.value('GUILDS_JSON').strip() in ('', '[]') and any(
+                key in self.document.values() for key in legacy_keys):
+            raise SetupError('Legacy guild settings present; migrate before editing')
+        try:
+            return read_registry(self.value('GUILDS_JSON') or '[]',
+                                 self.profile.guild_validator)
+        except GuildEditError as exc:
+            raise SetupError(str(exc)) from None
+
+    def set_guilds(self, text):
+        self.guild_entries()
+        try:
+            read_registry(text, self.profile.guild_validator)
+        except GuildEditError as exc:
+            raise SetupError(str(exc)) from None
+        self.set('GUILDS_JSON', text)
+
+    def change_guild(self, *, action, guild_id, mode='single', channel_ids=(),
+                     allow_members=True, allowed_role_id=0, channel_id=None):
+        self.guild_entries()
+        try:
+            result = update_registry(self.value('GUILDS_JSON') or '[]',
+                                     self.profile.guild_validator, action=action,
+                                     guild_id=guild_id, mode=mode,
+                                     channel_ids=channel_ids,
+                                     allow_members=allow_members,
+                                     allowed_role_id=allowed_role_id,
+                                     channel_id=channel_id)
+        except GuildEditError as exc:
+            raise SetupError(str(exc)) from None
+        self.set('GUILDS_JSON', result)
+
     def draft(self, **kwargs):
         return draft_persona(**kwargs)
 
     def preview_prompt(self, text):
         return effective_prompt(text.strip(), self.name())
+
+
+
+def _server_number(raw, *, optional=False):
+    if optional and not raw.strip():
+        return None
+    try:
+        return int(raw.strip())
+    except (ValueError, AttributeError):
+        raise SetupError('Invalid numeric identifier') from None
+
+
+def terminal_guilds(session):
+    """Stage a structured Discord route; caller controls .env save."""
+    rows = session.guild_entries()
+    print('Configured Discord servers:', len(rows))
+    for index, row in enumerate(rows, 1):
+        print(f"{index}: {row['mode']} ({len(row['channel_ids'])} channels)")
+    action = input('a = add/update; r = remove; b = back: ').strip().lower()
+    if action == 'b':
+        return
+    if action not in ('a', 'r'):
+        raise SetupError('Unknown route action')
+    guild_id = _server_number(input('Guild ID: '))
+    if action == 'r':
+        session.change_guild(action='remove', guild_id=guild_id)
+    else:
+        mode = input('Mode [single/allowlist/all/denylist]: ').strip().lower()
+        channels = input('Channel IDs separated by comma (blank for all): ').strip()
+        channel_ids = tuple(_server_number(v) for v in channels.split(',') if v.strip())
+        members = input('Allow members [y/N]: ').strip().lower() == 'y'
+        role = _server_number(input('Allowed role ID [0]: ').strip() or '0')
+        anchor = _server_number(input('Hint channel ID (blank = default): '), optional=True)
+        session.change_guild(action='upsert', guild_id=guild_id, mode=mode,
+                             channel_ids=channel_ids, allow_members=members,
+                             allowed_role_id=role, channel_id=anchor)
+    print('Discord server changes staged; use Save to write .env')
+
+
+def terminal_provider(session):
+    """Guide provider/model entry using the same profile's normal keys."""
+    if 'PROVIDER' in session.fields:
+        print('Supported providers:', ', '.join(session.profile.provider_options))
+        provider = input('Provider (blank = unchanged): ').strip()
+        if provider:
+            if provider not in session.profile.provider_options:
+                raise SetupError('Unsupported provider')
+            session.set('PROVIDER', provider)
+        model = input('Model ID (blank = unchanged): ').strip()
+        if model:
+            session.set('MODEL', model)
+        base_url = input('Base URL (blank = unchanged): ').strip()
+        if base_url:
+            session.set('BASE_URL', base_url)
+        print('For credential changes, edit API_KEY (masked) in the field list.')
+    elif 'ONEMIN_MODEL' in session.fields:
+        print('Q栗 uses its configured 1min.AI-compatible provider.')
+        model = input('Qwen model ID (blank = unchanged): ').strip()
+        if model:
+            session.set('ONEMIN_MODEL', model)
+        print('For credentials, edit ONEMIN_API_KEY (masked) in the field list.')
+    else:
+        raise SetupError('No provider profile registered')
+    print('Provider settings staged; use Validate and Save before next startup')
 
 
 def terminal(session):
@@ -144,7 +255,7 @@ def terminal(session):
             value = session.value(key)
             state = ('[set]' if value else '[empty]') if field.secret else value or '[unset]'
             print(f'{i:2}  {key}: {state}')
-        action = input('Number = edit; v = validate; s = save; p = role editor (optional); q = cancel: ').strip()
+        action = input('Number = edit; g = guilds; r = provider; v = validate; s = save; p = role editor; q = cancel: ').strip()
         if action == 'q':
             return
         try:
@@ -156,6 +267,10 @@ def terminal(session):
                 if input('Save to local .env? [y/N] ').lower() == 'y':
                     session.save(apply=True)
                     print('Saved; no service started')
+            elif action == 'g':
+                terminal_guilds(session)
+            elif action == 'r':
+                terminal_provider(session)
             elif action == 'p':
                 fields = {k: input(k + ': ') for k in ('role', 'tasks', 'tone', 'rules', 'language')}
                 text = session.draft(**fields)
@@ -301,7 +416,7 @@ def desktop(session):
 
 def main(argv=None, *, profile=None):
     parser = argparse.ArgumentParser(description='Local configuration editor')
-    parser.add_argument('action', choices=('gui', 'tui', 'list', 'check', 'set', 'init', 'prompt-draft'))
+    parser.add_argument('action', choices=('gui', 'tui', 'list', 'check', 'set', 'init', 'prompt-draft', 'guild-list', 'guild-import', 'provider-guide'))
     parser.add_argument('--root', type=Path, default=Path.cwd())
     parser.add_argument('--key')
     parser.add_argument('--apply', action='store_true')
@@ -323,6 +438,24 @@ def main(argv=None, *, profile=None):
         elif args.action == 'check':
             session.validate()
             print('Configuration valid')
+        elif args.action == 'guild-list':
+            # Local metadata only. Do not emit guild IDs or private role IDs in CLI logs.
+            entries = session.guild_entries()
+            print('Configured Discord servers:', len(entries))
+            for row in entries:
+                print(row['mode'], 'channels:', len(row['channel_ids']))
+        elif args.action == 'guild-import':
+            # Import a complete canonical registry via stdin; no IDs in command-line history.
+            payload = sys.stdin.read(65537)
+            session.set_guilds(payload.strip())
+            session.save(apply=args.apply)
+            print('Guild registry saved' if args.apply else 'Guild registry validated; no changes saved')
+        elif args.action == 'provider-guide':
+            if 'PROVIDER' in session.fields:
+                print('Supported providers:', ', '.join(session.profile.provider_options))
+                print('Use set --key PROVIDER / MODEL / BASE_URL; API_KEY is masked in TUI')
+            else:
+                print('This profile uses 1min.AI; use set --key ONEMIN_MODEL or TUI provider guide')
         elif args.action == 'prompt-draft':
             # Accept the complete editable prompt via stdin, never shell arguments.
             text = sys.stdin.read(65537)
