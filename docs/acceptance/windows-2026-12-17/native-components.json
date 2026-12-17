@@ -1,0 +1,236 @@
+{
+  "scope": "Installed Windows x64 native binaries and exact-version source-correlated embedded libraries. Source-correlated libraries and Cargo.lock crates are not independently reproduced native build attestations.",
+  "confirmed_runtime": [
+    {
+      "name": "OpenSSL",
+      "version_text": "OpenSSL 4.1.1 1 Dec 2026",
+      "license_expression": "Apache-2.0",
+      "owner": "cryptography 51.0.1",
+      "probe": "cryptography.hazmat.backends.openssl.backend.backend.openssl_version_text()",
+      "source": "https://github.com/openssl/openssl/tree/openssl-4.1.1",
+      "license_file": "native-source/LICENSE.OpenSSL-4.1.1.txt",
+      "license_sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
+    },
+    {
+      "name": "libopus",
+      "version_text": "libopus 1.3.1-18-g923bebde-dirty-fixed",
+      "license_expression": "BSD-3-Clause",
+      "owner": "discord.py 2.7.1",
+      "probe": "Bundled libopus-0.x64.dll opus_get_version_string()",
+      "binaries": [
+        {
+          "installed_path": "discord/bin/libopus-0.x64.dll",
+          "sha256": "c84da836e8d92421ac305842cfe5a724898ed09d340d46b129e210bdc9448131"
+        },
+        {
+          "installed_path": "discord/bin/libopus-0.x86.dll",
+          "sha256": "3b5bfe12950f35043ed75d2b6fa902c936d67a507160bf76358d67c76c1dbde8"
+        }
+      ],
+      "license_file": "license-texts/discord-py-2.7.1/discord/bin/COPYING"
+    }
+  ],
+  "source_correlated": [
+    {
+      "name": "llhttp",
+      "version": "9.4.2",
+      "license_expression": "MIT",
+      "owner": "aiohttp 3.14.5",
+      "basis": "Exact-version PyPI sdist vendor/llhttp/package.json and LICENSE; installed wheel retains llhttp/LICENSE."
+    },
+    {
+      "name": "libffi (MSVC x86/x64 vendored copy)",
+      "version_status": "No complete linked-library version attestation. ffi.h banner says 2.00-beta and is not treated as the binary version.",
+      "license_expression": "MIT",
+      "owner": "cffi 2.1.1",
+      "basis": "Exact-version PyPI sdist src/c/libffi_x86_x64 headers contain MIT terms; installed CFFI package-level LICENSE alone says MIT-0."
+    }
+  ],
+  "source_archives": [
+    {
+      "name": "cffi",
+      "version": "2.1.1",
+      "source_url": "https://files.pythonhosted.org/packages/9e/ef/008a1939e372c06329a3fce4279c02f328488f3526744906eeec3da7ad5f/cffi-2.1.1.tar.gz",
+      "sha256": "dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be",
+      "retained_files": [
+        {
+          "path": "python-native-source/cffi-2.1.1/LICENSE",
+          "sha256": "5ba24ddc57067f9249add644c3afc41a5d6dc37e23433ef759d95df370b0af63",
+          "bytes": 1123,
+          "legal_file": true
+        },
+        {
+          "path": "python-native-source/cffi-2.1.1/src/c/libffi_arm64/include/ffi.h",
+          "sha256": "10cfd89f8cb470aa1b12ab2f641cbb48e9adfd8bc510623c1ed24a98f27c18d7",
+          "bytes": 14215,
+          "legal_file": false
+        },
+        {
+          "path": "python-native-source/cffi-2.1.1/src/c/libffi_arm64/include/fficonfig.h",
+          "sha256": "6348e751e1f55efb41b33f89b244070d7afa956c7bf58dbacf7ca7f2871ebf67",
+          "bytes": 6745,
+          "legal_file": false
+        },
+        {
+          "path": "python-native-source/cffi-2.1.1/src/c/libffi_arm64/include/ffitarget.h",
+          "sha256": "f416ed82c7c3a024433bfa269f4aeaae3b2880f9f82eb46cacb43e388e94a0f2",
+          "bytes": 2748,
+          "legal_file": false
+        },
+        {
+          "path": "python-native-source/cffi-2.1.1/src/c/libffi_x86_x64/ffi.h",
+          "sha256": "96cc1f0392c280471c86164b31a5d5fbbce3141376c352ddc187d531cc740d0f",
+          "bytes": 9298,
+          "legal_file": false
+        },
+        {
+          "path": "python-native-source/cffi-2.1.1/src/c/libffi_x86_x64/ffi_common.h",
+          "sha256": "70fc6e9f815ba8c6320c0b8a00d6c06ed763a58847708eb694123c687ddd5a65",
+          "bytes": 2114,
+          "legal_file": false
+        },
+        {
+          "path": "python-native-source/cffi-2.1.1/src/c/libffi_x86_x64/fficonfig.h",
+          "sha256": "742907d362beb3b3308719541c8c94c3b7539a6cb9eb77fe202be45303bae6da",
+          "bytes": 2973,
+          "legal_file": false
+        },
+        {
+          "path": "python-native-source/cffi-2.1.1/src/c/libffi_x86_x64/ffitarget.h",
+          "sha256": "f4fb7eaffbe13a11035174284eba68934f3cf41eb16d044f157d8bdd966b14da",
+          "bytes": 2699,
+          "legal_file": false
+        }
+      ]
+    },
+    {
+      "name": "aiohttp",
+      "version": "3.14.5",
+      "source_url": "https://files.pythonhosted.org/packages/6c/4c/bdccd81e9ee225b69c60e7766c9a5b05364f118f4d383713b89a682d772d/aiohttp-3.14.5.tar.gz",
+      "sha256": "5558a7f5a05af9ecf744af91e5baefc436f93c9333e656c27ec253f9a6bbe178",
+      "retained_files": [
+        {
+          "path": "python-native-source/aiohttp-3.14.5/LICENSE.txt",
+          "sha256": "2e4be5fc6c4c72a466fcb665d726e049a6891981fe536c4f04b6366749461d23",
+          "bytes": 11313,
+          "legal_file": true
+        },
+        {
+          "path": "python-native-source/aiohttp-3.14.5/vendor/llhttp/LICENSE",
+          "sha256": "628168d68bb5a8a17e0bbefb3bd74e326e1edc20583d76f52f457c82c921867d",
+          "bytes": 1069,
+          "legal_file": true
+        },
+        {
+          "path": "python-native-source/aiohttp-3.14.5/vendor/llhttp/build/llhttp.h",
+          "sha256": "044bf4adf449d2565cd25c845dee1fc23706b97b52113bc73f667b05e2bdfdfa",
+          "bytes": 31469,
+          "legal_file": false
+        },
+        {
+          "path": "python-native-source/aiohttp-3.14.5/vendor/llhttp/package-lock.json",
+          "sha256": "d54cc055f82eb2ef5abf80ada8ff66aed98e5243e8dd5aceb8ae6842fcaf4191",
+          "bytes": 64023,
+          "legal_file": false
+        },
+        {
+          "path": "python-native-source/aiohttp-3.14.5/vendor/llhttp/package.json",
+          "sha256": "ab5f5a4d6b0a264a7581719b8456e5b9e787bb4cf8d93862e4e40beb7c9126d4",
+          "bytes": 1766,
+          "legal_file": false
+        },
+        {
+          "path": "python-native-source/aiohttp-3.14.5/vendor/llhttp/src/native/api.h",
+          "sha256": "0a802537ca1e1865ae679a3770ec4324df63fe0bdaa65c28fc6a3039e48a5d7a",
+          "bytes": 13514,
+          "legal_file": false
+        },
+        {
+          "path": "python-native-source/aiohttp-3.14.5/vendor/llhttp/tsconfig.json",
+          "sha256": "ab85903b8e819730bd4077e24d557fd128fecf25f525bf0d83b45e6fa3f88683",
+          "bytes": 363,
+          "legal_file": false
+        },
+        {
+          "path": "python-native-source/aiohttp-3.14.5/vendor/llhttp/tsconfig.test.json",
+          "sha256": "c3acc5d7718240c752272499b631643ba72bcaa49fa6fde971e95a3036fe08ac",
+          "bytes": 222,
+          "legal_file": false
+        }
+      ]
+    }
+  ],
+  "native_binary_files": [
+    {
+      "owner": "aiohttp 3.14.5",
+      "installed_path": "aiohttp/_http_parser.cp312-win_amd64.pyd",
+      "sha256": "9e57d4cad3b16e6d18444cde0a6d03d12ab3cf1db4b113ec1d941676555c4a86"
+    },
+    {
+      "owner": "aiohttp 3.14.5",
+      "installed_path": "aiohttp/_http_writer.cp312-win_amd64.pyd",
+      "sha256": "b10cc875ff572eba927ec4dae177b479906983856ca978ce327ad93f5401a9db"
+    },
+    {
+      "owner": "aiohttp 3.14.5",
+      "installed_path": "aiohttp/_websocket/mask.cp312-win_amd64.pyd",
+      "sha256": "7d9e6a8259d16dfee829d40b491646d19774d1fc3c6d72e308ef152b375691c6"
+    },
+    {
+      "owner": "aiohttp 3.14.5",
+      "installed_path": "aiohttp/_websocket/reader_c.cp312-win_amd64.pyd",
+      "sha256": "f5d3ec5d3939716f1830073007e90b6fee83d4ed3659d590204bbde333feccbc"
+    },
+    {
+      "owner": "cffi 2.1.1",
+      "installed_path": "_cffi_backend.cp312-win_amd64.pyd",
+      "sha256": "9af5e4f68a41f26b726f2e9424f9d58a4f5666189f6a48be95f406b257102aec"
+    },
+    {
+      "owner": "cryptography 51.0.1",
+      "installed_path": "cryptography/hazmat/bindings/_rust.pyd",
+      "sha256": "2ae1a27cbab160132751b03aea62b83a397ba1c050e17e786204c1061dc3468b"
+    },
+    {
+      "owner": "discord.py 2.7.1",
+      "installed_path": "discord/bin/libopus-0.x64.dll",
+      "sha256": "c84da836e8d92421ac305842cfe5a724898ed09d340d46b129e210bdc9448131"
+    },
+    {
+      "owner": "discord.py 2.7.1",
+      "installed_path": "discord/bin/libopus-0.x86.dll",
+      "sha256": "3b5bfe12950f35043ed75d2b6fa902c936d67a507160bf76358d67c76c1dbde8"
+    },
+    {
+      "owner": "frozenlist 1.8.0",
+      "installed_path": "frozenlist/_frozenlist.cp312-win_amd64.pyd",
+      "sha256": "ac03ce4d67b103af56efa5a436954c6c5e4da0eafec878a31298f2b8ce9c6f96"
+    },
+    {
+      "owner": "multidict 7.3.0",
+      "installed_path": "multidict/_multidict.cp312-win_amd64.pyd",
+      "sha256": "b3387b9fded991d774a648e1e0ffc816240bc3eba7ed3cf9744d8bace96cfdc9"
+    },
+    {
+      "owner": "multidict 7.3.0",
+      "installed_path": "multidict/_testcapi.cp312-win_amd64.pyd",
+      "sha256": "e2de166d83dd529871f3698b88c9e081166f7eccd24ddc44635c9117bf43e41f"
+    },
+    {
+      "owner": "propcache 0.5.4",
+      "installed_path": "propcache/_helpers_c.cp312-win_amd64.pyd",
+      "sha256": "56076d1e6a317c70a5d1dc9971d48e2b5fe56b86d40d09eccdee23117ce34c3c"
+    },
+    {
+      "owner": "yarl 1.25.1",
+      "installed_path": "yarl/_quoting_c.cp312-win_amd64.pyd",
+      "sha256": "4d5b5978bdb7a001fe9e79f5f62e1b496c11ac331204104b23307c51903cb69a"
+    }
+  ],
+  "rust_source_lock": {
+    "source": "https://github.com/pyca/cryptography/tree/51.0.1",
+    "components": 33,
+    "file": "cryptography-source-lock.json",
+    "scope": "Conservative upstream source/build graph only; build feature selection and exact linked crate set are not attested by the downloaded wheel."
+  }
+}

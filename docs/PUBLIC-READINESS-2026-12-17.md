@@ -1,5 +1,7 @@
 # BotMenagerie｜公開準備與安全驗收閘門（2026-12-17）
 
+> Windows 補驗、繁中 GUI、完整封裝與授權的最新證據集中於 [Windows 驗收回執](acceptance/windows-2026-12-17/WINDOWS-ACCEPTANCE.md)。以下保留前輪執行紀錄；其中缺少 Python 相依、完整 wheel／sdist、Windows GUI 等舊限制，不應直接當成後續候選的現況。Docker、各平台與公開核可的最終狀態請依最新回執逐項核對。
+
 > **候選版本 / Candidate only.** 此表記錄已實讀、實測、仍待實測與需要總監核可的事項。Repository 應維持 **Private**，不得憑本文件擅自公開。
 >
 > 重整後施工： [PR #12](https://github.com/HaruLerrz/BotMenagerie/pull/12)，由乾淨 main `08279d49ce75b13b8270865142149a3c704a447c` 建立。舊 [PR #11](https://github.com/HaruLerrz/BotMenagerie/pull/11) 已關閉且保留全部討論、分支、提交。Q栗轉接另見 [Q栗 PR #20](https://github.com/HaruLerrz/qli-discord-bot/pull/20)。

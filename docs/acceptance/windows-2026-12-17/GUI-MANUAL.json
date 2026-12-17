@@ -1,0 +1,151 @@
+{
+  "scope": "Windows native GUI acceptance using synthetic profiles only; no production connection or deployment.",
+  "method": {
+    "ui": "Actual Windows desktop interaction through @oai/sky by the primary acceptance agent; this is not a mocked or fully automated UI suite.",
+    "evidence": "Window screenshots and file SHA-256 checks. Delivery reviewer directly inspected the ten included screenshots and independently read final synthetic file/back-up hashes.",
+    "limits": "Screenshots are observations of named steps, not exhaustive accessibility or platform certification. No screenshot containing a user-local absolute path is included."
+  },
+  "mena": {
+    "distribution": "Installed wheel in isolated venv (site-packages), with r2 label-width update verified again in the small window.",
+    "formal_fields": 78,
+    "default_locale": "zh-TW",
+    "manual_checks": [
+      {
+        "check": "first_run_without_env",
+        "result": "PASS",
+        "observation": "Earlier same-round installed wheel starts in Traditional Chinese without .env; unchanged default behavior."
+      },
+      {
+        "check": "small_window_scroll_wrap_focus_mask",
+        "result": "PASS",
+        "observation": "Mouse wheel reached Guild, entry focus and Traditional Chinese wrapping were visible; footer controls remained reachable. r2 621x566 Prompt view shows complete Response language label."
+      },
+      {
+        "check": "guild_staging_then_confirmed_save",
+        "result": "PASS",
+        "observation": "Synthetic single-channel policy changed from owner-only/role 0 to allow_members true/role 404; staging left .env hash unchanged. English Save confirmation listed only GUILDS_JSON and UI_LOCALE."
+      },
+      {
+        "check": "prompt_edit_preview_cancel_save_restore",
+        "result": "PASS",
+        "observation": "Typed complete synthetic Prompt, preview expanded BOT_NAME with no file write, one Alt+F4 followed by Cancel preserved edits; explicit Save+backup and confirmed Restore restored exact original bytes."
+      },
+      {
+        "check": "locale_persistence_and_env_restore",
+        "result": "PASS",
+        "observation": "Saved en and reopened in English. GUI Restore .env restored original bytes, owner-only policy and zh-TW immediately. A later unsaved en switch was discarded through Close confirmation; final .env remained original zh-TW."
+      }
+    ],
+    "hash_records": {
+      "initial_env_sha256": "641c86e2f8fc649b670841fceab9817e9a4a308df2218110eee68ee37a72b52c",
+      "guild_staged_env_sha256": "641c86e2f8fc649b670841fceab9817e9a4a308df2218110eee68ee37a72b52c",
+      "saved_english_guild_config_sha256": "79e1e6262dc6162a6cbb65212d98651143df93bb409e5a631cb86c4004d2b9ae",
+      "final_restored_env_sha256": "641c86e2f8fc649b670841fceab9817e9a4a308df2218110eee68ee37a72b52c",
+      "initial_prompt_sha256": "f78a0a3658b1642fbfb30a052b5a74f1bd53093676e56e986f5b558c65d6fa68",
+      "preview_prompt_sha256": "f78a0a3658b1642fbfb30a052b5a74f1bd53093676e56e986f5b558c65d6fa68",
+      "saved_prompt_sha256": "c762dd28b1d2aa88b0f051a403e251ebbe163209fa80710355ca34c6041a42e7",
+      "final_restored_prompt_sha256": "f78a0a3658b1642fbfb30a052b5a74f1bd53093676e56e986f5b558c65d6fa68",
+      "prompt_backup_count": 2,
+      "prompt_backup_sha256": [
+        "f78a0a3658b1642fbfb30a052b5a74f1bd53093676e56e986f5b558c65d6fa68",
+        "c762dd28b1d2aa88b0f051a403e251ebbe163209fa80710355ca34c6041a42e7"
+      ]
+    }
+  },
+  "qli": {
+    "formal_fields": 28,
+    "manual_locale": "zh-TW",
+    "manual_checks": [
+      {
+        "check": "title_masking_and_profile",
+        "result": "PASS",
+        "observation": "Q栗 product title and Traditional Chinese profile displayed, with credentials masked."
+      },
+      {
+        "check": "prompt_cancel_save_backup_restore",
+        "result": "PASS",
+        "observation": "Cancellation preserved edits without writing or producing a backup. Explicit Save+backup, backup picker and confirmed Restore restored existing system_prompt.txt bytes and left two prompt backups."
+      }
+    ],
+    "english_switch_manual": "NOT PERFORMED. Shared native Tk automation covers locale switching; this receipt does not claim a manual English switch in Q栗.",
+    "hash_records": {
+      "prepared_env_sha256": "328843af0c76f02868181379d094ed1d3b0772c61d8a5886f072bc2d75467351",
+      "final_env_sha256": "328843af0c76f02868181379d094ed1d3b0772c61d8a5886f072bc2d75467351",
+      "initial_prompt_sha256": "0b2e166523be829c8f5b8d2f1258be72413d12e5e9d3aa768e2f0ab8e826fa2a",
+      "final_restored_prompt_sha256": "0b2e166523be829c8f5b8d2f1258be72413d12e5e9d3aa768e2f0ab8e826fa2a",
+      "saved_prompt_sha256": "985c56ad3102ca876f6b684a34224e512880a6904534467f06adaabafb5b8871",
+      "prompt_backup_count": 2,
+      "prompt_backup_sha256": [
+        "0b2e166523be829c8f5b8d2f1258be72413d12e5e9d3aa768e2f0ab8e826fa2a",
+        "985c56ad3102ca876f6b684a34224e512880a6904534467f06adaabafb5b8871"
+      ]
+    }
+  },
+  "screenshots": [
+    {
+      "file": "screenshots/01-mena-first-run-zh.jpg",
+      "bytes": 87740,
+      "sha256": "6cc11b59cac4279b3b94bed6410a3817db871144eaa86e5f424abdfd2c81383b",
+      "caption": "同輪較早版本：無 .env 首次開啟預設繁中，產品中立名稱與遮蔽欄位；後續修正未改此預設行為。"
+    },
+    {
+      "file": "screenshots/10-qli-zh-masked.jpg",
+      "bytes": 62663,
+      "sha256": "2645115582e37bcd2be18aa6cc01a279d200a812612ce5a35cb96aee4b792c6e",
+      "caption": "Q栗繁中設定：固定產品名稱、遮蔽Token及canonical UI_LOCALE；本輪28欄Profile。"
+    },
+    {
+      "file": "screenshots/12-qli-restore-confirm-zh.jpg",
+      "bytes": 78003,
+      "sha256": "db782034c29e120cefbeefc487b95a79344dcef6efd1addb3eddd1278bc73aaf",
+      "caption": "Q栗Prompt回復前的繁中確認，對話框置中並保留取消入口。"
+    },
+    {
+      "file": "screenshots/21-mena-small-scroll-zh.jpg",
+      "bytes": 58574,
+      "sha256": "509d6a600bc7eb4af778fe6ec20789b6b42211160df29fe0531a0a9db0a99874",
+      "caption": "Mena 611×566小視窗：已滾至Guild，中文說明換行，底部保存／回復／驗證仍可達。"
+    },
+    {
+      "file": "screenshots/22-mena-guild-zh.jpg",
+      "bytes": 53534,
+      "sha256": "97a5ae580c2dba46ca2894953d694833b35faeac9064e10c186c169b88147b1d",
+      "caption": "合成Guild政策編輯：允許成員、role 404，先暫存，仍須主視窗保存。"
+    },
+    {
+      "file": "screenshots/23-mena-save-confirm-en.jpg",
+      "bytes": 63363,
+      "sha256": "a58ed94893589485e8f02f498d5bc31baa4ecceffe39f22800aa7330dca5ad13",
+      "caption": "英文保存確認只列變更key：GUILDS_JSON、UI_LOCALE，未顯示憑證值。"
+    },
+    {
+      "file": "screenshots/24-mena-cancel-close-en.jpg",
+      "bytes": 50624,
+      "sha256": "cd863644e1c622b7a3b4920c57785530fa97c4e58231656452e032388696389b",
+      "caption": "英文關閉確認：Cancel保留未保存Prompt；此圖用於確認流程，不作r2文字寬度證據。"
+    },
+    {
+      "file": "screenshots/25-mena-prompt-preview-en.jpg",
+      "bytes": 33473,
+      "sha256": "502aea17440a0f733c94972b36c3cb71a7fd315175fb8f2b63b7801dfa944112",
+      "caption": "有效Prompt預覽：BOT_NAME占位符已展開，預覽本身不寫入角色檔案。"
+    },
+    {
+      "file": "screenshots/26-mena-reopened-en.jpg",
+      "bytes": 93806,
+      "sha256": "2147265f8b9ad0eacd4c91cbf6fa16dc1c542ecf3b17717934f8a02561a97955",
+      "caption": "保存UI_LOCALE=en後關閉重開仍顯示英文，Token保持遮蔽。"
+    },
+    {
+      "file": "screenshots/28-mena-small-prompt-en.jpg",
+      "bytes": 45044,
+      "sha256": "b81b00a4dd7e5d24ac870b318d4a148dbad2e459009ade5efcc93af2b58d6fbf",
+      "caption": "最新r2：621×566英文Prompt頁，Response language完整顯示，底部操作仍可達。"
+    }
+  ],
+  "remaining_platform_limits": [
+    "Docker Engine unavailable; runtime container checks blocked.",
+    "New locale/modal Linux/Xvfb regression not executed on this Windows host.",
+    "macOS native GUI unverified."
+  ]
+}

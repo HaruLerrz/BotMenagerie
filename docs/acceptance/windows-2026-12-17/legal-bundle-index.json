@@ -1,0 +1,7 @@
+{
+  "file": "license-evidence-bundle.zip",
+  "bytes": 447410,
+  "sha256": "aadcdec6898021f84b387d11f26b344c874646eac179406d8777f2f0037907d7",
+  "retention": "Local audit bundle; not uploaded with this report. It preserves upstream legal evidence, not runtime test logs or profiles.",
+  "scope": "77 installed legal files plus native exact-version source, cryptography Cargo.lock supplement and build/installer vendor legal evidence. See companion inventories for limits."
+}

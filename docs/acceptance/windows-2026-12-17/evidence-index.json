@@ -1,0 +1,81 @@
+{
+  "scope": "Sanitized dependency and Windows acceptance evidence. Report and index are covered by MANIFEST.sha256; screenshot hashes are listed in GUI-MANUAL.json.",
+  "hash_basis": "Git canonical LF for text/JSON; normalize CRLF checkout before comparing. Screenshots use raw binary bytes.",
+  "files": [
+    {
+      "file": "cryptography-source-lock.json",
+      "bytes": 35646,
+      "sha256": "c6b50f5b51eccec135e271f9a4ca6194370168872dacec39a2669991c5365cfe"
+    },
+    {
+      "file": "GUI-MANUAL.json",
+      "bytes": 8119,
+      "sha256": "de3e779cbe91eb1f1d998e5d9a0ca3b0cc8adef9e1bcd8b5cab95895e0a95b4d"
+    },
+    {
+      "file": "legal-bundle-index.json",
+      "bytes": 474,
+      "sha256": "790d59e5aae5b8119aecb60480605856f5cc7b103dfbfdf2542a31245a7dbd61"
+    },
+    {
+      "file": "licenses-summary.md",
+      "bytes": 5721,
+      "sha256": "38ab42749cd67c579082609d6892133aa38edd41ad40e19401326091e5cec6bc"
+    },
+    {
+      "file": "licenses.csv",
+      "bytes": 2375,
+      "sha256": "842ae0f8eaa966ded1d0d51e19f1ba79d091d74734d4d9e2be335fec78c56388"
+    },
+    {
+      "file": "LICENSES.md",
+      "bytes": 3735,
+      "sha256": "bd39940734f03bba7489fbb1671c2c9a541769a949ff3e645f41fc7a9b0752ca"
+    },
+    {
+      "file": "modal-focus-fault-check.json",
+      "bytes": 267,
+      "sha256": "d94dcb8319d69eb7d697dbf8d2cadbe0333ab9e659c6f1340f191a14f8e3c904"
+    },
+    {
+      "file": "modal-timing-diagnostic.json",
+      "bytes": 1423,
+      "sha256": "4cb7ab5d535dedab8d6ae6cfff7118511dc922fb2a21bdd717ab634c237f68ce"
+    },
+    {
+      "file": "native-components.json",
+      "bytes": 9677,
+      "sha256": "b3bfdf9eabac37eb38815e330ad21d7ddc0487e21069809b8b093347d56bfeb4"
+    },
+    {
+      "file": "original-preservation.json",
+      "bytes": 451,
+      "sha256": "70f8bb9208107da9be5ac2d6a816c63e1478398c5fcf25142a309cf6ef391201"
+    },
+    {
+      "file": "package-provenance.json",
+      "bytes": 770,
+      "sha256": "738147aef50c77c717a63a29c3a8a647d88a492de9876ca02f5eb91f427548f4"
+    },
+    {
+      "file": "qli-final-summary.json",
+      "bytes": 1947,
+      "sha256": "422c4cba9d90ca3585725d9349321a4ef2794ac836a45f614bd2b4809e7f82de"
+    },
+    {
+      "file": "sbom.cdx.json",
+      "bytes": 67248,
+      "sha256": "54cc53a7117f803dce69c5487437751974a2f1d4b2910e0cc87f20c625638b08"
+    },
+    {
+      "file": "tool-vendors.json",
+      "bytes": 23455,
+      "sha256": "bfacf9ccc7ff3164b77e6a3425b3f1467b70213ca4b6b38b1363813951618aae"
+    },
+    {
+      "file": "validation-final.json",
+      "bytes": 3956,
+      "sha256": "cdbfa164ebecb34a3df023bbedb002ee637a9280199846d9fb8fbf2a49e48d7a"
+    }
+  ]
+}

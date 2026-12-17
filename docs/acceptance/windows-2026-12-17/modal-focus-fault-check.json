@@ -1,0 +1,7 @@
+{
+  "fault": "Default Button focus_set intentionally omitted",
+  "expected_failure_detected": true,
+  "tests_run": 1,
+  "assertion_retained": "Exact Cancel button focus equality",
+  "readiness_waits_for": "Any mapped/grabbed modal child control; bounded 2 seconds"
+}
