@@ -1,8 +1,11 @@
 # BotMenagerie — English quickstart
 
-BotMenagerie is a small, configurable Discord AI bot framework. **v0.2.0.dev8 is a development preview**: the text kernel, opt-in native image/PDF requests and optional 1min.AI Unified search/media adapter have mock tests, not live provider certification. Live provider billing, multimodal features, and cross-platform device tests are not yet complete.
+BotMenagerie is a small, configurable Discord AI bot framework. **v0.2.0.dev12 is a private development candidate**: the text kernel, opt-in native image/PDF requests and optional 1min.AI Unified search/media adapter have mock tests, not live provider certification. Live provider billing, multimodal features, and cross-platform device tests are not yet complete.
 
 ## Setup
+
+The shared [GUI/TUI/CLI setup wizard](SETUP-PROMPT.md) supports safe editing and restoring the current Prompt and .env. For a **wheel installation**, create an empty working directory, then use `botmenagerie init --apply` to create the local `.env` and `persona.txt` without overwriting existing files; run `python -m botmenagerie.setup_wizard tui` or `gui` to configure it before `botmenagerie check`. A Git checkout may still use the steps below.
+
 
 Requires Python 3.11+ and a Discord bot application.
 

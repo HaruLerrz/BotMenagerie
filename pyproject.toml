@@ -28,4 +28,4 @@ asyncio_mode = "auto"
 testpaths = ["tests"]
 
 [tool.setuptools.package-data]
-botmenagerie = ["setup_template.env"]
+botmenagerie = ["setup_template.env", "persona.txt"]

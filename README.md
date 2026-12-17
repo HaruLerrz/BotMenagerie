@@ -2,9 +2,13 @@
 
 **A configurable, multi-provider Discord AI bot framework.**
 
+**設定精靈：** [GUI／TUI／CLI 與 Prompt 安全編輯](docs/SETUP-PROMPT.md)｜[公開準備驗收](docs/PUBLIC-READINESS-2026-12-17.md)。目前仍為 Private / Draft 候選，請勿當成正式發布版本。
+
+**純 wheel 安裝初次設定：** 在預備存放設定的空目錄執行 `botmenagerie init --apply`，會建立本機 `.env` 與 `persona.txt` 預設檔；不覆蓋既有檔案。之後使用 `python -m botmenagerie.setup_wizard tui` 或 `gui` 設定，並執行 `botmenagerie check`。純 Git checkout 可繼續使用下方的原始碼安裝指引。
+
 繁體中文使用說明見下方；[English quickstart](docs/README.en.md) | [Provider matrix](docs/PROVIDERS.md) | [Architecture](docs/ARCHITECTURE.md) | [Deployment](docs/DEPLOY.md) | [Roadmap](docs/ROADMAP.md)
 
-> **Development preview v0.2.0.dev8** — multi-provider text kernel, opt-in native image/PDF inputs, optional 1min.AI media/search/interactive tools, and configurable Discord routing; not a production-ready multimodal release. This package has **not been published publicly or live-tested with paid provider credentials**. Provider support means an adapter is implemented and mock-tested, not that every model, tool or region has been verified.
+> **Development candidate v0.2.0.dev12** — multi-provider text kernel, opt-in native image/PDF inputs, optional 1min.AI media/search/interactive tools, and configurable Discord routing; not a production-ready multimodal release. This package has **not been published publicly or live-tested with paid provider credentials**. Provider support means an adapter is implemented and mock-tested, not that every model, tool or region has been verified.
 
 ## 設計目的
 
