@@ -16,6 +16,11 @@ class GuildSetupTests(unittest.TestCase):
         self.assertTrue(rows[0]['allow_members'])
         self.assertEqual(rows[0]['allowed_role_id'], 0)
 
+    def test_all_mode_with_optional_empty_channel_list(self):
+        entries = read_registry('[{"guild_id":123,"mode":"all"}]', parse_guilds)
+        self.assertEqual(entries[0]['mode'], 'all')
+        self.assertEqual(entries[0]['channel_ids'], [])
+
     def test_preserve_existing_hint_anchor(self):
         raw = '[{"guild_id":123,"mode":"allowlist","channel_ids":[456],"channel_id":789}]'
         result = update_registry(raw, parse_guilds, action='upsert', guild_id=123,
