@@ -1,0 +1,127 @@
+{
+  "status": "PASS",
+  "dependencies_unchanged": true,
+  "artifacts": [
+    {
+      "file": "botmenagerie-0.2.0.dev12-py3-none-any.whl",
+      "bytes": 123399,
+      "sha256": "983556e80316aa2f7926d76b108c304a33de8fb97324f68cf95b88125fa0672b"
+    },
+    {
+      "file": "botmenagerie-0.2.0.dev12.tar.gz",
+      "bytes": 176950,
+      "sha256": "ab4489d9cabc09a5cf1a98ebdec08370b891fdc1c8fefadc5c474327139aac1b"
+    }
+  ],
+  "source_inputs": {
+    "__init__.py": {
+      "raw_sha256": "4a6a46484a60c5fcdea47f3fa09266c53bf26bd6f84d044d07aa2e5c564e4c91",
+      "canonical_lf_sha256": "dbc2a8df55d0647265c5c0083da6a973968d5291d151c08c107a043cc5ee17d9"
+    },
+    "assets.py": {
+      "raw_sha256": "6c8cad365b5e675798def966ba71d08972cec83a3a095d41e0d5b4a7146ac7c5",
+      "canonical_lf_sha256": "7a67ae0396f090bdd9dfc9984cbbfe9a49f802aca9aab18151dfd9ee4f474bb9"
+    },
+    "bootstrap.py": {
+      "raw_sha256": "a3a9be5720aabaa316d18ca572cd26945ae41d01a068ecdfe71b178482f03b83",
+      "canonical_lf_sha256": "33a606986f3649d35c389a0623653e8a93cb40b7532d9b6b953733e2510d3699"
+    },
+    "channel_policy.py": {
+      "raw_sha256": "37e82e8f816ad08d7b3f0d295e994521d271a97cedf1d39b4acc9401f6c200ab",
+      "canonical_lf_sha256": "a641415c0f94f817e1c722a4b3523d0b4a5b4b93d2f5bd5daddba278cb66a44c"
+    },
+    "cli.py": {
+      "raw_sha256": "aa1e9284e815f6b45cc997a5291b249fd1e8738b39672a0d04e8bcfcc2d1b5ea",
+      "canonical_lf_sha256": "861844d8e122cbf93203b90d8f88e7e0cfecd8794239d6ef25b64e4a45804dbd"
+    },
+    "config.py": {
+      "raw_sha256": "5ca6b681895665a53cbd9b7bcef018fe5c7c7368a308e2a41a3250073802648a",
+      "canonical_lf_sha256": "37637096d444fdca54e59511f67562b206d706a9a3ae02ee220f5c3ef2d9e1fb"
+    },
+    "discord_bot.py": {
+      "raw_sha256": "be2203edf7eefac3c603492838f68052d9797cf0cffc79593ea0219501c5b090",
+      "canonical_lf_sha256": "b4fec54aaf7d08c21c33ba96dbe27847c547d0c2b3a9923ebb483e029a598313"
+    },
+    "env_organizer.py": {
+      "raw_sha256": "39925c3cb0e9bbc3ae4d54b328a4e97aaf8eb682d00844c64a5490b77b647a83",
+      "canonical_lf_sha256": "b6d596513b9b29af2d7586b146e1205691bd5a26b4a403157c3a355e1e546ad5"
+    },
+    "guild_migration.py": {
+      "raw_sha256": "387f33e841f1b6cfa498bde89291936033c6cc9389242bbbf9c170d68bdb79ad",
+      "canonical_lf_sha256": "4a253f42ea64353e3726f46c243a536b26f8b08b4e1cb81483f7533441b8925c"
+    },
+    "local_tools.py": {
+      "raw_sha256": "76d419843384269ab5918d463b6f308d74563ecf76d41249a7ce156cda5a26fb",
+      "canonical_lf_sha256": "b40c0e903e66aaaf7b815888ac0ee27a9810241c4302107a42ed8db2e06cec66"
+    },
+    "onemin.py": {
+      "raw_sha256": "0ce010303b3f652e8277ef96f5c319c7c9c864b8c6ae16aaacd5a1a34677ed5d",
+      "canonical_lf_sha256": "f07b8b2447c2b46ef635aeb128a7debe33e864b7594ad27cdd0ddf2a90ec3c6a"
+    },
+    "output.py": {
+      "raw_sha256": "7a8d6cb6059b49d7d6be397cd88cb32c8e867173c8f384f9c4f584883b26b86d",
+      "canonical_lf_sha256": "21984e2fb891de25a3bc9ae3ace9f41b48989662a195bbaf37b07046ce50d53c"
+    },
+    "providers.py": {
+      "raw_sha256": "b1d4c6ce71185c4f3ba500bff39c1e77007e897d772add4d0289042e920c8a44",
+      "canonical_lf_sha256": "c97a75635f9d89ad450e56f09ad2e69392f1aa6a9028f50a80393f2a168d23de"
+    },
+    "routing.py": {
+      "raw_sha256": "521faac2a65b6ada1e8b20aa7c3641318e816653bf6f832e032520a9fc68e5f6",
+      "canonical_lf_sha256": "f8aed2ac37ee473af214bb61d4b80b85f8939c95723aa705cf1e73a9cb25a14e"
+    },
+    "runtime.py": {
+      "raw_sha256": "37f0af95e1bb707eaba2e46522ed034b1237cec655f99a260678204ff45b6216",
+      "canonical_lf_sha256": "ae3245d68178f066528442d13ea749b1bfe32e5660f0b4b3f9327062c31fe4ff"
+    },
+    "setup_backups.py": {
+      "raw_sha256": "bfca47daac92505cd4f9ff5b7508024324d2cc97198d349aa081e1d4e7f86cff",
+      "canonical_lf_sha256": "bfca47daac92505cd4f9ff5b7508024324d2cc97198d349aa081e1d4e7f86cff"
+    },
+    "setup_guilds.py": {
+      "raw_sha256": "7b2cbfc0a27ac5ad2ff010f5c507ba6f1171f9f5e1e34e199ea44716239718b4",
+      "canonical_lf_sha256": "54b35074e2974ba388bd7654e17dd5ffc1f2035626d4048dc51f1ac2831bd270"
+    },
+    "setup_i18n.py": {
+      "raw_sha256": "c2c13a73692228d09c518653f07a7fd62fb174dfc019e6af44b575ed4a67fa60",
+      "canonical_lf_sha256": "c2c13a73692228d09c518653f07a7fd62fb174dfc019e6af44b575ed4a67fa60"
+    },
+    "setup_model.py": {
+      "raw_sha256": "8e5eb461a504aacd877fca9a81c9921fbcf0a913df0218f5b47547ff9029ddf4",
+      "canonical_lf_sha256": "cee1654ccd5c20261e99056038078c1530f89a8985745d84e1a9e01fce8e8685"
+    },
+    "setup_persona.py": {
+      "raw_sha256": "519469bb3e1ec46f92a4aab0c779248547469b2c80c5da7da067f2a51ce6ec08",
+      "canonical_lf_sha256": "62672b55c66c01e0ca1cf4be5fd79517b4e9bcf17a92669080b72735490464ff"
+    },
+    "setup_prompt.py": {
+      "raw_sha256": "fb82a19d54a7af20eed682247926fada1c6e3d521cb63a9da16332b87d067968",
+      "canonical_lf_sha256": "040adda0fe2b1bad423cb5c9e62e7e60fe02b1373087a4573a77b5997437080e"
+    },
+    "setup_wizard.py": {
+      "raw_sha256": "47bf7dc92aea06b35bf2f48607211d06785448fae738cf5662ab320fdc78198e",
+      "canonical_lf_sha256": "d9a4d059334c25028a7c614c0d8097a359ee67c26c67b7867d34330e989598b3"
+    },
+    "shutdown.py": {
+      "raw_sha256": "c79cb44fca995e1ae688a6878abfde86ba0e625be650c5f3339f709de47c14c3",
+      "canonical_lf_sha256": "8454a8e65e9a29f7be946073061a54cc3b311fcfbbea5aed9989ca4aa1f8afa5"
+    },
+    "ui.py": {
+      "raw_sha256": "fc4badfa1296d633abbefac9f2d695498b4fec92d61876d951cae6724b0b41e7",
+      "canonical_lf_sha256": "042af8a9f3c0f7f618ab3e52e3f62acea8e2bb1f43bc0046dec141d212ae9d7f"
+    },
+    "usage_meter.py": {
+      "raw_sha256": "60dc002a3e915eb49d65caf7f7d2f3d09d1dea957cb5ad63fdce0882a8f99341",
+      "canonical_lf_sha256": "06a4ee4f40432487d54ef5cdd2203155dee502981f5368d243778390a8b25a6d"
+    },
+    "web_evidence.py": {
+      "raw_sha256": "0cffdae310aa5f2f10285cfea6f5c1132fa3c0068ae004b6b1f54f5575c1f1c7",
+      "canonical_lf_sha256": "43f8a167e69404aa7c65a2bd9859d6700506bd76dece47c3441b48d4b9e0fa93"
+    }
+  },
+  "package_python_modules": 26,
+  "shared_setup_modules": 7,
+  "license_resources_and_private_path_checks": "PASS",
+  "dependency_sbom": "retained previous; declared dependencies unchanged",
+  "evidence_scope": "Historical before final TUI source change; NOT final candidate artifacts"
+}

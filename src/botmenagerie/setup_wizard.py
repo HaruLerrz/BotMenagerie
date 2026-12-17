@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import argparse
+import difflib
 import getpass
+import hashlib
 import json
 import os
 import tempfile
 import sys
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Callable
 
@@ -15,6 +17,7 @@ from .setup_model import EnvDocument, SetupError, field_specs, read_env, save_en
 from .setup_persona import draft_persona, effective_prompt
 from .setup_guilds import GuildEditError, read_registry, update_registry
 from .setup_prompt import PromptEditError, read_current, write_current, restore_current
+from .setup_backups import BackupError, list_backups, read_backup_preview, read_verified_backup
 
 
 @dataclass(frozen=True)
@@ -55,6 +58,7 @@ class Session:
         self.changes = {}
         self._prompt_snapshot = None
         self._prompt_selection = None
+        self._backup_reviews = {}
 
     def value(self, key):
         return self.changes.get(key, self.document.values().get(key, ''))
@@ -89,12 +93,89 @@ class Session:
         return backup
 
     def configuration_backups(self):
-        """Return local backup filenames only, never their contents."""
+        """Compatibility name inventory; frontends use the richer shared records."""
         try:
-            return tuple(sorted(path.name for path in self.root.glob('.env.setup-backup-*')
-                                if path.is_file() and not path.is_symlink()))
-        except OSError:
+            return tuple(record.name for record in list_backups(self.root, 'env'))
+        except (OSError, BackupError):
             raise SetupError('Unable to inspect local configuration backups') from None
+
+    def backup_records(self, kind, *, include_all=False):
+        if kind not in ('env', 'prompt'):
+            raise SetupError('Unknown backup type')
+        target = '.env' if kind == 'env' else self.selected_prompt()
+        try:
+            records = list_backups(self.root, kind)
+        except (OSError, BackupError) as exc:
+            raise SetupError(str(exc)) from None
+        if include_all:
+            return records
+        return tuple(record for record in records
+                     if record.verified and record.target == target)[:5]
+
+    def backup_preview(self, kind, name):
+        """Read-only local version comparison; env values never leave this method."""
+        if kind not in ('env', 'prompt'):
+            raise SetupError('Unknown backup type')
+        target = '.env' if kind == 'env' else self._writable_prompt()
+        records = self.backup_records(kind, include_all=True)
+        record = next((r for r in records if r.name == name), None)
+        if record is None:
+            raise SetupError('Backup not found')
+        try:
+            payload = read_backup_preview(self.root, kind, name)
+            if kind == 'env':
+                current_doc = read_env(self.path)
+                current = current_doc.original if current_doc else b''
+                before, after = EnvDocument(current).values(), EnvDocument(payload).values()
+                changes = {
+                    'added': tuple(sorted(after.keys() - before.keys())),
+                    'modified': tuple(sorted(k for k in before.keys() & after.keys()
+                                             if before[k] != after[k])),
+                    'removed': tuple(sorted(before.keys() - after.keys())),
+                }
+                diff = '\n'.join(label + ': ' + (', '.join(keys) or '(none)')
+                                 for label, keys in changes.items())
+                diff += '\nAll values are masked, including unknown custom settings.'
+            else:
+                current = read_current(self.root, target).encode('utf-8')
+                old_text, new_text = current.decode('utf-8'), payload.decode('utf-8')
+                changes = {}
+                old_lines, new_lines = old_text.splitlines(), new_text.splitlines()
+                diff = '\n'.join(difflib.unified_diff(old_lines, new_lines,
+                    fromfile='current/'+target, tofile='backup/'+target, lineterm=''))
+                changes = {'lines_added': 0, 'lines_removed': 0}
+                for op, i, j, a, b in difflib.SequenceMatcher(None, old_lines, new_lines).get_opcodes():
+                    if op in ('insert', 'replace'):
+                        changes['lines_added'] += b-a
+                    if op in ('delete', 'replace'):
+                        changes['lines_removed'] += j-i
+                if not diff:
+                    diff = 'No text-line changes; compare byte hashes for newline or encoding differences.'
+            problem = None
+            try:
+                read_verified_backup(self.root, kind, target, name)
+            except BackupError as exc:
+                problem = str(exc)
+            result = {'record': record, 'kind': kind, 'target': target,
+                    'current_sha256': hashlib.sha256(current).hexdigest(),
+                    'backup_sha256': hashlib.sha256(payload).hexdigest(),
+                    'changes': changes, 'diff': diff, 'restorable': problem is None,
+                    'problem': problem}
+            self._backup_reviews[(kind, name)] = {
+                key: result[key] for key in ('target', 'current_sha256', 'backup_sha256')}
+            return result
+        except (OSError, UnicodeError, BackupError, PromptEditError, ValueError) as exc:
+            if isinstance(exc, (BackupError, PromptEditError, SetupError)):
+                raise SetupError(str(exc)) from None
+            raise SetupError('Unable to preview backup safely') from None
+
+    def _check_backup_review(self, kind, name, target, payload, current):
+        review = self._backup_reviews.get((kind, name))
+        if review is not None and (review['target'] != target
+                or review['backup_sha256'] != hashlib.sha256(payload).hexdigest()
+                or review['current_sha256'] != hashlib.sha256(current).hexdigest()):
+            raise SetupError('Backup or current version changed since preview')
+        return review
 
     def restore_configuration(self, backup_name, *, apply=False):
         if self.changes:
@@ -102,13 +183,16 @@ class Session:
         if (not isinstance(backup_name, str) or not backup_name.startswith('.env.setup-backup-')
                 or '/' in backup_name or '\\' in backup_name or len(backup_name) > 160):
             raise SetupError('Invalid configuration backup filename')
-        path = self.root / backup_name
         try:
-            if path.is_symlink() or not path.is_file() or path.stat().st_size > 1000000:
-                raise SetupError('Configuration backup missing or oversized')
-            previous = EnvDocument(path.read_bytes())
+            previous = EnvDocument(read_verified_backup(self.root, 'env', '.env', backup_name))
+            now = read_env(self.path)
+            self._check_backup_review('env', backup_name, '.env', previous.original,
+                                      now.original if now else b'')
             self.profile.validate(previous.values(), self.root)
-            result = save_env(self.path, previous.original, original=self.original, apply=apply)
+            result = save_env(self.path, previous.original, original=self.original,
+                              apply=apply, reason='restore')
+        except (BackupError, SetupError) as exc:
+            raise SetupError(str(exc)) from None
         except (OSError, UnicodeError, ValueError):
             raise SetupError('Unable to validate or restore configuration backup') from None
         if apply:
@@ -167,9 +251,13 @@ class Session:
         if self._prompt_snapshot is None:
             self.read_prompt()
         try:
+            payload = read_verified_backup(self.root, 'prompt', selection, backup_name)
+            review = self._check_backup_review('prompt', backup_name, selection, payload,
+                                               read_current(self.root, selection).encode('utf-8'))
             backup = restore_current(self.root, selection, backup_name,
-                                     expected=self._prompt_snapshot, apply=apply)
-        except PromptEditError as exc:
+                                     expected=self._prompt_snapshot, apply=apply,
+                                     expected_backup_sha256=review['backup_sha256'] if review else None)
+        except (PromptEditError, BackupError) as exc:
             raise SetupError(str(exc)) from None
         if apply:
             self.read_prompt()
@@ -328,6 +416,59 @@ def terminal_provider(session):
     print('Provider settings staged; use Validate and Save before next startup')
 
 
+def _backup_metadata(record):
+    return {**asdict(record), 'timestamp_source': record.time_source}
+
+
+def _print_backup_preview(preview, *, show_prompt_text=False):
+    """CLI/TUI comparison; Prompt body requires an explicitly selected local view."""
+    safe = {k: v for k, v in preview.items() if k not in ('record', 'diff')}
+    safe['record'] = _backup_metadata(preview['record'])
+    print(json.dumps(safe, ensure_ascii=False, indent=2))
+    if show_prompt_text and preview['kind'] == 'prompt':
+        print(preview['diff'])
+
+
+def terminal_restore(session, kind):
+    include_all = False
+    target = '.env' if kind == 'env' else session.selected_prompt()
+    while True:
+        records = session.backup_records(kind, include_all=include_all)
+        print('Backups: UTC recorded by application; unknown source/time stays unverified.')
+        for i, record in enumerate(records, 1):
+            state = ('verified for current target' if record.target == target else 'different target; restore blocked') if record.verified else (
+                'invalid metadata/integrity; restore blocked' if record.problem == 'Backup metadata or content is invalid'
+                else 'unverified source/time; restore blocked')
+            print(f'{i}. {record.created_at or "unverified time"} | {record.kind} | '
+                  f'{record.target or "unverified source"} | {record.reason or "unknown reason"} | '
+                  f'{state} | {record.name}')
+        selected = input('Number or backup filename; a = show all; blank = cancel: ').strip()
+        if selected == 'a':
+            include_all = True
+            continue
+        if not selected:
+            return
+        if selected.isdecimal() and 1 <= int(selected) <= len(records):
+            selected = records[int(selected)-1].name
+        preview = session.backup_preview(kind, selected)
+        _print_backup_preview(preview)
+        if kind == 'prompt':
+            if input('View local Prompt text diff before deciding? [y/N] ').strip().lower() != 'y':
+                return
+            print(preview['diff'])
+        else:
+            print(preview['diff'])
+        if not preview['restorable']:
+            print(preview['problem'])
+            return
+        restore = session.restore_configuration if kind == 'env' else session.restore_prompt
+        restore(selected, apply=False)
+        if input(f'Restore OVER {preview["target"]}? Current version will be backed up for undo. [y/N] ').strip().lower() == 'y':
+            result = restore(selected, apply=True)
+            print('Restored; previous version backed up:', result.name if result else '(unchanged)')
+        return
+
+
 def terminal(session):
     if not sys.stdin.isatty():
         raise SetupError('Interactive setup requires a terminal')
@@ -353,25 +494,18 @@ def terminal(session):
                     session.save(apply=True)
                     print('Saved; no service started')
             elif action == 'b':
-                choices = session.configuration_backups()
-                print('Available local .env backup names:')
-                for filename in choices:
-                    print(filename)
-                if choices:
-                    selected = input('Backup filename (blank = cancel): ').strip()
-                    if selected:
-                        session.restore_configuration(selected, apply=False)
-                        if input('Restore configuration with a new backup of current .env? [y/N] ').strip().lower() == 'y':
-                            result = session.restore_configuration(selected, apply=True)
-                            print('Configuration restored; previous .env backed up:', result)
+                terminal_restore(session, 'env')
             elif action == 'g':
                 terminal_guilds(session)
             elif action == 'r':
                 terminal_provider(session)
             elif action == 'p':
                 current = session.read_prompt()
-                mode = input('Current Prompt: e = edit full text; g = guided draft; q = cancel: ').strip().lower()
+                mode = input('Current Prompt: e = edit full text; g = guided draft; r = backups/restore; q = cancel: ').strip().lower()
                 if mode == 'q':
+                    continue
+                if mode == 'r':
+                    terminal_restore(session, 'prompt')
                     continue
                 if mode == 'g':
                     fields = {k: input(k + ': ') for k in ('role', 'tasks', 'tone', 'rules', 'language')}
@@ -470,7 +604,9 @@ def _gui_confirm(parent, title, message, locale):
     return result[0]
 
 
-def _gui_backup_choice(parent, title, names, locale):
+def _gui_backup_choice(parent, title, names, locale, *, session=None, kind=None):
+    if session is not None:
+        return _gui_backup_browser(parent, title, session, kind, locale)
     import tkinter as tk
     from tkinter import ttk
     from .setup_i18n import text
@@ -497,6 +633,157 @@ def _gui_backup_choice(parent, title, names, locale):
     dialog.protocol('WM_DELETE_WINDOW', lambda: finish(None))
     dialog.bind('<Escape>', lambda e: finish(None))
     _gui_wait_modal(dialog, parent, combo)
+    return result[0]
+
+
+def _gui_backup_browser(parent, title, session, kind, locale):
+    """Local-only comparison with explicit review before a restore can be selected."""
+    import tkinter as tk
+    from tkinter import ttk
+    from .setup_i18n import text, error_message
+    if _gui_existing_modal(parent):
+        return None
+    t = lambda key, **v: text(key, locale, **v)
+    target = '.env' if kind == 'env' else session._writable_prompt()
+    dialog = tk.Toplevel(parent)
+    dialog.withdraw()
+    dialog.title(title)
+    dialog.transient(parent)
+    dialog.geometry('840x580')
+    dialog.minsize(560, 440)
+    result, records, reviewed = [None], {}, [None]
+    header = ttk.Frame(dialog, padding=10)
+    header.pack(fill='x')
+    header_labels = []
+    for key, values in (('backup_target', {'target': target}), ('backup_undo', {}), ('backup_clock', {})):
+        label = ttk.Label(header, text=t(key, **values), wraplength=720, justify='left')
+        label.pack(anchor='w', fill='x', pady=(0 if not header_labels else 4, 0))
+        header_labels.append(label)
+    all_var = tk.BooleanVar(value=False)
+    more = ttk.Checkbutton(header, text=t('backup_show_all'), variable=all_var)
+    more.pack(anchor='w', pady=(6, 0))
+    table = ttk.Frame(dialog, padding=(10, 0))
+    table.pack(fill='x')
+    columns = ('created', 'kind', 'target', 'reason', 'state')
+    tree = ttk.Treeview(table, columns=columns, show='headings', height=5, selectmode='browse')
+    for col, width in zip(columns, (185, 75, 180, 125, 180)):
+        tree.heading(col, text=t('backup_col_'+col))
+        tree.column(col, width=width, minwidth=65, stretch=col in ('target', 'state'))
+    ys = ttk.Scrollbar(table, orient='vertical', command=tree.yview)
+    xs = ttk.Scrollbar(table, orient='horizontal', command=tree.xview)
+    tree.configure(yscrollcommand=ys.set, xscrollcommand=xs.set)
+    tree.grid(row=0, column=0, sticky='nsew')
+    ys.grid(row=0, column=1, sticky='ns')
+    xs.grid(row=1, column=0, sticky='ew')
+    table.columnconfigure(0, weight=1)
+    details = tk.StringVar(value=t('backup_pick_preview'))
+    detail_label = ttk.Label(dialog, textvariable=details, wraplength=780, justify='left', padding=(10, 6))
+    detail_label.pack(fill='x')
+    body = ttk.Frame(dialog, padding=(10, 0))
+    body.pack(fill='both', expand=True)
+    view = tk.Text(body, wrap='none', height=8, state='disabled')
+    vy = ttk.Scrollbar(body, orient='vertical', command=view.yview)
+    vx = ttk.Scrollbar(body, orient='horizontal', command=view.xview)
+    view.configure(yscrollcommand=vy.set, xscrollcommand=vx.set)
+    view.grid(row=0, column=0, sticky='nsew')
+    vy.grid(row=0, column=1, sticky='ns')
+    vx.grid(row=1, column=0, sticky='ew')
+    body.rowconfigure(0, weight=1)
+    body.columnconfigure(0, weight=1)
+    status = tk.StringVar()
+    status_label = ttk.Label(dialog, textvariable=status, wraplength=780, justify='left', padding=(10, 5))
+    status_label.pack(fill='x')
+    buttons = ttk.Frame(dialog, padding=10)
+    buttons.pack(fill='x')
+    def render(value):
+        view.configure(state='normal')
+        view.delete('1.0', 'end')
+        view.insert('1.0', value)
+        view.configure(state='disabled')
+    def invalidate(_event=None):
+        reviewed[0] = None
+        restore_button.configure(state='disabled')
+        details.set(t('backup_pick_preview'))
+        status.set('')
+        render('')
+    def reload():
+        invalidate()
+        tree.delete(*tree.get_children())
+        records.clear()
+        for index, record in enumerate(session.backup_records(kind, include_all=all_var.get())):
+            ident = str(index)
+            records[ident] = record
+            state = t('backup_verified') if record.verified and record.target == target else (
+                t('backup_other_target') if record.verified else t('backup_invalid')
+                if record.problem == 'Backup metadata or content is invalid' else t('backup_unverified'))
+            tree.insert('', 'end', iid=ident, values=(record.created_at or t('backup_unknown'),
+                t('backup_kind_'+record.kind), record.target or t('backup_unknown'),
+                t('backup_reason_'+record.reason) if record.reason in ('save', 'restore') else t('backup_unknown'), state))
+        if records:
+            first = next(iter(records))
+            tree.selection_set(first)
+            tree.focus(first)
+        else:
+            status.set(t('backup_empty'))
+    def preview():
+        selected = tree.selection()
+        if not selected:
+            status.set(t('backup_pick_preview'))
+            return
+        try:
+            comparison = session.backup_preview(kind, records[selected[0]].name)
+            reviewed[0] = comparison
+            details.set(t('backup_versions', target=comparison['target'], name=comparison['record'].name,
+                current=comparison['current_sha256'][:16], backup=comparison['backup_sha256'][:16]))
+            if kind == 'env':
+                rendered = '\n'.join(t('backup_keys_'+key)+': '+(', '.join(value) or t('none'))
+                                     for key, value in comparison['changes'].items())
+                rendered += '\n\n'+t('backup_masked')
+            else:
+                rendered = comparison['diff']
+                if rendered.startswith('--- current/'):
+                    rendered = rendered.replace('--- current/', '--- '+t('backup_current')+'/', 1).replace(
+                        '+++ backup/', '+++ '+t('backup_version')+'/', 1)
+                elif not rendered.startswith('--- '):
+                    rendered = t('backup_same_lines')
+            render(rendered)
+            restore_button.configure(state='normal' if comparison['restorable'] else 'disabled')
+            status.set(t('backup_reviewed') if comparison['restorable'] else error_message(comparison['problem'], locale))
+        except SetupError as exc:
+            invalidate()
+            status.set(error_message(exc, locale))
+    def select_restore():
+        comparison = reviewed[0]
+        if comparison is None or not comparison['restorable']:
+            return
+        # Recheck both viewed versions immediately before leaving the chooser.
+        restore = session.restore_configuration if kind == 'env' else session.restore_prompt
+        try:
+            restore(comparison['record'].name, apply=False)
+        except SetupError as exc:
+            invalidate()
+            status.set(error_message(exc, locale))
+            return
+        result[0] = comparison['record'].name
+        dialog.destroy()
+    ttk.Button(buttons, text=t('cancel'), command=dialog.destroy).pack(side='right')
+    restore_button = ttk.Button(buttons, text=t('backup_continue'), command=select_restore, state='disabled')
+    restore_button.pack(side='right', padx=8)
+    ttk.Button(buttons, text=t('backup_view_diff'), command=preview).pack(side='left')
+    tree.bind('<<TreeviewSelect>>', invalidate)
+    more.configure(command=reload)
+    def reflow(event):
+        if event.widget is dialog:
+            width = max(320, dialog.winfo_width()-30)
+            detail_label.configure(wraplength=width)
+            status_label.configure(wraplength=width)
+            for label in header_labels:
+                label.configure(wraplength=width)
+    dialog.bind('<Configure>', reflow, add='+')
+    dialog.protocol('WM_DELETE_WINDOW', dialog.destroy)
+    dialog.bind('<Escape>', lambda event: dialog.destroy())
+    reload()
+    _gui_wait_modal(dialog, parent, tree)
     return result[0]
 
 
@@ -803,17 +1090,17 @@ def desktop(session):
             collect()
             if prompt_dirty():
                 raise SetupError('Save or discard unsaved edits before restoring')
-            private = session.root / '.env.private'
-            directory = private / 'prompt-backups'
-            names = () if private.is_symlink() or directory.is_symlink() else tuple(sorted(
-                p.name for p in directory.glob('prompt-backup-*.txt') if p.is_file() and not p.is_symlink()))
+            names = tuple(record.name for record in session.backup_records('prompt', include_all=True))
             if not names:
                 status.set(t('no_prompt_backups'))
                 return
-            filename = _gui_backup_choice(root, t('restore_prompt'), names, locale)
+            filename = _gui_backup_choice(root, t('restore_prompt'), names, locale, session=session, kind='prompt')
             if filename:
                 session.restore_prompt(filename, apply=False)
-                if confirm('restore_prompt_confirm'):
+                review = session._backup_reviews.get(('prompt', filename))
+                if confirm('backup_apply_confirm', target=session.selected_prompt(),
+                           current=review['current_sha256'][:16] if review else t('backup_current'),
+                           backup=review['backup_sha256'][:16] if review else t('backup_version')):
                     backup = session.restore_prompt(filename, apply=True)
                     set_editor(session._prompt_snapshot)
                     status.set(t('prompt_restored', backup=backup or t('unchanged')))
@@ -875,17 +1162,20 @@ def desktop(session):
             if not names:
                 status.set(t('no_env_backups'))
                 return
-            filename = _gui_backup_choice(root, t('restore_env'), names, locale)
+            filename = _gui_backup_choice(root, t('restore_env'), names, locale, session=session, kind='env')
             if filename:
                 session.restore_configuration(filename, apply=False)
-                if confirm('restore_env_confirm'):
+                review = session._backup_reviews.get(('env', filename))
+                if confirm('backup_apply_confirm', target='.env',
+                           current=review['current_sha256'][:16] if review else t('backup_current'),
+                           backup=review['backup_sha256'][:16] if review else t('backup_version')):
                     backup = session.restore_configuration(filename, apply=True)
                     for key, var in widgets.items():
                         var.set(session.value(key))
                     restored_locale = 'en' if session.value('UI_LOCALE') == 'en' else 'zh-TW'
                     change_locale(restored_locale)
                     load_prompt(ask=False)
-                    status.set(t('env_restored', backup=backup or t('unchanged')))
+                    status.set(t('env_restored', backup=backup.name if backup else t('unchanged')))
         except SetupError as exc:
             fail(exc)
     def close():
@@ -922,11 +1212,13 @@ def desktop(session):
 
 def main(argv=None, *, profile=None):
     parser = argparse.ArgumentParser(description='Local configuration editor')
-    parser.add_argument('action', choices=('gui', 'tui', 'list', 'check', 'set', 'init', 'config-export', 'config-import', 'config-backups', 'config-restore', 'prompt-generate', 'prompt-draft', 'prompt-show', 'prompt-edit', 'prompt-restore', 'guild-list', 'guild-import', 'provider-guide'))
+    parser.add_argument('action', choices=('gui', 'tui', 'list', 'check', 'set', 'init', 'config-export', 'config-import', 'config-backups', 'config-backup-preview', 'config-restore', 'prompt-backups', 'prompt-backup-preview', 'prompt-generate', 'prompt-draft', 'prompt-show', 'prompt-edit', 'prompt-restore', 'guild-list', 'guild-import', 'provider-guide'))
     parser.add_argument('--root', type=Path, default=Path.cwd())
     parser.add_argument('--key')
     parser.add_argument('--backup', help='Backup filename under local .env.private/prompt-backups')
     parser.add_argument('--apply', action='store_true')
+    parser.add_argument('--all', action='store_true', help='Include older, unverified and other-target backups')
+    parser.add_argument('--details', action='store_true', help='Show backup metadata instead of names only')
     parser.add_argument('--stdin-value', action='store_true',
                         help='With set: read the value from stdin without a shell argument')
     parser.add_argument('--activate', action='store_true',
@@ -967,15 +1259,28 @@ def main(argv=None, *, profile=None):
                 session.set(key, value)
             session.save(apply=args.apply)
             print('Configuration saved' if args.apply else 'Configuration validated; no change')
-        elif args.action == 'config-backups':
-            for filename in session.configuration_backups():
-                print(filename)
+        elif args.action in ('config-backups', 'prompt-backups'):
+            if args.action == 'config-backups' and not args.details:
+                for record in session.backup_records('env', include_all=args.all):
+                    print(record.name)
+            else:
+                kind = 'env' if args.action == 'config-backups' else 'prompt'
+                for record in session.backup_records(kind, include_all=args.all):
+                    print(json.dumps(_backup_metadata(record), ensure_ascii=False))
+        elif args.action in ('config-backup-preview', 'prompt-backup-preview'):
+            if not args.backup:
+                raise SetupError('Specify a backup filename for preview')
+            kind = 'env' if args.action == 'config-backup-preview' else 'prompt'
+            _print_backup_preview(session.backup_preview(kind, args.backup), show_prompt_text=kind == 'prompt')
         elif args.action == 'config-restore':
             if not args.backup:
                 raise SetupError('Specify --backup from config-backups')
+            if not args.apply:
+                _print_backup_preview(session.backup_preview('env', args.backup))
             result = session.restore_configuration(args.backup, apply=args.apply)
             if args.apply:
                 print('Configuration restored; previous file backup:', result or '(unchanged)')
+                print('Overwritten target: .env; previous version remains available for undo')
             else:
                 print('Restore validated; no file changed')
         elif args.action == 'guild-list':
@@ -1019,9 +1324,12 @@ def main(argv=None, *, profile=None):
         elif args.action == 'prompt-restore':
             if not args.backup:
                 raise SetupError('Specify --backup with a previously created backup filename')
+            if not args.apply:
+                _print_backup_preview(session.backup_preview('prompt', args.backup))
             result = session.restore_prompt(args.backup, apply=args.apply)
             if args.apply:
                 print('Current Prompt restored; previous version backup:', result or '(unchanged)')
+                print('Overwritten target:', session.selected_prompt(), '; previous version remains available for undo')
             else:
                 print('Restore validated; no file changed; use --apply')
         elif args.action == 'prompt-draft':

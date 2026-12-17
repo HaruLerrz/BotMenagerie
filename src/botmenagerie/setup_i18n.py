@@ -37,7 +37,7 @@ STRINGS = {
     'valid': ('設定驗證通過。', 'Configuration valid.'),
     'no_env_backups': ('找不到本機設定備份。', 'No local configuration backups found.'),
     'no_prompt_backups': ('找不到本機 Prompt 備份。', 'No local Prompt backups found.'),
-    'choose_backup': ('選擇要回復的備份；檔名依字母排序，並非建立時間。', 'Choose a backup; names are sorted alphabetically, not by creation time.'),
+    'choose_backup': ('選擇備份並先檢視差異，再決定是否回復。', 'Choose a backup and review differences before deciding whether to restore.'),
     'restore_env_confirm': ('回復這份設定？目前的 .env 會另建備份。', 'Restore this configuration? The current .env will be backed up.'),
     'restore_prompt_confirm': ('回復這份 Prompt？目前內容會先另建備份。', 'Restore this Prompt? The current contents will be backed up first.'),
     'env_restored': ('設定已回復；原 .env 備份：{backup}', 'Configuration restored; prior .env backup: {backup}'),
@@ -57,6 +57,36 @@ STRINGS = {
     'member_yes': ('是', 'yes'), 'member_no': ('否', 'no'),
     'error': ('無法完成此操作；請檢查欄位與本機檔案後重試。', 'Unable to complete this action; check the fields and local files, then retry.'),
 }
+
+STRINGS.update({
+    'backup_target': ('將覆寫的目標：{target}', 'Target to overwrite: {target}'),
+    'backup_undo': ('回復前會再備份目前版本，因此仍可反悔；清單筆數不代表刪除資料。', 'Restoring first backs up the current version for undo. Limiting this list never deletes files.'),
+    'backup_clock': ('時間為此程式建立備份時記錄的 UTC；舊備份的來源／時間未核實，不可直接回復。', 'Times are UTC recorded by this application. Legacy source/time is unverified; direct restore is blocked.'),
+    'backup_show_all': ('查看全部（含較舊、其他目標與未核實備份）', 'Show all (older, other-target and unverified backups)'),
+    'backup_col_created': ('建立時間（UTC）', 'Created (UTC)'),
+    'backup_col_kind': ('類型', 'Type'), 'backup_col_target': ('原始目標', 'Original target'),
+    'backup_col_reason': ('建立原因', 'Reason'), 'backup_col_state': ('可回復狀態', 'Restore status'),
+    'backup_kind_env': ('設定檔', 'Configuration'), 'backup_kind_prompt': ('Prompt', 'Prompt'),
+    'backup_reason_save': ('保存前版本', 'Before save'), 'backup_reason_restore': ('回復前版本', 'Before restore'),
+    'backup_verified': ('來源與完整性已驗證', 'Source/integrity verified'),
+    'backup_other_target': ('來源為其他目標；禁止回復', 'Different target; blocked'),
+    'backup_unverified': ('來源／時間未核實；禁止回復', 'Unverified source/time; blocked'),
+    'backup_invalid': ('資料／完整性不符；禁止回復', 'Invalid metadata/integrity; blocked'),
+    'backup_unknown': ('未核實', 'Unverified'),
+    'backup_pick_preview': ('預設顯示目前目標最近 5 筆有效備份。選擇一筆並按「檢視差異」。', 'Showing the latest 5 valid backups for this target. Select one and choose View differences.'),
+    'backup_empty': ('目前沒有此目標的有效備份。可「查看全部」檢視其他或未核實資料；原檔不會修改。', 'No valid backups for this target. Show all to inspect other or unverified files; no current file is changed.'),
+    'backup_versions': ('目標：{target}\n備份識別：{name}\n目前版本 SHA-256：{current}　備份版本：{backup}', 'Target: {target}\nBackup ID: {name}\nCurrent SHA-256: {current}    Backup version: {backup}'),
+    'backup_keys_added': ('新增的 keys', 'Added keys'),
+    'backup_keys_modified': ('修改的 keys', 'Modified keys'),
+    'backup_keys_removed': ('移除的 keys', 'Removed keys'),
+    'backup_masked': ('所有值一律遮蔽，包括未知的自訂設定。', 'All values are masked, including unknown custom settings.'),
+    'backup_current': ('目前版本', 'Current version'), 'backup_version': ('備份版本', 'Backup version'),
+    'backup_same_lines': ('文字行相同；若換行或編碼 bytes 不同，請比較上方版本雜湊。', 'Text lines are identical; compare the version hashes for newline or encoding-byte differences.'),
+    'backup_reviewed': ('已顯示差異。按「繼續回復」後仍需確認，現在尚未寫入。', 'Differences shown. Continue to restore still requires confirmation; nothing has been written.'),
+    'backup_continue': ('繼續回復', 'Continue to restore'),
+    'backup_view_diff': ('檢視差異', 'View differences'),
+    'backup_apply_confirm': ('確認將備份版本 {backup} 寫入 {target}，取代目前版本 {current}？\n目前版本會先建立「回復前」備份，之後仍可撤銷。', 'Write backup version {backup} OVER {target}, replacing current version {current}?\nThe current version will first be backed up as Before restore, allowing undo.'),
+})
 
 SECTIONS = {
     'Discord identity and primary guild': ('登入與識別', 'Identity'),
@@ -224,6 +254,20 @@ ERRORS = {
     'Invalid persona text': '角色草稿含無效文字。',
     'Persona draft is too large': '角色草稿超過 64 KiB。',
 }
+
+
+ERRORS.update({
+    'Backup source or time is unverified; direct restore refused': '備份的來源／建立時間未核實，已拒絕直接回復；可在本機檢視後另行手動匯入，不會猜測來源。',
+    'Backup belongs to a different target': '此備份屬於不同的 Prompt 目標，已拒絕回復；目前檔案未修改。',
+    'Backup metadata or content is invalid': '備份資料或 metadata 無效／完整性不符，已拒絕回復。',
+    'Unsafe backup path': '備份路徑不安全，已拒絕讀寫。',
+    'Unable to create backup safely': '無法安全建立備份，未取代目前檔案。',
+    'Backup changed since preview': '備份已在預覽後變更；請重新檢視差異再決定回復。',
+    'Backup or current version changed since preview': '目前檔案或備份已在預覽後變更；請重新檢視差異再決定回復。',
+    'Unable to preview backup safely': '無法安全預覽此備份；請檢查格式與本機檔案。',
+    'Backup not found': '找不到所選備份；請重新開啟備份清單。',
+    'Unknown backup type': '無法辨識此備份類型。',
+})
 
 
 def text(key, locale='zh-TW', **values):

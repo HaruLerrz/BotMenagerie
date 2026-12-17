@@ -4,7 +4,13 @@ from __future__ import annotations
 import os
 import stat
 import tempfile
+import hashlib
 from pathlib import Path, PureWindowsPath
+
+from .setup_backups import (
+    BackupError, create_backup, discard_created_backup, is_unsafe_link,
+    read_verified_backup,
+)
 
 
 class PromptEditError(ValueError):
@@ -25,12 +31,12 @@ def _location(root: Path, selection: str) -> Path:
             or not name.parts or len(name.parts) > 8):
         raise PromptEditError('Prompt path must stay in the profile directory')
     root = Path(root)
-    if root.is_symlink() or not root.is_dir():
+    if is_unsafe_link(root) or not root.is_dir():
         raise PromptEditError('Expected a regular profile directory')
     current = root
     for part in name.parts:
         current = current / part
-        if current.is_symlink():
+        if is_unsafe_link(current):
             raise PromptEditError('Prompt paths must not use symbolic links')
     return current
 
@@ -63,24 +69,9 @@ def read_current(root: Path, selection: str) -> str:
     return _bytes(_location(root, selection)).decode('utf-8')
 
 
-def _backup_directory(root: Path) -> Path:
-    root = Path(root)
-    private = root / '.env.private'
-    backups = private / 'prompt-backups'
-    try:
-        for folder in (private, backups):
-            folder.mkdir(mode=0o700, exist_ok=True)
-            if folder.is_symlink() or not folder.is_dir():
-                raise PromptEditError('Expected private backup directory')
-            if os.name == 'posix' and stat.S_IMODE(folder.stat().st_mode) & 0o077:
-                raise PromptEditError('Private backup directory permissions too broad')
-        return backups
-    except OSError:
-        raise PromptEditError('Unable to prepare private prompt backup') from None
-
-
 def write_current(root: Path, selection: str, text: str, *,
-                  expected: str | None = None, apply: bool = False) -> Path | None:
+                  expected: str | None = None, apply: bool = False,
+                  reason: str = 'save') -> Path | None:
     """Preview or atomically replace a current prompt, saving a private rollback copy.
 
     No runtime restart is performed. Caller owns confirmation and optional
@@ -101,16 +92,8 @@ def write_current(root: Path, selection: str, text: str, *,
             stream.write(staged)
             stream.flush()
             os.fsync(stream.fileno())
-        folder = _backup_directory(root)
-        backup_fd, backup_name = tempfile.mkstemp(prefix='prompt-backup-', suffix='.txt', dir=folder)
-        backup = Path(backup_name)
+        backup = create_backup(root, 'prompt', selection, previous, reason=reason)
         try:
-            with os.fdopen(backup_fd, 'wb') as stream:
-                if hasattr(os, 'fchmod'):
-                    os.fchmod(stream.fileno(), 0o600)
-                stream.write(previous)
-                stream.flush()
-                os.fsync(stream.fileno())
             if _bytes(path) != previous:
                 raise PromptEditError('Prompt changed before saving')
             # Keep the temporary file owner-only throughout the write/backup.
@@ -120,8 +103,10 @@ def write_current(root: Path, selection: str, text: str, *,
             os.replace(pending, path)
             return backup.relative_to(Path(root))
         except BaseException:
-            backup.unlink(missing_ok=True)
+            discard_created_backup(backup, 'prompt')
             raise
+    except BackupError as exc:
+        raise PromptEditError(str(exc)) from None
     except OSError:
         raise PromptEditError('Unable to save prompt safely') from None
     finally:
@@ -130,18 +115,18 @@ def write_current(root: Path, selection: str, text: str, *,
 
 
 def restore_current(root: Path, selection: str, backup_name: str, *,
-                    expected: str | None = None, apply: bool = False) -> Path | None:
+                    expected: str | None = None, apply: bool = False,
+                    expected_backup_sha256: str | None = None) -> Path | None:
     """Restore a backup created by this editor; back up current text again first."""
-    if (not isinstance(backup_name, str) or '/' in backup_name or '\\' in backup_name
-            or not backup_name.startswith('prompt-backup-')
-            or not backup_name.endswith('.txt')):
-        raise PromptEditError('Expected a prompt backup filename')
-    private = Path(root) / '.env.private'
-    directory = private / 'prompt-backups'
-    if private.is_symlink() or directory.is_symlink() or not directory.is_dir():
-        raise PromptEditError('Prompt backup directory missing')
-    backup = directory / backup_name
-    if backup.is_symlink():
-        raise PromptEditError('Prompt backup must not be a symbolic link')
-    return write_current(root, selection, _bytes(backup).decode('utf-8'),
-                         expected=expected, apply=apply)
+    _location(root, selection)
+    try:
+        payload = read_verified_backup(root, 'prompt', selection, backup_name)
+        if expected_backup_sha256 is not None and hashlib.sha256(payload).hexdigest() != expected_backup_sha256:
+            raise BackupError('Backup changed since preview')
+        text = payload.decode('utf-8')
+        _validate_text(text)
+    except BackupError as exc:
+        raise PromptEditError(str(exc)) from None
+    except UnicodeError:
+        raise PromptEditError('Unable to read UTF-8 prompt file') from None
+    return write_current(root, selection, text, expected=expected, apply=apply, reason='restore')

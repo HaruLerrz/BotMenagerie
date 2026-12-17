@@ -11,6 +11,7 @@ from importlib.resources import files
 from pathlib import Path
 
 from dotenv.parser import parse_stream
+from .setup_backups import BackupError, create_backup, discard_created_backup, is_unsafe_link
 
 
 class SetupError(ValueError):
@@ -180,7 +181,8 @@ def read_env(path: Path) -> EnvDocument | None:
         raise SetupError('Unable to read environment file') from None
 
 
-def save_env(path: Path, staged: bytes, *, original: bytes | None, apply: bool = False) -> Path | None:
+def save_env(path: Path, staged: bytes, *, original: bytes | None, apply: bool = False,
+             reason: str = 'save') -> Path | None:
     """Explicit single-file save. Compare snapshot, private backup, atomic replace.
 
     The compare is optimistic; callers must avoid other concurrent writers.
@@ -189,7 +191,7 @@ def save_env(path: Path, staged: bytes, *, original: bytes | None, apply: bool =
     EnvDocument(staged)
     pending = None
     try:
-        if path.name != '.env' or path.parent.is_symlink() or not path.parent.is_dir():
+        if path.name != '.env' or is_unsafe_link(path.parent) or not path.parent.is_dir():
             raise SetupError('Expected .env in a regular profile directory')
         if _read(path) != original:
             raise SetupError('Environment changed since import')
@@ -202,11 +204,17 @@ def save_env(path: Path, staged: bytes, *, original: bytes | None, apply: bool =
             # Exclusive creation prevents silently replacing a newly created profile.
             os.link(pending, path)
             return None
-        backup = _private_temp(path.parent, '.env.setup-backup-', original)
-        if _read(path) != original:
-            raise SetupError('Environment changed since import')
-        os.replace(pending, path)
-        return backup
+        backup = create_backup(path.parent, 'env', '.env', original, reason=reason)
+        try:
+            if _read(path) != original:
+                raise SetupError('Environment changed since import')
+            os.replace(pending, path)
+            return backup
+        except BaseException:
+            discard_created_backup(backup, 'env')
+            raise
+    except BackupError as exc:
+        raise SetupError(str(exc)) from None
     except OSError:
         raise SetupError('Unable to save environment file safely') from None
     finally:
