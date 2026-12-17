@@ -68,3 +68,9 @@ python -m botmenagerie.setup_wizard prompt-generate < guided-fields.json
 
 `prompt-generate` accepts an object with `role`, `tasks`, `tone`, `rules`, and `language`, outputs a proposed full text and does not alter any file. Use the current-Prompt editor commands above for real activation. If `PROMPT_FILE` selection changes, save the new `.env` selection and reload before editing or restoring its contents, to avoid editing an unselected file.
 
+
+## Container build and first-run wheel distinction
+
+Default `persona.txt` is copied into the Docker **image** at build time. Host-side Prompt changes do not alter a running container until the image is rebuilt and replaced in an authorized deployment. Advanced private prompt mount uses the opt-in `compose.prompt.yaml` and requires UID 10001 readable permissions on the private directory/file. Test those permissions inside an isolated container before opting in; the editor itself does not grant Docker access.
+
+With a wheel installed in a clean working directory, use `botmenagerie init` for a preview and `botmenagerie init --apply` to safely create `.env` and default `persona.txt` using packaged resources; existing files are preserved. Then use the shared wizard to manage them and verify with `botmenagerie check`. Initialization does not log in to Discord or send API calls.

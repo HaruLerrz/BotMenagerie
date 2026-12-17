@@ -21,6 +21,14 @@ Transport is Discord Gateway outbound WebSocket + HTTPS calls to your chosen AI 
 4. After verifying your provider account has API access/budget, run `botmenagerie check`, then `botmenagerie run` or Docker Compose.
 5. Test `/<COMMAND_GROUP> ask`, `reset`, `usage`, and long replies. Test JSON with a trivial object. Model-specific JSON accuracy is not guaranteed.
 
+## How Prompt edits reach the running container
+
+The default Dockerfile executes `COPY --chmod=0444 persona.txt ./persona.txt` during image build, so editing the host `persona.txt` with the setup wizard changes the **next build source only**. To make those changes visible, an owner-approved deployment must rebuild the image (for example, `docker compose up -d --build`) and recreate the container. A plain container restart will continue using the old image copy. Never build/restart a running production bot during an offline wizard test.
+
+For advanced `PROMPT_FILE=.env.private/persona-*.txt`, `compose.prompt.yaml` provides an optional read-only bind mount; the root folder does not enter the default image. The container uses **UID 10001**. A host private directory mode 0700 and file mode 0600 owned by another UID are intentionally unreadable to UID10001. Explicitly configure minimum-privilege directory traversal and file read ACL/ownership before enabling that override, with separate container smoke verification. Keep secrets and backups outside image and Git history.
+
+A wheel-installed instance instead uses `botmenagerie init --apply` in an empty working directory to create its local `.env` and `persona.txt` (no existing file is overwritten). Start/setup separately. This workflow requires no Discord token for initialization.
+
 ## Docker tips
 
 - Set `INSTALL_EXTRAS=all` in `.env` before `docker compose build` when you need Bedrock or Vertex SDK dependencies. The Compose file runs as a non-root user, read-only filesystem, no Linux capabilities, and a named `botmenagerie_data` volume for the SQLite daily request count.
