@@ -68,5 +68,39 @@ class GuildSetupTests(unittest.TestCase):
             self.assertIn('123', (root / '.env').read_text(encoding='utf-8'))
 
 
+
+    def test_cli_guild_import_is_preview_first(self):
+        import io
+        from unittest.mock import patch
+        from botmenagerie.setup_wizard import main
+        template = ('# ── 01 | Servers ──\nGUILDS_JSON=[]\n').encode('utf-8')
+        profile = Profile(template, lambda values, root: parse_guilds(values['GUILDS_JSON']),
+                          frozenset(), guild_validator=parse_guilds)
+        content = '[{"guild_id":123,"mode":"single","channel_ids":[456]}]'
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch('sys.stdin', io.StringIO(content)):
+                self.assertEqual(main(['guild-import', '--root', str(root)], profile=profile), 0)
+            self.assertFalse((root / '.env').exists())
+            with patch('sys.stdin', io.StringIO(content)):
+                self.assertEqual(main(['guild-import', '--root', str(root), '--apply'], profile=profile), 0)
+            self.assertEqual(Session(root, profile).guild_entries()[0]['guild_id'], 123)
+
+    def test_tui_guild_edit_stages_without_saving(self):
+        from unittest.mock import patch
+        from botmenagerie.setup_wizard import terminal_guilds
+        template = ('# ── 01 | Servers ──\nGUILDS_JSON=[]\n').encode('utf-8')
+        profile = Profile(template, lambda values, root: parse_guilds(values['GUILDS_JSON']),
+                          frozenset(), guild_validator=parse_guilds)
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            session = Session(root, profile)
+            with patch('builtins.input', side_effect=['a', '123', 'single', '456',
+                                                      'y', '0', '']):
+                terminal_guilds(session)
+            self.assertEqual(session.guild_entries()[0]['channel_ids'], [456])
+            self.assertFalse((root / '.env').exists())
+
+
 if __name__ == '__main__':
     unittest.main()
