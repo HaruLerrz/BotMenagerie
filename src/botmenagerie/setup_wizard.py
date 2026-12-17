@@ -154,9 +154,14 @@ class Session:
     def set_guilds(self, text):
         self.guild_entries()
         try:
-            read_registry(text, self.profile.guild_validator)
+            entries = read_registry(text, self.profile.guild_validator)
         except GuildEditError as exc:
             raise SetupError(str(exc)) from None
+        if not entries and any(key in self.document.values() for key in (
+                'DISCORD_GUILD_ID', 'DISCORD_CHANNEL_ID', 'CLASS_GUILD_ID',
+                'CLASS_CHANNEL_ID', 'ADDITIONAL_GUILDS_JSON',
+                'GUILD_CHANNEL_POLICIES_JSON')):
+            raise SetupError('Clearing the registry would re-enable legacy routes')
         self.set('GUILDS_JSON', text)
 
     def change_guild(self, *, action, guild_id, mode='single', channel_ids=(),
@@ -172,7 +177,7 @@ class Session:
                                      channel_id=channel_id)
         except GuildEditError as exc:
             raise SetupError(str(exc)) from None
-        self.set('GUILDS_JSON', result)
+        self.set_guilds(result)
 
     def draft(self, **kwargs):
         return draft_persona(**kwargs)
@@ -253,7 +258,9 @@ def terminal(session):
         for i, key in enumerate(keys, 1):
             field = session.fields[key]
             value = session.value(key)
-            state = ('[set]' if value else '[empty]') if field.secret else value or '[unset]'
+            state = ('[set]' if value else '[empty]') if field.secret else (
+                '[configured]' if field.kind in ('guilds', 'json') and value else
+                value or '[unset]')
             print(f'{i:2}  {key}: {state}')
         action = input('Number = edit; g = guilds; r = provider; v = validate; s = save; p = role editor; q = cancel: ').strip()
         if action == 'q':
@@ -301,6 +308,111 @@ def terminal(session):
             print(str(exc))
 
 
+def desktop_guilds(session, root, variable, status):
+    """Manage guild policies locally; commit to .env only via the main Save action."""
+    import tkinter as tk
+    from tkinter import ttk, messagebox
+    try:
+        session.guild_entries()
+        if variable.get() != session.value('GUILDS_JSON'):
+            session.set_guilds(variable.get())
+    except SetupError as exc:
+        status.set(str(exc))
+        return
+
+    dialog = tk.Toplevel(root)
+    dialog.title('Discord servers / 伺服器')
+    dialog.transient(root)
+    dialog.geometry('610x520')
+    frame = ttk.Frame(dialog, padding=10)
+    frame.pack(fill='both', expand=True)
+
+    tree = ttk.Treeview(frame, columns=('mode', 'channels', 'members'), show='headings', height=7)
+    for col, heading in (('mode', 'Mode'), ('channels', 'Channels'), ('members', 'Members')):
+        tree.heading(col, text=heading)
+        tree.column(col, width=120)
+    tree.pack(fill='x')
+    entries = []
+
+    form = ttk.Frame(frame)
+    form.pack(fill='x', pady=(8, 0))
+    values = {}
+    for row_index, (key, hint) in enumerate((
+            ('guild_id', 'Guild ID'),
+            ('mode', 'Mode'),
+            ('channel_ids', 'Channel IDs (comma-separated)'),
+            ('allow_members', 'Allow members'),
+            ('allowed_role_id', 'Allowed role ID (0 = unrestricted)'),
+            ('channel_id', 'Hint channel ID (optional)'))):
+        ttk.Label(form, text=hint).grid(row=row_index, column=0, sticky='w', pady=3)
+        var = tk.StringVar()
+        values[key] = var
+        if key == 'mode':
+            control = ttk.Combobox(form, textvariable=var, values=('single', 'allowlist', 'all', 'denylist'), state='readonly')
+            var.set('single')
+        elif key == 'allow_members':
+            control = ttk.Combobox(form, textvariable=var, values=('true', 'false'), state='readonly')
+            var.set('true')
+        else:
+            control = ttk.Entry(form, textvariable=var)
+        control.grid(row=row_index, column=1, sticky='ew', padx=(10, 0), pady=3)
+    form.columnconfigure(1, weight=1)
+
+    def refresh():
+        nonlocal entries
+        entries = session.guild_entries()
+        tree.delete(*tree.get_children())
+        for index, item in enumerate(entries):
+            tree.insert('', 'end', iid=str(index), values=(
+                item['mode'], len(item['channel_ids']),
+                'yes' if item['allow_members'] else 'no'))
+        status.set('Guild edits staged locally; use the main Save button')
+
+    def select(_event=None):
+        selected = tree.selection()
+        if not selected:
+            return
+        item = entries[int(selected[0])]
+        for key in values:
+            content = item.get(key, '')
+            if key == 'channel_ids':
+                content = ','.join(map(str, content))
+            elif key == 'allow_members':
+                content = 'true' if content else 'false'
+            values[key].set(str(content))
+
+    tree.bind('<<TreeviewSelect>>', select)
+
+    def mutate(action):
+        try:
+            gid = _server_number(values['guild_id'].get())
+            if action == 'remove':
+                if not messagebox.askyesno('Confirm', 'Stage removal of this Discord server?', parent=dialog):
+                    return
+                session.change_guild(action='remove', guild_id=gid)
+            else:
+                channels = values['channel_ids'].get().strip()
+                ids = tuple(_server_number(value) for value in channels.split(',') if value.strip())
+                session.change_guild(
+                    action='upsert', guild_id=gid,
+                    mode=values['mode'].get(), channel_ids=ids,
+                    allow_members=values['allow_members'].get() == 'true',
+                    allowed_role_id=_server_number(values['allowed_role_id'].get().strip() or '0'),
+                    channel_id=_server_number(values['channel_id'].get(), optional=True))
+            variable.set(session.value('GUILDS_JSON'))
+            refresh()
+        except SetupError as exc:
+            status.set(str(exc))
+            messagebox.showerror('Discord server settings', str(exc), parent=dialog)
+
+    buttons = ttk.Frame(frame)
+    buttons.pack(fill='x', pady=10)
+    ttk.Button(buttons, text='Stage add / update', command=lambda: mutate('upsert')).pack(side='left')
+    ttk.Button(buttons, text='Stage removal', command=lambda: mutate('remove')).pack(side='left')
+    ttk.Button(buttons, text='Done (save later)', command=dialog.destroy).pack(side='right')
+    refresh()
+
+
 def desktop(session):
     try:
         import tkinter as tk
@@ -337,9 +449,23 @@ def desktop(session):
         var = tk.StringVar(value=session.value(field.key))
         if field.kind == 'boolean':
             widget = ttk.Combobox(form, textvariable=var, values=('true', 'false', ''), state='readonly')
+        elif field.key == 'PROVIDER' and session.profile.provider_options:
+            widget = ttk.Combobox(form, textvariable=var,
+                                  values=session.profile.provider_options, state='readonly')
+        elif field.kind == 'guilds' and session.profile.guild_validator:
+            row = ttk.Frame(form)
+            row.pack(fill='x')
+            widget = ttk.Entry(row, textvariable=var, state='readonly')
+            widget.pack(side='left', fill='x', expand=True)
+            ttk.Button(row, text='Edit servers',
+                       command=lambda v=var: desktop_guilds(session, root, v, status)).pack(side='left')
         else:
             widget = ttk.Entry(form, textvariable=var, show='*' if field.secret else '')
-        widget.pack(fill='x')
+        if not (field.kind == 'guilds' and session.profile.guild_validator):
+            widget.pack(fill='x')
+        if field.key == 'PROVIDER':
+            ttk.Label(form, text='Select provider; configure MODEL / API_KEY / BASE_URL below. Validate before saving.',
+                      wraplength=360, justify='left').pack(anchor='w')
         if field.help:
             ttk.Label(form, text=field.help, wraplength=360, justify='left').pack(anchor='w')
         widgets[field.key] = var
