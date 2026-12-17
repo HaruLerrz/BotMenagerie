@@ -25,6 +25,11 @@ def read_registry(raw: str, validate: Callable[[str], object]) -> list[dict]:
         if not isinstance(value, list) or len(value) > 34:
             raise ValueError('Invalid registry')
         validate(raw)
+        # Accept the runtime's optional fields without breaking the frontends.
+        for entry in value:
+            entry.setdefault('mode', 'single')
+            entry.setdefault('allow_members', True)
+            entry.setdefault('allowed_role_id', 0)
         return value
     except (ValueError, TypeError, RecursionError, OverflowError):
         raise GuildEditError('Invalid Discord guild registry; no changes staged') from None
@@ -56,6 +61,16 @@ def update_registry(raw: str, validate: Callable[[str], object], *,
             raise GuildEditError('Invalid guild fields; no changes staged')
         entry = {'guild_id': guild_id, 'mode': mode, 'channel_ids': list(channel_ids),
                  'allow_members': allow_members, 'allowed_role_id': allowed_role_id}
+        # Keep an existing hint anchor unless the user explicitly replaces it.
+        # Dropping it could silently change where authorized users are directed.
+        if channel_id is None and location is not None:
+            previous = rows[location]
+            previous_channels = previous['channel_ids']
+            channel_id = previous.get(
+                'channel_id',
+                previous_channels[0] if previous['mode'] in ('single', 'allowlist') else 0)
+        if mode == 'single' and len(channel_ids) == 1:
+            channel_id = channel_ids[0]
         if channel_id is not None:
             entry['channel_id'] = channel_id
         if location is None:
