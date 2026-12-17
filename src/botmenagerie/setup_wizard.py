@@ -352,7 +352,7 @@ def desktop_guilds(session, root, variable, status):
             var.set('single')
         elif key == 'allow_members':
             control = ttk.Combobox(form, textvariable=var, values=('true', 'false'), state='readonly')
-            var.set('true')
+            var.set('false')
         else:
             control = ttk.Entry(form, textvariable=var)
         control.grid(row=row_index, column=1, sticky='ew', padx=(10, 0), pady=3)
