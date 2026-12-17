@@ -97,8 +97,6 @@ def write_current(root: Path, selection: str, text: str, *,
     try:
         fd, filename = tempfile.mkstemp(prefix='.prompt-pending-', dir=path.parent)
         pending = Path(filename)
-        if hasattr(os, 'fchmod'):
-            os.fchmod(fd, stat.S_IMODE(path.stat().st_mode))
         with os.fdopen(fd, 'wb') as stream:
             stream.write(staged)
             stream.flush()
@@ -115,6 +113,10 @@ def write_current(root: Path, selection: str, text: str, *,
                 os.fsync(stream.fileno())
             if _bytes(path) != previous:
                 raise PromptEditError('Prompt changed before saving')
+            # Keep the temporary file owner-only throughout the write/backup.
+            # Restore its original mode only immediately before replacement.
+            if os.name == 'posix':
+                os.chmod(pending, stat.S_IMODE(path.stat().st_mode))
             os.replace(pending, path)
             return backup.relative_to(Path(root))
         except BaseException:
@@ -134,8 +136,9 @@ def restore_current(root: Path, selection: str, backup_name: str, *,
             or not backup_name.startswith('prompt-backup-')
             or not backup_name.endswith('.txt')):
         raise PromptEditError('Expected a prompt backup filename')
-    directory = Path(root) / '.env.private' / 'prompt-backups'
-    if directory.is_symlink() or not directory.is_dir():
+    private = Path(root) / '.env.private'
+    directory = private / 'prompt-backups'
+    if private.is_symlink() or directory.is_symlink() or not directory.is_dir():
         raise PromptEditError('Prompt backup directory missing')
     backup = directory / backup_name
     if backup.is_symlink():
