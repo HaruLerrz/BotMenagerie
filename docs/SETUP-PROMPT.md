@@ -2,11 +2,21 @@
 
 BotMenagerie provides one shared setup service for desktop GUI, terminal TUI, and scriptable CLI. Its operator profile supplies all official setting fields, runtime validation and Discord provider options; Q栗 uses the same shared implementation with a separate profile. None of the setup actions starts a Discord client or calls an AI provider.
 
+## Desktop language / 桌面介面語言
+
+GUI 預設為繁體中文（台灣），尚未建立 `.env` 也適用。頂端的「語言 / Language」可切換「繁體中文」與「English」，包括分頁、欄位說明、Prompt、伺服器設定、備份回復、錯誤、確認及關閉提醒；設定 key、模型 ID 與協定值維持原文。切換會保留未儲存的欄位及 Prompt 編輯，只暫存 canonical `UI_LOCALE`，**按「儲存」後才寫入 `.env`，供下次開啟使用**。缺少必填設定時，請先完成設定再儲存；關閉時可取消捨棄未儲存的變更。
+
+The desktop defaults to Traditional Chinese (`zh-TW`), including a new profile without `.env`. The visible language selector switches the complete desktop to English and preserves unsaved form and Prompt edits. It stages `UI_LOCALE`; **Save** validates and persists it for the next launch. The canonical `UI_LOCALE` field uses the same switch. Keys, model IDs, protocol values and CLI output remain unchanged. TUI/SSH prompts remain English in this release; the GUI language preference does not change model output.
+
+小視窗可使用頂端「設定類別」下拉選單切換所有頁面，也可透過分頁或鍵盤操作。長表單支援捲軸、滑鼠滾輪，以及 Tab 焦點自動捲入可見範圍。Prompt 工具採雙欄多列排列，避免小視窗裁切操作。選擇備份時只顯示檔名，依字母排序，**不代表建立時間**。
+
+At smaller window sizes, the category selector keeps every page reachable alongside the native tabs and keyboard navigation. Long forms support scrollbars, the mouse wheel and automatic reveal of focused fields. Prompt actions wrap into a two-column grid. Backup selection displays filenames only; alphabetical order does not imply creation time.
+
 ## Current Prompt editing
 
 The default running persona is `persona.txt`, selected by `PROMPT_FILE` in `.env`. **Editing the current Prompt does not require creating or activating an additional Prompt file.**
 
-- GUI: open **角色設定 / Prompt**, edit the loaded text, then **Save current + backup**. This saves the actual selected runtime file after confirmation.
+- GUI: open **角色 Prompt** (**Prompt** in English), edit the loaded text, then **儲存並備份** (**Save + backup**). **預覽 / Preview** renders the effective Prompt without writing. **回復 Prompt / Restore Prompt** selects a backup, validates it and creates another backup before restoring the current file. Unsaved Prompt edits must first be saved or discarded. Each write requires confirmation.
 - TUI (SSH): select `p`, choose `e` to edit the existing full text or `g` to generate a guided draft, enter replacement lines, finish with `.save` and explicitly confirm.
 - CLI (offline, from repository root):
 

@@ -60,24 +60,24 @@ class SetupUIRealTests(unittest.TestCase):
                         def button(w, label):
                             return next(x for x in descendants(w)
                                         if isinstance(x, ttk.Button) and x.cget('text') == label)
-                        button(self, 'Edit servers').invoke()
+                        button(self, '編輯伺服器').invoke()
                         dialog = next(x for x in descendants(self) if isinstance(x, tk.Toplevel))
                         tree = next(x for x in descendants(dialog) if isinstance(x, ttk.Treeview))
                         assert tuple(tree['columns']) == ('guild_id','mode','channels','members')
                         inputs = [x for x in descendants(dialog) if isinstance(x, ttk.Entry)]
                         for field, value in enumerate(['123','single','456','false','0','456']):
                             self.setvar(inputs[field].cget('textvariable'), value)
-                        button(dialog, 'Stage add / update').invoke()
+                        button(dialog, '暫存新增／更新').invoke()
                         assert not (root / '.env').exists()
                         assert tree.item(tree.get_children()[0], 'values')[0] == '123'
-                        button(dialog, 'Done (save later)').invoke()
-                        button(self, 'Save').invoke()
+                        button(dialog, '完成，稍後儲存').invoke()
+                        button(self, '儲存').invoke()
                         assert Session(root, p).guild_entries()[0]['allow_members'] is False
                         result.append('PASS')
                     except BaseException as exc:
                         result.append(repr(exc))
                     self.destroy()
-            with patch.object(tk, 'Tk', ControlledTk), patch.object(messagebox, 'askyesno', return_value=True):
+            with patch.object(tk, 'Tk', ControlledTk), patch('botmenagerie.setup_wizard._gui_confirm', return_value=True):
                 desktop(session)
             self.assertEqual(result, ['PASS'])
 

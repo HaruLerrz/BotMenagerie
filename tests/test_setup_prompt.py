@@ -19,7 +19,7 @@ class PromptFileTests(unittest.TestCase):
     def test_preview_save_backup_and_restore(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / 'system_prompt.txt').write_text('Q栗 original\n', encoding='utf-8')
+            (root / 'system_prompt.txt').write_bytes('Q栗 original\n'.encode('utf-8'))
             self.assertIsNone(write_current(root, 'system_prompt.txt', 'Q栗 edited\n',
                                             expected='Q栗 original\n'))
             self.assertEqual(read_current(root, 'system_prompt.txt'), 'Q栗 original\n')
@@ -31,6 +31,32 @@ class PromptFileTests(unittest.TestCase):
                                           expected='Q栗 edited\n', apply=True)
             self.assertTrue((root / next_backup).exists())
             self.assertEqual(read_current(root, 'system_prompt.txt'), 'Q栗 original\n')
+
+    def test_crlf_prompt_roundtrip_keeps_exact_backup_bytes(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / 'system_prompt.txt'
+            original = 'Q栗 original\r\nsecond line\r\n'.encode('utf-8')
+            edited = 'Q栗 edited\r\nsecond line\r\n'
+            target.write_bytes(original)
+            snapshot = read_current(root, 'system_prompt.txt')
+            self.assertEqual(snapshot.encode('utf-8'), original)
+            self.assertIsNone(write_current(root, 'system_prompt.txt', edited,
+                                            expected=snapshot))
+            self.assertEqual(target.read_bytes(), original)
+            backup = write_current(root, 'system_prompt.txt', edited,
+                                   expected=snapshot, apply=True)
+            self.assertEqual((root / backup).read_bytes(), original)
+            self.assertEqual(target.read_bytes(), edited.encode('utf-8'))
+            restore_current(root, 'system_prompt.txt', backup.name,
+                            expected=edited, apply=True)
+            self.assertEqual(target.read_bytes(), original)
+            # A newline-only external edit is still a stale byte revision.
+            target.write_bytes(original.replace(b'\r\n', b'\n'))
+            with self.assertRaises(PromptEditError):
+                write_current(root, 'system_prompt.txt', edited,
+                              expected=snapshot, apply=True)
+            self.assertEqual(target.read_bytes(), original.replace(b'\r\n', b'\n'))
 
     def test_refuse_stale_revision(self):
         with TemporaryDirectory() as directory:

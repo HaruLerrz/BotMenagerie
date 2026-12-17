@@ -409,43 +409,168 @@ def terminal(session):
             print(str(exc))
 
 
-def desktop_guilds(session, root, variable, status):
-    """Manage guild policies locally; commit to .env only via the main Save action."""
+def _gui_existing_modal(parent):
+    dialog = getattr(parent, '_setup_modal', None)
+    if dialog is not None and dialog.winfo_exists():
+        dialog.lift()
+        dialog.focus_lastfor().focus_set()
+        return True
+    return False
+
+
+def _gui_wait_modal(dialog, parent, focus):
+    """Show one centered, bounded dialog without a flash at the screen origin."""
+    dialog.update_idletasks()
+    width = max(dialog.winfo_reqwidth(), dialog.minsize()[0])
+    height = max(dialog.winfo_reqheight(), dialog.minsize()[1])
+    screen_x, screen_y = parent.winfo_vrootx(), parent.winfo_vrooty()
+    screen_width, screen_height = parent.winfo_vrootwidth(), parent.winfo_vrootheight()
+    x = parent.winfo_rootx() + (parent.winfo_width() - width) // 2
+    y = parent.winfo_rooty() + (parent.winfo_height() - height) // 2
+    x = max(screen_x, min(x, screen_x + screen_width - width - 12))
+    y = max(screen_y, min(y, screen_y + screen_height - height - 40))
+    dialog.geometry(f'{width}x{height}+{x}+{y}')
+    parent._setup_modal = dialog
+    try:
+        dialog.deiconify()
+        dialog.wait_visibility()
+        dialog.grab_set()
+        focus.focus_set()
+        dialog.wait_window()
+    finally:
+        if getattr(parent, '_setup_modal', None) is dialog:
+            parent._setup_modal = None
+
+
+def _gui_confirm(parent, title, message, locale):
+    """Localized app buttons, independent of the Windows display language."""
     import tkinter as tk
-    from tkinter import ttk, messagebox
+    from tkinter import ttk
+    from .setup_i18n import text
+    if _gui_existing_modal(parent):
+        return False
+    dialog = tk.Toplevel(parent)
+    dialog.withdraw()
+    dialog.title(title)
+    dialog.transient(parent)
+    dialog.resizable(False, False)
+    result = [False]
+    ttk.Label(dialog, text=message, wraplength=400, padding=14, justify='left').pack(fill='x')
+    buttons = ttk.Frame(dialog, padding=(14, 0, 14, 14))
+    buttons.pack(fill='x')
+    def finish(value):
+        result[0] = value
+        dialog.destroy()
+    cancel = ttk.Button(buttons, text=text('cancel', locale), command=lambda: finish(False))
+    cancel.pack(side='right')
+    ttk.Button(buttons, text=text('yes', locale), command=lambda: finish(True)).pack(side='right', padx=8)
+    dialog.protocol('WM_DELETE_WINDOW', lambda: finish(False))
+    dialog.bind('<Escape>', lambda e: finish(False))
+    _gui_wait_modal(dialog, parent, cancel)
+    return result[0]
+
+
+def _gui_backup_choice(parent, title, names, locale):
+    import tkinter as tk
+    from tkinter import ttk
+    from .setup_i18n import text
+    if _gui_existing_modal(parent):
+        return None
+    dialog = tk.Toplevel(parent)
+    dialog.withdraw()
+    dialog.title(title)
+    dialog.transient(parent)
+    dialog.minsize(380, 140)
+    result = [None]
+    ttk.Label(dialog, text=text('choose_backup', locale), wraplength=410,
+              padding=12, justify='left').pack(fill='x')
+    choice = tk.StringVar(value=names[0])
+    combo = ttk.Combobox(dialog, textvariable=choice, values=names, state='readonly', width=48)
+    combo.pack(fill='x', padx=12)
+    buttons = ttk.Frame(dialog, padding=12)
+    buttons.pack(fill='x')
+    def finish(value):
+        result[0] = value
+        dialog.destroy()
+    ttk.Button(buttons, text=text('cancel', locale), command=lambda: finish(None)).pack(side='right')
+    ttk.Button(buttons, text=text('yes', locale), command=lambda: finish(choice.get())).pack(side='right', padx=8)
+    dialog.protocol('WM_DELETE_WINDOW', lambda: finish(None))
+    dialog.bind('<Escape>', lambda e: finish(None))
+    _gui_wait_modal(dialog, parent, combo)
+    return result[0]
+
+
+def _scroll_form(parent):
+    """Native scrollbars, wheel scrolling and focus reveal for long forms."""
+    import tkinter as tk
+    from tkinter import ttk
+    canvas = tk.Canvas(parent, highlightthickness=0)
+    bar = ttk.Scrollbar(parent, orient='vertical', command=canvas.yview)
+    canvas.configure(yscrollcommand=bar.set)
+    bar.pack(side='right', fill='y')
+    canvas.pack(side='left', fill='both', expand=True)
+    form = ttk.Frame(canvas, padding=8)
+    window = canvas.create_window((0, 0), window=form, anchor='nw')
+    form.bind('<Configure>', lambda e: canvas.configure(scrollregion=canvas.bbox('all')))
+    canvas.bind('<Configure>', lambda e: canvas.itemconfigure(window, width=e.width))
+    def wheel(event):
+        # Combobox popups and Text widgets keep their own scrolling behavior.
+        if isinstance(event.widget, (ttk.Combobox, tk.Text)):
+            return
+        units = -1 if getattr(event, 'num', 0) == 4 else 1 if getattr(event, 'num', 0) == 5 else -int(event.delta / 120 or (1 if event.delta > 0 else -1))
+        canvas.yview_scroll(units * 3, 'units')
+        return 'break'
+    def bind_children(widget):
+        widget.bind('<MouseWheel>', wheel, add='+')
+        widget.bind('<Button-4>', wheel, add='+')
+        widget.bind('<Button-5>', wheel, add='+')
+        for child in widget.winfo_children():
+            bind_children(child)
+    def reveal(event):
+        canvas.update_idletasks()
+        y = event.widget.winfo_rooty() - form.winfo_rooty()
+        visible_top = canvas.canvasy(0)
+        height = canvas.winfo_height()
+        if y < visible_top or y + event.widget.winfo_height() > visible_top + height:
+            canvas.yview_moveto(max(0, y - 30) / max(1, form.winfo_height()))
+    return form, canvas, bind_children, reveal
+
+
+def desktop_guilds(session, root, variable, status, locale=None):
+    """Manage guild policies locally; commit to .env only via main Save."""
+    import tkinter as tk
+    from tkinter import ttk
+    from .setup_i18n import text, error_message
+    locale = locale or ('en' if session.value('UI_LOCALE') == 'en' else 'zh-TW')
+    t = lambda key, **v: text(key, locale, **v)
     try:
         session.guild_entries()
         if variable.get() != session.value('GUILDS_JSON'):
             session.set_guilds(variable.get())
     except SetupError as exc:
-        status.set(str(exc))
+        status.set(error_message(exc, locale))
         return
-
     dialog = tk.Toplevel(root)
-    dialog.title('Discord servers / 伺服器')
+    dialog.title(t('guild_title'))
     dialog.transient(root)
     dialog.geometry('610x520')
-    frame = ttk.Frame(dialog, padding=10)
-    frame.pack(fill='both', expand=True)
-
-    tree = ttk.Treeview(frame, columns=('guild_id', 'mode', 'channels', 'members'), show='headings', height=7)
-    for col, heading in (('guild_id', 'Guild ID'), ('mode', 'Mode'), ('channels', 'Channels'), ('members', 'Members')):
-        tree.heading(col, text=heading)
-        tree.column(col, width=120)
+    dialog.minsize(440, 320)
+    buttons = ttk.Frame(dialog, padding=10)
+    buttons.pack(side='bottom', fill='x')
+    body = ttk.Frame(dialog)
+    body.pack(fill='both', expand=True)
+    frame, canvas, bind_scroll, reveal = _scroll_form(body)
+    tree = ttk.Treeview(frame, columns=('guild_id', 'mode', 'channels', 'members'), show='headings', height=5)
+    for col in ('guild_id', 'mode', 'channels', 'members'):
+        tree.heading(col, text=t(col))
+        tree.column(col, width=90, minwidth=55)
     tree.pack(fill='x')
     entries = []
-
     form = ttk.Frame(frame)
     form.pack(fill='x', pady=(8, 0))
     values = {}
-    for row_index, (key, hint) in enumerate((
-            ('guild_id', 'Guild ID'),
-            ('mode', 'Mode'),
-            ('channel_ids', 'Channel IDs (comma-separated)'),
-            ('allow_members', 'Allow members'),
-            ('allowed_role_id', 'Allowed role ID (0 = unrestricted)'),
-            ('channel_id', 'Hint channel ID (optional)'))):
-        ttk.Label(form, text=hint).grid(row=row_index, column=0, sticky='w', pady=3)
+    for index, key in enumerate(('guild_id', 'mode', 'channel_ids', 'allow_members', 'allowed_role_id', 'channel_id')):
+        ttk.Label(form, text=t(key), wraplength=180, justify='left').grid(row=index, column=0, sticky='w', pady=4)
         var = tk.StringVar()
         values[key] = var
         if key == 'mode':
@@ -456,225 +581,343 @@ def desktop_guilds(session, root, variable, status):
             var.set('false')
         else:
             control = ttk.Entry(form, textvariable=var)
-        control.grid(row=row_index, column=1, sticky='ew', padx=(10, 0), pady=3)
+        control.grid(row=index, column=1, sticky='ew', padx=(10, 0), pady=4)
+        control.bind('<FocusIn>', reveal, add='+')
     form.columnconfigure(1, weight=1)
-
+    local_status = tk.StringVar()
+    ttk.Label(frame, textvariable=local_status, wraplength=390, justify='left').pack(fill='x', pady=8)
     def refresh():
         nonlocal entries
         entries = session.guild_entries()
         tree.delete(*tree.get_children())
         for index, item in enumerate(entries):
-            tree.insert('', 'end', iid=str(index), values=(
-                str(item['guild_id']), item['mode'], len(item['channel_ids']),
-                'yes' if item['allow_members'] else 'no'))
-        status.set('Guild edits staged locally; use the main Save button')
-
+            tree.insert('', 'end', iid=str(index), values=(str(item['guild_id']), item['mode'],
+                len(item['channel_ids']), t('member_yes' if item['allow_members'] else 'member_no')))
     def select(_event=None):
         selected = tree.selection()
         if not selected:
             return
         item = entries[int(selected[0])]
-        for key in values:
+        for key, var in values.items():
             content = item.get(key, '')
             if key == 'channel_ids':
                 content = ','.join(map(str, content))
             elif key == 'allow_members':
                 content = 'true' if content else 'false'
-            values[key].set(str(content))
-
+            var.set(str(content))
     tree.bind('<<TreeviewSelect>>', select)
-
     def mutate(action):
         try:
             gid = _server_number(values['guild_id'].get())
             if action == 'remove':
-                if not messagebox.askyesno('Confirm', 'Stage removal of this Discord server?', parent=dialog):
+                if not _gui_confirm(dialog, t('confirm'), t('remove_guild_confirm'), locale):
                     return
                 session.change_guild(action='remove', guild_id=gid)
             else:
-                channels = values['channel_ids'].get().strip()
-                ids = tuple(_server_number(value) for value in channels.split(',') if value.strip())
-                session.change_guild(
-                    action='upsert', guild_id=gid,
-                    mode=values['mode'].get(), channel_ids=ids,
+                ids = tuple(_server_number(v) for v in values['channel_ids'].get().split(',') if v.strip())
+                session.change_guild(action='upsert', guild_id=gid, mode=values['mode'].get(), channel_ids=ids,
                     allow_members=values['allow_members'].get() == 'true',
                     allowed_role_id=_server_number(values['allowed_role_id'].get().strip() or '0'),
                     channel_id=_server_number(values['channel_id'].get(), optional=True))
             variable.set(session.value('GUILDS_JSON'))
             refresh()
+            local_status.set(t('guild_staged'))
+            status.set(t('guild_staged'))
         except SetupError as exc:
-            status.set(str(exc))
-            messagebox.showerror('Discord server settings', str(exc), parent=dialog)
-
-    buttons = ttk.Frame(frame)
-    buttons.pack(fill='x', pady=10)
-    ttk.Button(buttons, text='Stage add / update', command=lambda: mutate('upsert')).pack(side='left')
-    ttk.Button(buttons, text='Stage removal', command=lambda: mutate('remove')).pack(side='left')
-    ttk.Button(buttons, text='Done (save later)', command=dialog.destroy).pack(side='right')
+            local_status.set(error_message(exc, locale))
+            status.set(error_message(exc, locale))
+    ttk.Button(buttons, text=t('stage_guild'), command=lambda: mutate('upsert')).grid(row=0, column=0, sticky='ew', padx=2)
+    ttk.Button(buttons, text=t('remove_guild'), command=lambda: mutate('remove')).grid(row=0, column=1, sticky='ew', padx=2)
+    ttk.Button(buttons, text=t('done'), command=dialog.destroy).grid(row=1, column=0, columnspan=2, sticky='ew', pady=(6, 0))
+    buttons.columnconfigure((0, 1), weight=1)
     refresh()
+    bind_scroll(frame)
 
 
 def desktop(session):
+    from .setup_i18n import LANGUAGES, text, section, field_help, error_message
     try:
         import tkinter as tk
-        from tkinter import ttk, messagebox
+        from tkinter import ttk
         root = tk.Tk()
     except (ImportError, RuntimeError):
         raise SetupError('Desktop UI unavailable; use setup-tui') from None
     except Exception:
         raise SetupError('Unable to open desktop UI; use setup-tui') from None
-    root.title('Bot configuration / 班寵設定')
-    root.geometry('780x620')
-    root.minsize(420, 320)
-    status = tk.StringVar(value='Local setup / 本機設定')
-    book = ttk.Notebook(root)
-    book.pack(fill='both', expand=True, padx=10, pady=10)
-    sections = {}
+    locale = 'en' if session.value('UI_LOCALE') == 'en' else 'zh-TW'
+    t = lambda key, **v: text(key, locale, **v)
+    root.geometry('780x660')
+    root.minsize(440, 360)
+    bindings = []
     widgets = {}
+    status = tk.StringVar()
+    def label(parent, key, **options):
+        widget = ttk.Label(parent, text=t(key), **options)
+        bindings.append(lambda w=widget, k=key: w.configure(text=t(k)))
+        return widget
+    def button(parent, key, command):
+        widget = ttk.Button(parent, text=t(key), command=command)
+        bindings.append(lambda w=widget, k=key: w.configure(text=t(k)))
+        return widget
+    header = ttk.Frame(root, padding=(10, 8))
+    header.pack(fill='x')
+    ttk.Label(header, text='語言 / Language').grid(row=0, column=0, sticky='w')
+    language = tk.StringVar(value=next(k for k, v in LANGUAGES.items() if v == locale))
+    language_box = ttk.Combobox(header, textvariable=language, values=tuple(LANGUAGES), state='readonly', width=15)
+    language_box.grid(row=0, column=1, sticky='e')
+    label(header, 'category').grid(row=1, column=0, sticky='w', pady=(6, 0))
+    category = tk.StringVar()
+    category_box = ttk.Combobox(header, textvariable=category, state='readonly')
+    category_box.grid(row=1, column=1, sticky='ew', pady=(6, 0))
+    header.columnconfigure(1, weight=1)
+    footer = ttk.Frame(root, padding=8)
+    footer.pack(side='bottom', fill='x')
+    status_label = ttk.Label(footer, textvariable=status, wraplength=400, justify='left')
+    status_label.pack(fill='x', pady=(0, 5))
+    actions = ttk.Frame(footer)
+    actions.pack(fill='x')
+    book = ttk.Notebook(root)
+    book.enable_traversal()
+    book.pack(fill='both', expand=True, padx=10, pady=(0, 5))
+    sections, tabs, forms = {}, [], []
     for field in session.fields.values():
         if field.section not in sections:
             page = ttk.Frame(book)
-            book.add(page, text=field.section)
-            canvas = tk.Canvas(page, highlightthickness=0)
-            bar = ttk.Scrollbar(page, orient='vertical', command=canvas.yview)
-            canvas.configure(yscrollcommand=bar.set)
-            bar.pack(side='right', fill='y')
-            canvas.pack(side='left', fill='both', expand=True)
-            form = ttk.Frame(canvas, padding=8)
-            window = canvas.create_window((0, 0), window=form, anchor='nw')
-            form.bind('<Configure>', lambda e, c=canvas: c.configure(scrollregion=c.bbox('all')))
-            canvas.bind('<Configure>', lambda e, c=canvas, w=window: c.itemconfigure(w, width=e.width))
-            sections[field.section] = form
-        form = sections[field.section]
+            book.add(page, text=section(field.section, locale))
+            form, canvas, bind_scroll, reveal = _scroll_form(page)
+            sections[field.section] = (form, reveal)
+            tabs.append((page, field.section))
+            forms.append((form, bind_scroll))
+        form, reveal = sections[field.section]
         ttk.Label(form, text=field.key).pack(anchor='w', pady=(9, 2))
         var = tk.StringVar(value=session.value(field.key))
-        if field.kind == 'boolean':
+        if field.key == 'UI_LOCALE':
+            widget = ttk.Combobox(form, textvariable=var, values=('zh-TW', 'en'), state='readonly')
+            widget.bind('<<ComboboxSelected>>', lambda e, v=var: change_locale(v.get()))
+        elif field.kind == 'boolean':
             widget = ttk.Combobox(form, textvariable=var, values=('true', 'false', ''), state='readonly')
         elif field.key == 'PROVIDER' and session.profile.provider_options:
-            widget = ttk.Combobox(form, textvariable=var,
-                                  values=session.profile.provider_options, state='readonly')
+            widget = ttk.Combobox(form, textvariable=var, values=session.profile.provider_options, state='readonly')
         elif field.kind == 'guilds' and session.profile.guild_validator:
             row = ttk.Frame(form)
             row.pack(fill='x')
             widget = ttk.Entry(row, textvariable=var, state='readonly')
             widget.pack(side='left', fill='x', expand=True)
-            ttk.Button(row, text='Edit servers',
-                       command=lambda v=var: desktop_guilds(session, root, v, status)).pack(side='left')
+            button(row, 'edit_servers', lambda v=var: desktop_guilds(session, root, v, status, locale)).pack(side='left')
         else:
             widget = ttk.Entry(form, textvariable=var, show='*' if field.secret else '')
         if not (field.kind == 'guilds' and session.profile.guild_validator):
             widget.pack(fill='x')
-        if field.key == 'PROVIDER':
-            ttk.Label(form, text='Select provider; configure MODEL / API_KEY / BASE_URL below. Validate before saving.',
-                      wraplength=360, justify='left').pack(anchor='w')
-        if field.help:
-            ttk.Label(form, text=field.help, wraplength=360, justify='left').pack(anchor='w')
+        widget.bind('<FocusIn>', reveal, add='+')
+        help_label = ttk.Label(form, text=field_help(field, locale), wraplength=360, justify='left')
+        help_label.pack(fill='x')
+        bindings.append(lambda w=help_label, f=field: w.configure(text=field_help(f, locale)))
+        if field.key in ('PROVIDER', 'ONEMIN_MODEL'):
+            label(form, 'provider_help' if field.key == 'PROVIDER' else 'qli_provider_help', wraplength=360, justify='left').pack(fill='x')
         widgets[field.key] = var
-    page = ttk.Frame(book, padding=10)
-    book.add(page, text='角色設定 / Prompt')
-    editor = tk.Text(page, wrap='word', height=10)
-    editor.pack(fill='both', expand=True)
+    prompt_page = ttk.Frame(book)
+    book.add(prompt_page, text=t('prompt'))
+    tabs.append((prompt_page, None))
+    form, canvas, bind_scroll, reveal = _scroll_form(prompt_page)
+    editor = tk.Text(form, wrap='word', height=9, undo=True)
+    editor.pack(fill='x')
+    editor.bind('<FocusIn>', reveal, add='+')
     fields = {}
     for key in ('role', 'tasks', 'tone', 'rules', 'language'):
-        row = ttk.Frame(page)
-        row.pack(fill='x')
-        ttk.Label(row, text=key, width=10).pack(side='left')
+        row = ttk.Frame(form)
+        row.pack(fill='x', pady=2)
+        label(row, key, width=18).pack(side='left')
         var = tk.StringVar()
-        ttk.Entry(row, textvariable=var).pack(side='left', fill='x', expand=True)
+        entry = ttk.Entry(row, textvariable=var)
+        entry.pack(side='left', fill='x', expand=True)
+        entry.bind('<FocusIn>', reveal, add='+')
         fields[key] = var
-    def draft():
-        if editor.get('1.0', 'end-1c') != (session._prompt_snapshot or '') and not messagebox.askyesno('Prompt', 'Replace unsaved edits?'):
-            return
-        editor.delete('1.0', 'end')
-        editor.insert('1.0', session.draft(**{k: v.get() for k, v in fields.items()}))
-    tools = ttk.Frame(page)
-    tools.pack(fill='x')
-    ttk.Button(tools, text='Generate draft', command=draft).pack(side='left')
-    def load_prompt():
-        try:
-            if (editor.get('1.0', 'end-1c') != (session._prompt_snapshot or '')
-                    and not messagebox.askyesno('Prompt', 'Discard unsaved Prompt edits?')):
-                return
-            collect()
-            text = session.read_prompt()
-            editor.delete('1.0', 'end')
-            editor.insert('1.0', text)
-            status.set('Loaded current Prompt; no file changed')
-        except SetupError as exc:
-            status.set(str(exc))
-    def save_current_prompt():
-        try:
-            collect()
-            value = editor.get('1.0', 'end-1c')
-            session.save_prompt(value, apply=False)
-            if messagebox.askyesno('Prompt', 'Create backup and replace the current Prompt file? Restart is separate.'):
-                backup = session.save_prompt(value, apply=True)
-                status.set('Current Prompt saved; backup: ' + str(backup or '(unchanged)'))
-        except SetupError as exc:
-            status.set(str(exc))
-    def export_prompt():
-        try:
-            path = session.export_prompt(editor.get('1.0', 'end-1c'))
-            status.set('Local draft exported (not activated): ' + str(path))
-        except SetupError as exc:
-            status.set(str(exc))
-    ttk.Button(tools, text='Reload current', command=load_prompt).pack(side='left')
-    ttk.Button(tools, text='Save current + backup', command=save_current_prompt).pack(side='left')
-    ttk.Button(tools, text='Export draft', command=export_prompt).pack(side='left')
+    tools = ttk.Frame(form)
+    tools.pack(fill='x', pady=6)
     def collect():
         for key, var in widgets.items():
             if var.get() != session.value(key):
                 session.set(key, var.get())
+        # Returning a field to its original value must not leave a phantom edit
+        # that later blocks configuration restoration.
+        original = session.document.values()
+        for key in tuple(session.changes):
+            if session.changes[key] == original.get(key, ''):
+                del session.changes[key]
+    def prompt_dirty():
+        return editor.get('1.0', 'end-1c') != (session._prompt_snapshot or '')
+    def confirm(key, **values):
+        return _gui_confirm(root, t('confirm'), t(key, **values), locale)
+    def fail(exc):
+        status.set(error_message(exc, locale))
+    def set_editor(value):
+        editor.delete('1.0', 'end')
+        editor.insert('1.0', value)
+    def draft():
+        try:
+            if prompt_dirty() and not confirm('replace_draft'):
+                return
+            set_editor(session.draft(**{k: v.get() for k, v in fields.items()}, locale=locale))
+        except ValueError as exc:
+            fail(exc)
+    def load_prompt(ask=True):
+        try:
+            if ask and prompt_dirty() and not confirm('discard_prompt'):
+                return
+            collect()
+            set_editor(session.read_prompt())
+            status.set(t('loaded'))
+        except SetupError as exc:
+            fail(exc)
+    def save_prompt():
+        try:
+            collect()
+            value = editor.get('1.0', 'end-1c')
+            session.save_prompt(value, apply=False)
+            if confirm('replace_prompt'):
+                backup = session.save_prompt(value, apply=True)
+                status.set(t('prompt_saved', backup=backup or t('unchanged')))
+        except SetupError as exc:
+            fail(exc)
+    def preview():
+        try:
+            collect()
+            rendered = session.preview_prompt(editor.get('1.0', 'end-1c'))
+        except SetupError as exc:
+            fail(exc)
+            return
+        dialog = tk.Toplevel(root)
+        dialog.title(t('preview'))
+        dialog.transient(root)
+        dialog.geometry('600x440')
+        view = tk.Text(dialog, wrap='word')
+        scroll = ttk.Scrollbar(dialog, command=view.yview)
+        view.configure(yscrollcommand=scroll.set)
+        ttk.Button(dialog, text=t('close'), command=dialog.destroy).pack(side='bottom', fill='x')
+        scroll.pack(side='right', fill='y')
+        view.pack(fill='both', expand=True)
+        view.insert('1.0', rendered)
+        view.configure(state='disabled')
+    def restore_prompt():
+        try:
+            collect()
+            if prompt_dirty():
+                raise SetupError('Save or discard unsaved edits before restoring')
+            private = session.root / '.env.private'
+            directory = private / 'prompt-backups'
+            names = () if private.is_symlink() or directory.is_symlink() else tuple(sorted(
+                p.name for p in directory.glob('prompt-backup-*.txt') if p.is_file() and not p.is_symlink()))
+            if not names:
+                status.set(t('no_prompt_backups'))
+                return
+            filename = _gui_backup_choice(root, t('restore_prompt'), names, locale)
+            if filename:
+                session.restore_prompt(filename, apply=False)
+                if confirm('restore_prompt_confirm'):
+                    backup = session.restore_prompt(filename, apply=True)
+                    set_editor(session._prompt_snapshot)
+                    status.set(t('prompt_restored', backup=backup or t('unchanged')))
+        except (SetupError, OSError) as exc:
+            fail(exc)
+    def export():
+        try:
+            path = session.export_prompt(editor.get('1.0', 'end-1c'))
+            status.set(t('draft_exported', path=path))
+        except SetupError as exc:
+            fail(exc)
+    for index, (key, command) in enumerate((('draft', draft), ('reload', load_prompt), ('preview', preview),
+            ('save_prompt', save_prompt), ('restore_prompt', restore_prompt), ('export', export))):
+        button(tools, key, command).grid(row=index // 2, column=index % 2, sticky='ew', padx=2, pady=2)
+    tools.columnconfigure((0, 1), weight=1)
+    def translate():
+        product = session.profile.fixed_name or 'BotMenagerie'
+        root.title(t('fixed_title' if session.profile.fixed_name else 'title', product=product))
+        for update in bindings:
+            update()
+        names = [section(name, locale) if name is not None else t('prompt') for _, name in tabs]
+        for (page, _), name in zip(tabs, names):
+            book.tab(page, text=name)
+        category_box.configure(values=names)
+        category.set(names[book.index(book.select())])
+    def change_locale(code):
+        nonlocal locale
+        locale = code
+        if 'UI_LOCALE' in widgets:
+            widgets['UI_LOCALE'].set(code)
+            if code != session.value('UI_LOCALE'):
+                session.set('UI_LOCALE', code)
+        language.set(next(k for k, v in LANGUAGES.items() if v == code))
+        translate()
+        status.set(t('language_pending' if 'UI_LOCALE' in widgets else 'language_transient'))
+    language_box.bind('<<ComboboxSelected>>', lambda e: change_locale(LANGUAGES[language.get()]))
+    def select_category(_event=None):
+        book.select(category_box.current())
+    category_box.bind('<<ComboboxSelected>>', select_category)
+    book.bind('<<NotebookTabChanged>>', lambda e: category_box.current(book.index(book.select())))
     def perform(save=False):
         try:
             collect()
             session.validate()
-            if save and messagebox.askyesno('Save', 'Save .env?\n' + ', '.join(session.preview())):
+            if save and confirm('save_env_confirm', keys=', '.join(session.preview()) or t('none')):
                 session.save(apply=True)
-                status.set('Saved / 已儲存')
-            else:
-                status.set('Valid / 驗證通過')
+                status.set(t('saved'))
+            elif not save:
+                status.set(t('valid'))
         except SetupError as exc:
-            status.set(str(exc))
-    def restore_configuration_gui():
+            fail(exc)
+    def restore_configuration():
         try:
-            from tkinter import simpledialog
+            collect()
+            if (any(var.get() != session.value(key) for key, var in widgets.items())
+                    or session.preview() or prompt_dirty()):
+                raise SetupError('Save or discard unsaved edits before restoring')
             names = session.configuration_backups()
             if not names:
-                status.set('No local configuration backups found')
+                status.set(t('no_env_backups'))
                 return
-            if (any(var.get() != session.value(key) for key, var in widgets.items())
-                    or session.changes
-                    or editor.get('1.0', 'end-1c') != (session._prompt_snapshot or '')):
-                raise SetupError('Save or discard unsaved edits before restoring')
-            filename = simpledialog.askstring(
-                'Restore .env', 'Available backup filenames:\n' + '\n'.join(names[-8:]) +
-                '\nEnter the exact filename:', parent=root, initialvalue=names[-1])
-            if not filename:
-                return
-            session.restore_configuration(filename, apply=False)
-            if messagebox.askyesno('Restore .env', 'Restore this configuration? Current .env will be backed up.'):
-                result = session.restore_configuration(filename, apply=True)
-                for key, var in widgets.items():
-                    var.set(session.value(key))
-                load_prompt()
-                status.set('Configuration restored; prior .env backup: ' + str(result))
+            filename = _gui_backup_choice(root, t('restore_env'), names, locale)
+            if filename:
+                session.restore_configuration(filename, apply=False)
+                if confirm('restore_env_confirm'):
+                    backup = session.restore_configuration(filename, apply=True)
+                    for key, var in widgets.items():
+                        var.set(session.value(key))
+                    restored_locale = 'en' if session.value('UI_LOCALE') == 'en' else 'zh-TW'
+                    change_locale(restored_locale)
+                    load_prompt(ask=False)
+                    status.set(t('env_restored', backup=backup or t('unchanged')))
         except SetupError as exc:
-            status.set(str(exc))
+            fail(exc)
     def close():
         dirty = (any(var.get() != session.document.values().get(key, '') for key, var in widgets.items())
-                 or editor.get('1.0', 'end-1c') != (session._prompt_snapshot or ''))
-        if not dirty or messagebox.askyesno('Close', 'Discard unsaved configuration or Prompt edits?'):
+                 or bool(session.preview()) or prompt_dirty())
+        if not dirty or confirm('discard_close'):
             root.destroy()
-    footer = ttk.Frame(root, padding=8)
-    footer.pack(fill='x')
-    ttk.Label(footer, textvariable=status).pack(side='left', fill='x', expand=True)
-    ttk.Button(footer, text='Validate', command=perform).pack(side='right')
-    ttk.Button(footer, text='Save', command=lambda: perform(True)).pack(side='right')
-    ttk.Button(footer, text='Restore .env', command=restore_configuration_gui).pack(side='right')
+    for index, (key, command) in enumerate((('restore_env', restore_configuration), ('save', lambda: perform(True)), ('validate', perform))):
+        button(actions, key, command).grid(row=0, column=index, sticky='ew', padx=2)
+        actions.columnconfigure(index, weight=1)
+    for form, bind_scroll in forms + [(form, bind_scroll)]:
+        bind_scroll(form)
+    # Reflow long help text at the real viewport width, including Traditional Chinese.
+    def resize(event):
+        if event.widget is root:
+            width = max(260, root.winfo_width() - 65)
+            status_label.configure(wraplength=width)
+            for widget in root.winfo_children():
+                reflow(widget, width)
+    def reflow(widget, width):
+        if isinstance(widget, tk.Toplevel):
+            return
+        if isinstance(widget, ttk.Label) and int(widget.cget('wraplength') or 0):
+            widget.configure(wraplength=width)
+        for child in widget.winfo_children():
+            reflow(child, width)
+    root.bind('<Configure>', resize, add='+')
     root.protocol('WM_DELETE_WINDOW', close)
-    load_prompt()
+    translate()
+    load_prompt(ask=False)
     root.mainloop()
+
 
 
 def main(argv=None, *, profile=None):
