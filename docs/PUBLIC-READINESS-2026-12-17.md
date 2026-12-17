@@ -18,8 +18,10 @@
 
 - **歷史作者／提交者信箱（已知、低優先、使用者知情）**：可達提交 `419f0f48553e045bbb5c4d60ca7e6828cc7aff01` 的 Git author/committer metadata 使用非 noreply 電子郵件；GitHub 將作者關聯至專案擁有者 `HaruLerrz`。截至本輪唯讀盤點，8 個 branches 可達的 53 個不同提交只有這一個作者採用一般郵件地址；未在此發現第三人作者信箱。依 [2026-12-17 補充工單](https://github.com/HaruLerrz/BotMenagerie/pull/12#issuecomment-7792534985)，本風險已由總監知悉、可評估，**本期不要求 Git history rewrite**；公開前仍須對包括原始 metadata 的可見範圍取得總監一次性核可。勿公開信箱字串，亦勿把 `.mailmap` 當作刪除原始 metadata 的證據。
 - **依賴與相依授權**：已取得直接依賴的初步授權類型，仍須以實際安裝的完整依賴樹核實、產生可追溯 SBOM／授權表，檢查分發的著作權／NOTICE 條款與新增檔案來源。
-- **套件中繼資料**：目前 `license = {text = "MIT"}` 採用已被 Python Packaging Guide 標為過時的表述。是否切換 SPDX `license = "MIT"` 與 setuptools build-version 範圍，須以實際 wheel/sdist 建置測試決定，避免為消警示破壞安裝相容性。
+- **套件中繼資料**：目前 已完成 PEP 639 `license = "MIT"`、`license-files = ["LICENSE"]`，並將 build backend 最低需求設為 `setuptools>=77.0.3`。隔離子集合 wheel metadata 2.4 已驗證輸出 `License-Expression: MIT`、`License-File: LICENSE`，wheel 內確實含 LICENSE。仍須完成**全候選套件** wheel/sdist 與實際相依依賴安裝驗證。
 - **歷史／附件**：本輪沒有重新掃描不可見或尚未枚舉的所有 Git 物件、tags、issues 附件、Release；發現確切敏感項目時須先處理，再考慮公開。
+
+- **歷史 Git 內容特徵稽核**：本輪枚舉 8 條分支的 53 筆不重複可達提交，逐一讀取各提交的檔案新增行並檢查常見 API Token／Discord Token 形態與一般個人郵件服務字串；未發現新增內容中的具體高風險金鑰匹配。早前兩筆「email」鬆散規則命中是 `@pytest.mark`，屬測試程式語法。此範圍為 GitHub 提供的文字 patch，無法保證不可見物件／二進位檔／不符合模式的秘密完全不存在；同時沿用先前目前來源的 69/69 blobs 特徵掃描。
 
 ## 3. 功能驗收矩陣
 
@@ -27,7 +29,7 @@
 | --- | --- | --- |
 | 共用精靈原始碼 | 五個 `setup_*.py` 與 Q栗 PR #20 的 Git blob SHA 一致；本輪用 exact Git blob 模組於 Python 3.13 隔離執行 | Mena 全依賴 Runtime 回歸與各桌面系統實測 |
 | Prompt 寫入／回復 | 共同 `setup_prompt.py` 的**相同 Git blob**在隔離 Python 環境通過 6 項檔案測試：預覽、原子備份、回復、路徑拒絕、並行修改、無效資料 | GUI／TUI／CLI 實機整合、下一次啟動是否讀到新檔 |
-| `.env` 編輯／回復 | 本輪 exact-blob setup suite 共 47 passed + 5 subtests，含 `.env` preview、備份回復、CLI 寫入／遮蔽、Guild、Prompt；Q栗 PR #20 `unittest discover -s setup_tests -v` 23 passed | 以完整 Runtime 依賴執行全 pytest、UI 實機與真實配置回歸 |
+| `.env` 編輯／回復 | 本輪 exact-blob setup suite 共 49 passed + 5 subtests，含 `.env` preview、備份回復、CLI 寫入／遮蔽、Guild、Prompt；Q栗 PR #20 `unittest discover -s setup_tests -v` 25 passed | 以完整 Runtime 依賴執行全 pytest、UI 實機與真實配置回歸 |
 | Guild／Provider | 共用 structured editor、runtime `parse_guilds` 轉接、GUI/TUI/CLI 入口與測試原始碼已回收 | 全模式實測、舊設定遷移等價、負向權限驗證 |
 | Docker／VPS | 已核對 Dockerfile 的 `COPY --chmod=0444 persona.txt`、UID10001；本機 `setpriv` 檢查 0700/0600 目錄對 UID10001 不可讀，改權限／擁有者後才可讀 | Docker Engine/Compose 實際 build 和容器掛載驗收，且需驗證 Prompt 修改後重建映像 |
 | Windows／macOS／Linux GUI | 同一份 tkinter GUI 原始碼 | 三種桌面環境實際顯示、焦點、捲動、遮蔽、儲存操作 |
@@ -35,10 +37,10 @@
 
 ## 4. 本輪測試、安裝與限制（2026-12-17）
 
-- Python 3.13.5 / Linux 隔離環境，五份共享模組及六份實際候選測試檔的 Git blob SHA 驗證一致。`PYTHONPATH=<isolated>/src python -m pytest -q <isolated>/tests`（setup-only）→ **47 passed、5 subtests passed，exit 0**；此份不包含 Mena 整套 Runtime 測試。
-- Q栗 C 線相同共享模組與 exact-blob `setup_qli.py` / `setup_tests`：`python -m unittest discover -s setup_tests -v` → **23 passed，exit 0**；未連線真實 Discord 或 AI。
+- Python 3.13.5 / Linux 隔離環境，五份共享模組及六份實際候選測試檔的 Git blob SHA 驗證一致。`PYTHONPATH=<isolated>/src python -m pytest -q <isolated>/tests`（setup-only）→ **49 passed、5 subtests passed，exit 0**；此份不包含 Mena 整套 Runtime 測試。
+- Q栗 C 線相同共享模組與 exact-blob `setup_qli.py` / `setup_tests`：`python -m unittest discover -s setup_tests -v` → **25 passed，exit 0**；未連線真實 Discord 或 AI。
 - 本輪 wheel first-run 已以精簡、與候選來源 SHA 一致的 package-data/bootstrap 子集合完成 wheel 建置與安裝煙霧測試，新增預設 `persona.txt` 包含在 wheel 且 `init_profile --apply` 可以落地 78 個設定欄位；**不是完整 BotMenagerie 候選的 wheel/sdist 結案**。
-- 目前此隔離執行環境缺少 `discord.py` 與 `opencc-python-reimplemented`，且無對外套件下載與 Docker Engine，因此**全 Runtime pytest、完整相依依賴樹/SBOM、完整 wheel/sdist 安裝及真實 Docker 構建仍 BLOCKED**，請勿宣稱通過或 PUBLICATION-READY。`tkinter` 可匯入，但尚無 Windows/macOS/Linux 顯示伺服器完整操作驗收。
+- 目前此隔離執行環境缺少 `discord.py` 與 `opencc-python-reimplemented`，且無對外套件下載與 Docker Engine，因此**全 Runtime pytest、完整相依依賴樹/SBOM、完整 wheel/sdist 安裝及真實 Docker 構建仍 BLOCKED**，請勿宣稱通過或 PUBLICATION-READY。本輪已使用 Linux Xvfb/Tkinter 8.6 實際啟動視窗並完成 Prompt 按鈕改寫與備份、Discord Guild 結構化視窗「新增 → 預覽 → 儲存」事件流程；`test_setup_ui_real.py` 已納入回歸。Windows/macOS 原生 GUI 尚未實測。
 - Mena README 的 `dev8` 標示已對齊 `dev12`；新增 package resource 預設 Persona 與 `botmenagerie init --apply` 安全首次安裝流程。Git checkout 更新檔案與 Docker 內嵌角色檔的套用規則見部署文件。
 
 ## 5. 完成與核可界線
