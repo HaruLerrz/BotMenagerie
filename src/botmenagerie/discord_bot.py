@@ -12,6 +12,7 @@ from .runtime import AccessError, BusyError, QuotaError, RequestError, Runtime
 from .assets import InputFile, MAX_ATTACHMENTS, MAX_FILE_BYTES
 from .channel_policy import native_channel_allowed, policy_for
 from .shutdown import close_once
+from .public_links import wants_link_read
 from .routing import (ChannelScope, HintCooldown, hint_destination, resolve_channel_scope,
                       strip_bot_mentions, resolve_reply_message, quote_payload, managed_bot_role_mentions)
 from .web_evidence import evidence_json
@@ -268,6 +269,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                     return
                 result = await runtime.ask(guild_id=gid, channel_id=cid, user_id=uid,
                     private=False, question=question, role_ids=roles, scope=scope, quoted_context=quoted_context,
+                    read_links=cfg.url_read_enabled and wants_link_read(question),
                     load_files=(lambda: read_files(message.attachments, cfg)) if message.attachments else None,
                     progress=progress_writer(original.edit, can_deliver=can_deliver))
                 if not can_deliver():
@@ -316,14 +318,15 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
     @app_commands.describe(question=tr('Your question', '你的問題'), private=tr('Only you can see this reply', '僅自己可見的回覆'),
                            json_output=tr('Return a validated JSON object as an attachment', '輸出經驗證的 JSON 物件附件'),
                            attachment=tr('Optional image, document, spreadsheet or text file', '圖片、文件、試算表或文字附件（依供應商能力）'),
-                           attachment2=tr('Optional second attachment', '第二份附件（選填）'), web=tr('Search mode: auto, on or off', '搜尋模式：自動、強制、不搜尋'))
+                           attachment2=tr('Optional second attachment', '第二份附件（選填）'), web=tr('Search mode: auto, on or off', '搜尋模式：自動、強制、不搜尋'),
+                           read_links=tr('Read public HTTPS links in the question', '讀取問題內公開 HTTPS 網頁文字'))
     @app_commands.choices(web=[app_commands.Choice(name=tr('Automatic', '自動判斷'), value='auto'),
                                app_commands.Choice(name=tr('Force search', '強制搜尋'), value='on'),
                                app_commands.Choice(name=tr('No search', '不搜尋'), value='off')])
     async def ask(i: discord.Interaction, question: app_commands.Range[str, 1, cfg.question_max_chars],
                   private: bool = (not cfg.public_default), json_output: bool = False,
                   attachment: discord.Attachment | None = None,
-                  attachment2: discord.Attachment | None = None, web: str = 'auto'):
+                  attachment2: discord.Attachment | None = None, web: str = 'auto', read_links: bool = False):
         scope = await allowed(i)
         if scope is None:
             return
@@ -337,7 +340,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                 raise RequestError('Attachments are disabled by the administrator')
             result = await runtime.ask(guild_id=i.guild_id, channel_id=i.channel_id,
                 user_id=i.user.id, private=private, question=question,
-                json_output=json_output, web=web, role_ids=_role_ids(i.user), scope=scope,
+                json_output=json_output, web=web, read_links=read_links, role_ids=_role_ids(i.user), scope=scope,
                 load_files=(lambda: read_files(supplied, cfg)) if supplied else None,
                 progress=progress_writer(i.edit_original_response, json_output=json_output, can_deliver=can_deliver))
             if not can_deliver():
