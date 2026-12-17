@@ -428,8 +428,8 @@ def desktop_guilds(session, root, variable, status):
     frame = ttk.Frame(dialog, padding=10)
     frame.pack(fill='both', expand=True)
 
-    tree = ttk.Treeview(frame, columns=('mode', 'channels', 'members'), show='headings', height=7)
-    for col, heading in (('mode', 'Mode'), ('channels', 'Channels'), ('members', 'Members')):
+    tree = ttk.Treeview(frame, columns=('guild_id', 'mode', 'channels', 'members'), show='headings', height=7)
+    for col, heading in (('guild_id', 'Guild ID'), ('mode', 'Mode'), ('channels', 'Channels'), ('members', 'Members')):
         tree.heading(col, text=heading)
         tree.column(col, width=120)
     tree.pack(fill='x')
@@ -465,7 +465,7 @@ def desktop_guilds(session, root, variable, status):
         tree.delete(*tree.get_children())
         for index, item in enumerate(entries):
             tree.insert('', 'end', iid=str(index), values=(
-                item['mode'], len(item['channel_ids']),
+                str(item['guild_id']), item['mode'], len(item['channel_ids']),
                 'yes' if item['allow_members'] else 'no'))
         status.set('Guild edits staged locally; use the main Save button')
 
