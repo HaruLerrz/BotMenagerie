@@ -28,6 +28,7 @@ def read_registry(raw: str, validate: Callable[[str], object]) -> list[dict]:
         # Accept the runtime's optional fields without breaking the frontends.
         for entry in value:
             entry.setdefault('mode', 'single')
+            entry.setdefault('channel_ids', [])
             entry.setdefault('allow_members', True)
             entry.setdefault('allowed_role_id', 0)
         return value
