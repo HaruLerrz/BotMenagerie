@@ -34,3 +34,19 @@ docker compose -f compose.yaml -f compose.prompt.yaml up -d --build
 On Windows/macOS, permissions and Docker Desktop mapping need platform-specific acceptance. Local creation and .env save are separate file operations; a failed .env save may leave an unselected but private draft. No automatic restart, remote SSH deployment, paid provider call, or production migration occurs.
 
 **Status:** developmental implementation. Full Windows GUI, headless VPS, Docker UID/mount and safe public-release acceptance are pending.
+
+## Discord server and provider configuration / 伺服器及模型供應商設定
+
+GUI：`GUILDS_JSON` 欄位的 **Edit servers** 可開啟結構化編輯窗，管理 `single`、`allowlist`、`all`、`denylist`、是否開放成員及身分組。供應商以 `PROVIDER` 下拉選單選擇，配合 `MODEL`、`BASE_URL` 和已遮蔽的 `API_KEY` 欄位。
+
+TUI：輸入 `g` 編輯伺服器與頻道政策；輸入 `r` 逐步指定 Provider、Model 和 Base URL。所有修改先暫存，必須透過一般 Save 才寫入本機 `.env`。
+
+Headless CLI：
+
+```sh
+python -m botmenagerie.setup_wizard guild-list
+python -m botmenagerie.setup_wizard guild-import < /path/to/guilds.json
+python -m botmenagerie.setup_wizard provider-guide
+```
+
+`guild-import` 從標準輸入取得一份完整 `GUILDS_JSON`，預設只做驗證；經核對後再指定 `--apply`。舊式路由若仍可能影響實際權限，編輯器會要求先完成等效遷移。操作不應在指令參數、公開紀錄或截圖中暴露實際 Discord ID／憑證。這是開發候選，跨平台 GUI、終端模式與完整 Runtime 回歸仍待驗收。
