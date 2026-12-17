@@ -13,6 +13,7 @@ from typing import Callable
 from .setup_model import EnvDocument, SetupError, field_specs, read_env, save_env, template_bytes
 from .setup_persona import draft_persona, effective_prompt
 from .setup_guilds import GuildEditError, read_registry, update_registry
+from .setup_prompt import PromptEditError, read_current, write_current, restore_current
 
 
 @dataclass(frozen=True)
@@ -51,6 +52,8 @@ class Session:
         self.document = current if current is not None else EnvDocument(profile.template)
         self.fields = {field.key: field for field in profile.fields()}
         self.changes = {}
+        self._prompt_snapshot = None
+        self._prompt_selection = None
 
     def value(self, key):
         return self.changes.get(key, self.document.values().get(key, ''))
@@ -87,15 +90,52 @@ class Session:
     def name(self):
         return self.profile.fixed_name or self.value('BOT_NAME')
 
+    def selected_prompt(self):
+        # Profiles without PROMPT_FILE always use their existing runtime asset.
+        # Q栗 therefore edits system_prompt.txt even if legacy .env has unknown keys.
+        selected = self.value('PROMPT_FILE') if 'PROMPT_FILE' in self.fields else ''
+        return selected or self.profile.prompt_default
+
     def read_prompt(self):
-        raw = self.value("PROMPT_FILE") or self.profile.prompt_default
-        path = self.root / raw
+        selection = self.selected_prompt()
         try:
-            if path.is_symlink() or not path.is_file() or path.stat().st_size > 65536:
-                raise SetupError("Expected regular UTF-8 prompt file (maximum 64 KiB)")
-            return path.read_text(encoding="utf-8")
-        except (OSError, UnicodeError):
-            raise SetupError("Unable to read prompt") from None
+            value = read_current(self.root, selection)
+        except PromptEditError as exc:
+            raise SetupError(str(exc)) from None
+        self._prompt_snapshot = value
+        self._prompt_selection = selection
+        return value
+
+    def save_prompt(self, text, *, apply=False):
+        selection = self.selected_prompt()
+        if self._prompt_selection is not None and self._prompt_selection != selection:
+            raise SetupError('Prompt selection changed; reload it before saving')
+        if self._prompt_snapshot is None:
+            self.read_prompt()
+        try:
+            backup = write_current(self.root, selection, text,
+                                   expected=self._prompt_snapshot, apply=apply)
+        except PromptEditError as exc:
+            raise SetupError(str(exc)) from None
+        if apply:
+            self._prompt_snapshot = text
+            self._prompt_selection = selection
+        return backup
+
+    def restore_prompt(self, backup_name, *, apply=False):
+        selection = self.selected_prompt()
+        if self._prompt_selection is not None and self._prompt_selection != selection:
+            raise SetupError('Prompt selection changed; reload it before restoring')
+        if self._prompt_snapshot is None:
+            self.read_prompt()
+        try:
+            backup = restore_current(self.root, selection, backup_name,
+                                     expected=self._prompt_snapshot, apply=apply)
+        except PromptEditError as exc:
+            raise SetupError(str(exc)) from None
+        if apply:
+            self.read_prompt()
+        return backup
 
     def export_prompt(self, text):
         # A new file only; never replace a tracked or existing prompt. Both
@@ -279,23 +319,34 @@ def terminal(session):
             elif action == 'r':
                 terminal_provider(session)
             elif action == 'p':
-                fields = {k: input(k + ': ') for k in ('role', 'tasks', 'tone', 'rules', 'language')}
-                text = session.draft(**fields)
-                print(text)
-                print('Edit lines; enter .save alone to finish, .cancel to discard; blank first line keeps draft.')
+                current = session.read_prompt()
+                mode = input('Current Prompt: e = edit full text; g = guided draft; q = cancel: ').strip().lower()
+                if mode == 'q':
+                    continue
+                if mode == 'g':
+                    fields = {k: input(k + ': ') for k in ('role', 'tasks', 'tone', 'rules', 'language')}
+                    original = session.draft(**fields)
+                elif mode == 'e':
+                    original = current
+                else:
+                    raise SetupError('Unknown Prompt editor action')
+                print('Current/editor starting text:\n' + original)
+                print('Paste replacement lines; .save alone finishes, .cancel aborts.')
+                print('Submitting .save immediately keeps the displayed text.')
                 edited = []
                 while True:
                     line = input()
                     if line == '.cancel':
                         break
                     if line == '.save':
-                        final_text = '\n'.join(edited) if edited else text
-                        if input('Select this prompt on next configuration save? [y/N] ').strip().lower() == 'y':
-                            result = session.stage_prompt(final_text)
-                            print('Role settings selected:', result, '(save .env to use on next start)')
+                        final_text = '\n'.join(edited) if edited else original
+                        session.save_prompt(final_text, apply=False)
+                        if input('Back up and replace current Prompt file? [y/N] ').strip().lower() == 'y':
+                            backup = session.save_prompt(final_text, apply=True)
+                            print('Current Prompt saved; backup:', backup or '(unchanged)')
+                            print('Running bot unchanged until a separate restart/deployment')
                         else:
-                            result = session.export_prompt(final_text)
-                            print('Saved local role draft:', result, '(not selected)')
+                            print('No Prompt file changes')
                         break
                     edited.append(line)
             elif action.isdecimal() and 1 <= int(action) <= len(keys):
@@ -482,7 +533,7 @@ def desktop(session):
         ttk.Entry(row, textvariable=var).pack(side='left', fill='x', expand=True)
         fields[key] = var
     def draft():
-        if editor.get('1.0', 'end-1c') and not messagebox.askyesno('Prompt', 'Replace current draft?'):
+        if editor.get('1.0', 'end-1c') != (session._prompt_snapshot or '') and not messagebox.askyesno('Prompt', 'Replace unsaved edits?'):
             return
         editor.delete('1.0', 'end')
         editor.insert('1.0', session.draft(**{k: v.get() for k, v in fields.items()}))
@@ -491,27 +542,35 @@ def desktop(session):
     ttk.Button(tools, text='Generate draft', command=draft).pack(side='left')
     def load_prompt():
         try:
+            if (editor.get('1.0', 'end-1c') != (session._prompt_snapshot or '')
+                    and not messagebox.askyesno('Prompt', 'Discard unsaved Prompt edits?')):
+                return
+            collect()
             text = session.read_prompt()
-            if not editor.get('1.0', 'end-1c') or messagebox.askyesno('Prompt', 'Replace editor text?'):
-                editor.delete('1.0', 'end')
-                editor.insert('1.0', text)
+            editor.delete('1.0', 'end')
+            editor.insert('1.0', text)
+            status.set('Loaded current Prompt; no file changed')
+        except SetupError as exc:
+            status.set(str(exc))
+    def save_current_prompt():
+        try:
+            collect()
+            value = editor.get('1.0', 'end-1c')
+            session.save_prompt(value, apply=False)
+            if messagebox.askyesno('Prompt', 'Create backup and replace the current Prompt file? Restart is separate.'):
+                backup = session.save_prompt(value, apply=True)
+                status.set('Current Prompt saved; backup: ' + str(backup or '(unchanged)'))
         except SetupError as exc:
             status.set(str(exc))
     def export_prompt():
         try:
-            if messagebox.askyesno('Prompt', 'Save these role settings as a new local draft? No running service will change.'):
-                value = editor.get('1.0', 'end-1c')
-                if messagebox.askyesno('Prompt', 'Select this prompt on the next configuration save?'):
-                    path = session.stage_prompt(value)
-                    widgets['PROMPT_FILE'].set(path.as_posix())
-                    status.set('Role settings selected; click Save to use on next start: ' + str(path))
-                else:
-                    path = session.export_prompt(value)
-                    status.set('Saved local role draft (not selected): ' + str(path))
+            path = session.export_prompt(editor.get('1.0', 'end-1c'))
+            status.set('Local draft exported (not activated): ' + str(path))
         except SetupError as exc:
             status.set(str(exc))
-    ttk.Button(tools, text='Load current', command=load_prompt).pack(side='left')
-    ttk.Button(tools, text='Save role settings', command=export_prompt).pack(side='left')
+    ttk.Button(tools, text='Reload current', command=load_prompt).pack(side='left')
+    ttk.Button(tools, text='Save current + backup', command=save_current_prompt).pack(side='left')
+    ttk.Button(tools, text='Export draft', command=export_prompt).pack(side='left')
     def collect():
         for key, var in widgets.items():
             if var.get() != session.value(key):
@@ -528,8 +587,9 @@ def desktop(session):
         except SetupError as exc:
             status.set(str(exc))
     def close():
-        dirty = any(var.get() != session.document.values().get(key, '') for key, var in widgets.items()) or bool(editor.get('1.0', 'end-1c'))
-        if not dirty or messagebox.askyesno('Close', 'Discard unsaved edits and prompt draft?'):
+        dirty = (any(var.get() != session.document.values().get(key, '') for key, var in widgets.items())
+                 or editor.get('1.0', 'end-1c') != (session._prompt_snapshot or ''))
+        if not dirty or messagebox.askyesno('Close', 'Discard unsaved configuration or Prompt edits?'):
             root.destroy()
     footer = ttk.Frame(root, padding=8)
     footer.pack(fill='x')
@@ -537,14 +597,16 @@ def desktop(session):
     ttk.Button(footer, text='Validate', command=perform).pack(side='right')
     ttk.Button(footer, text='Save', command=lambda: perform(True)).pack(side='right')
     root.protocol('WM_DELETE_WINDOW', close)
+    load_prompt()
     root.mainloop()
 
 
 def main(argv=None, *, profile=None):
     parser = argparse.ArgumentParser(description='Local configuration editor')
-    parser.add_argument('action', choices=('gui', 'tui', 'list', 'check', 'set', 'init', 'prompt-draft', 'guild-list', 'guild-import', 'provider-guide'))
+    parser.add_argument('action', choices=('gui', 'tui', 'list', 'check', 'set', 'init', 'prompt-draft', 'prompt-show', 'prompt-edit', 'prompt-restore', 'guild-list', 'guild-import', 'provider-guide'))
     parser.add_argument('--root', type=Path, default=Path.cwd())
     parser.add_argument('--key')
+    parser.add_argument('--backup', help='Backup filename under local .env.private/prompt-backups')
     parser.add_argument('--apply', action='store_true')
     parser.add_argument('--activate', action='store_true',
                         help='With prompt-draft --apply: select a local role settings file in .env')
@@ -582,6 +644,24 @@ def main(argv=None, *, profile=None):
                 print('Use set --key PROVIDER / MODEL / BASE_URL; API_KEY is masked in TUI')
             else:
                 print('This profile uses 1min.AI; use set --key ONEMIN_MODEL or TUI provider guide')
+        elif args.action == 'prompt-show':
+            print(session.read_prompt(), end='')
+        elif args.action == 'prompt-edit':
+            text = sys.stdin.read(65537)
+            session.save_prompt(text, apply=False)
+            if args.apply:
+                backup = session.save_prompt(text, apply=True)
+                print('Current Prompt saved; backup:', backup or '(unchanged)')
+            else:
+                print('Current Prompt validated; no file changed; use --apply')
+        elif args.action == 'prompt-restore':
+            if not args.backup:
+                raise SetupError('Specify --backup with a previously created backup filename')
+            result = session.restore_prompt(args.backup, apply=args.apply)
+            if args.apply:
+                print('Current Prompt restored; previous version backup:', result or '(unchanged)')
+            else:
+                print('Restore validated; no file changed; use --apply')
         elif args.action == 'prompt-draft':
             # Accept the complete editable prompt via stdin, never shell arguments.
             text = sys.stdin.read(65537)

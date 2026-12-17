@@ -1,52 +1,50 @@
-# Role settings / 角色設定編輯（開發候選）
+# Setup wizard and current Prompt / 共用設定精靈與角色設定
 
-BotMenagerie 的共用精靈目前提供 GUI、TUI、CLI 三種模式，以及角色設定的安全本機儲存。所有選用動作都必須明確確認；設定精靈不啟動 Discord Bot、不呼叫 AI API，也不自動部署。
+BotMenagerie provides one shared setup service for desktop GUI, terminal TUI, and scriptable CLI. Its operator profile supplies all official setting fields, runtime validation and Discord provider options; Q栗 uses the same shared implementation with a separate profile. None of the setup actions starts a Discord client or calls an AI provider.
 
-## Local configuration / 本機設定
+## Current Prompt editing
 
-從專案目錄與獨立 Python 3.11+ 虛擬環境使用：
+The default running persona is `persona.txt`, selected by `PROMPT_FILE` in `.env`. **Editing the current Prompt does not require creating or activating an additional Prompt file.**
+
+- GUI: open **角色設定 / Prompt**, edit the loaded text, then **Save current + backup**. This saves the actual selected runtime file after confirmation.
+- TUI (SSH): select `p`, choose `e` to edit the existing full text or `g` to generate a guided draft, enter replacement lines, finish with `.save` and explicitly confirm.
+- CLI (offline, from repository root):
 
 ```sh
-python -m botmenagerie.setup_wizard tui
-python -m botmenagerie.setup_wizard gui
+python -m botmenagerie.setup_wizard prompt-show
+python -m botmenagerie.setup_wizard prompt-edit < edited-persona.txt
+python -m botmenagerie.setup_wizard prompt-edit --apply < edited-persona.txt
+python -m botmenagerie.setup_wizard prompt-restore --backup prompt-backup-EXAMPLE.txt
+python -m botmenagerie.setup_wizard prompt-restore --backup prompt-backup-EXAMPLE.txt --apply
+```
+
+Preview commands validate without writing. `--apply` saves a private backup under ignored `.env.private/prompt-backups/`, then atomically replaces the current selected Prompt; the restore command saves another backup before reverting. The editor refuses path traversal, symbolic links, invalid UTF-8, files larger than 64 KiB and conflicting external edits. Select the intended current Prompt file before loading it. Windows ACL handling should be validated in the actual environment.
+
+A separate optional `prompt-draft` command can export an inactive new draft under `.env.private/`. Selecting a different `PROMPT_FILE` is an advanced Mena setting, unrelated to the Q栗 name correction. If you select a local protected file and run via Docker, review `compose.prompt.yaml`, container UID 10001 access and restrictive host permissions before deployment. The default `persona.txt` works without this override.
+
+**Important:** The default `persona.txt` is repository-tracked. After editing it, inspect `git status` and keep any personal contents out of commits intended for public distribution. Backups and locally selected drafts are excluded from Git and Docker build contexts.
+
+Changing a Prompt on disk does **not** automatically restart the bot. Runtime uses its selected file on the next explicit startup/rebuild, subject to normal deployment approval.
+
+## Discord servers and Provider
+
+GUI: `GUILDS_JSON` → **Edit servers** opens structured channel/permission editing; `PROVIDER` uses the known provider dropdown. All other formal fields remain available in the same GUI.
+
+TUI: `g` edits server/channel policies; `r` guides provider/model/Base URL selection; `s` validates and saves `.env` only after confirmation.
+
+CLI:
+
+```sh
 python -m botmenagerie.setup_wizard list
-python -m botmenagerie.setup_wizard check
-# Read the complete prompt from stdin, avoiding shell argument history:
-python -m botmenagerie.setup_wizard prompt-draft --apply --activate < private-persona.txt
-```
-
-`prompt-draft --apply` 只在忽略追蹤的 `.env.private/` 寫入新的 UTF-8 私人草稿，保留原本 `persona.txt` 與設定。加上 `--activate` 才會將 `PROMPT_FILE` 指向新草稿，並驗證後寫入 `.env`；TUI／GUI 提供選用確認，再由一般 Save 操作提交設定。尚未儲存的編輯不影響服務。
-
-Saved private files use restrictive POSIX permissions (0700 for the directory and 0600 for new files). The file is ignored by Git and the Docker build context. Do not paste secrets into command-line arguments or commit local prompts to a public repository.
-
-## Docker / 無桌面 VPS
-
-預設 Compose 使用既有 `persona.txt`，無須額外角色檔案。只有明確選用 `.env.private/persona-*.txt` 後，需要**明確選擇**唯讀目錄掛載，並檢查 Docker container UID 10001 是否具有遍歷資料夾及讀取該檔案的權限。精靈採 0700／0600，Linux 宿主通常需另外設定精確的 ACL 或安全所有權。請勿用 chmod 777 或 world-readable 權限處理私人 Prompt。
-
-```sh
-docker compose -f compose.yaml -f compose.prompt.yaml config
-# Only after deployment authorization and permission verification:
-docker compose -f compose.yaml -f compose.prompt.yaml up -d --build
-```
-
-`compose.prompt.yaml` 只加入 `/app/.env.private` 唯讀 bind mount，拒絕自動建立不存在的宿主來源目錄；不開啟新連接埠。SSH VPS 可完整使用 TUI／CLI，不需要安裝圖形桌面或對外開放 GUI 服務。
-
-On Windows/macOS, permissions and Docker Desktop mapping need platform-specific acceptance. Local creation and .env save are separate file operations; a failed .env save may leave an unselected but private draft. No automatic restart, remote SSH deployment, paid provider call, or production migration occurs.
-
-**Status:** developmental implementation. Full Windows GUI, headless VPS, Docker UID/mount and safe public-release acceptance are pending.
-
-## Discord server and provider configuration / 伺服器及模型供應商設定
-
-GUI：`GUILDS_JSON` 欄位的 **Edit servers** 可開啟結構化編輯窗，管理 `single`、`allowlist`、`all`、`denylist`、是否開放成員及身分組。供應商以 `PROVIDER` 下拉選單選擇，配合 `MODEL`、`BASE_URL` 和已遮蔽的 `API_KEY` 欄位。
-
-TUI：輸入 `g` 編輯伺服器與頻道政策；輸入 `r` 逐步指定 Provider、Model 和 Base URL。所有修改先暫存，必須透過一般 Save 才寫入本機 `.env`。
-
-Headless CLI：
-
-```sh
 python -m botmenagerie.setup_wizard guild-list
-python -m botmenagerie.setup_wizard guild-import < /path/to/guilds.json
+python -m botmenagerie.setup_wizard guild-import < guilds.json
+python -m botmenagerie.setup_wizard guild-import --apply < guilds.json
 python -m botmenagerie.setup_wizard provider-guide
+python -m botmenagerie.setup_wizard check
 ```
 
-`guild-import` 從標準輸入取得一份完整 `GUILDS_JSON`，預設只做驗證；經核對後再指定 `--apply`。舊式路由若仍可能影響實際權限，編輯器會要求先完成等效遷移。操作不應在指令參數、公開紀錄或截圖中暴露實際 Discord ID／憑證。這是開發候選，跨平台 GUI、終端模式與完整 Runtime 回歸仍待驗收。
+Existing legacy Discord route policies require equivalent migration before changing the canonical registry. Preview never widens access or changes live services. CLI uses stdin for Prompt and guild JSON to keep sensitive values out of process argument lists.
+
+## Security and acceptance status
+
+The candidate remains Draft/Private. Run offline test suites in an isolated virtual environment, and separately verify Windows/macOS/Linux GUI, no-display TUI/CLI, Docker mount/permissions and runtime/Prompt results. Hosted GitHub Actions are manual-only and must not be run without owner approval. Public release also requires dependency/license, Git history, privacy and packaging review. No automatic merge, deployment or publication.
