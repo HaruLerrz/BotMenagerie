@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import json
 import os
 import tempfile
 import sys
@@ -87,6 +88,35 @@ class Session:
             self.changes.clear()
         return backup
 
+    def configuration_backups(self):
+        """Return local backup filenames only, never their contents."""
+        try:
+            return tuple(sorted(path.name for path in self.root.glob('.env.setup-backup-*')
+                                if path.is_file() and not path.is_symlink()))
+        except OSError:
+            raise SetupError('Unable to inspect local configuration backups') from None
+
+    def restore_configuration(self, backup_name, *, apply=False):
+        if self.changes:
+            raise SetupError('Save or discard staged edits before restoring')
+        if (not isinstance(backup_name, str) or not backup_name.startswith('.env.setup-backup-')
+                or '/' in backup_name or '\\' in backup_name or len(backup_name) > 160):
+            raise SetupError('Invalid configuration backup filename')
+        path = self.root / backup_name
+        try:
+            if path.is_symlink() or not path.is_file() or path.stat().st_size > 1000000:
+                raise SetupError('Configuration backup missing or oversized')
+            previous = EnvDocument(path.read_bytes())
+            self.profile.validate(previous.values(), self.root)
+            result = save_env(self.path, previous.original, original=self.original, apply=apply)
+        except (OSError, UnicodeError, ValueError):
+            raise SetupError('Unable to validate or restore configuration backup') from None
+        if apply:
+            self.original = previous.original
+            self.document = previous
+            self.changes.clear()
+        return result
+
     def name(self):
         return self.profile.fixed_name or self.value('BOT_NAME')
 
@@ -106,8 +136,16 @@ class Session:
         self._prompt_selection = selection
         return value
 
+    def _writable_prompt(self):
+        selected = self.selected_prompt()
+        if 'PROMPT_FILE' in self.fields:
+            active = self.document.values().get('PROMPT_FILE') or self.profile.prompt_default
+            if selected != active:
+                raise SetupError('Save .env Prompt selection and reload before writing it')
+        return selected
+
     def save_prompt(self, text, *, apply=False):
-        selection = self.selected_prompt()
+        selection = self._writable_prompt()
         if self._prompt_selection is not None and self._prompt_selection != selection:
             raise SetupError('Prompt selection changed; reload it before saving')
         if self._prompt_snapshot is None:
@@ -123,7 +161,7 @@ class Session:
         return backup
 
     def restore_prompt(self, backup_name, *, apply=False):
-        selection = self.selected_prompt()
+        selection = self._writable_prompt()
         if self._prompt_selection is not None and self._prompt_selection != selection:
             raise SetupError('Prompt selection changed; reload it before restoring')
         if self._prompt_snapshot is None:
@@ -302,7 +340,7 @@ def terminal(session):
                 '[configured]' if field.kind in ('guilds', 'json') and value else
                 value or '[unset]')
             print(f'{i:2}  {key}: {state}')
-        action = input('Number = edit; g = guilds; r = provider; v = validate; s = save; p = role editor; q = cancel: ').strip()
+        action = input('Number = edit; g = guilds; r = provider; v = check; s = save; b = restore .env; p = Prompt; q = cancel: ').strip()
         if action == 'q':
             return
         try:
@@ -314,6 +352,18 @@ def terminal(session):
                 if input('Save to local .env? [y/N] ').lower() == 'y':
                     session.save(apply=True)
                     print('Saved; no service started')
+            elif action == 'b':
+                choices = session.configuration_backups()
+                print('Available local .env backup names:')
+                for filename in choices:
+                    print(filename)
+                if choices:
+                    selected = input('Backup filename (blank = cancel): ').strip()
+                    if selected:
+                        session.restore_configuration(selected, apply=False)
+                        if input('Restore configuration with a new backup of current .env? [y/N] ').strip().lower() == 'y':
+                            result = session.restore_configuration(selected, apply=True)
+                            print('Configuration restored; previous .env backed up:', result)
             elif action == 'g':
                 terminal_guilds(session)
             elif action == 'r':
@@ -586,6 +636,31 @@ def desktop(session):
                 status.set('Valid / 驗證通過')
         except SetupError as exc:
             status.set(str(exc))
+    def restore_configuration_gui():
+        try:
+            from tkinter import simpledialog
+            names = session.configuration_backups()
+            if not names:
+                status.set('No local configuration backups found')
+                return
+            if (any(var.get() != session.value(key) for key, var in widgets.items())
+                    or session.changes
+                    or editor.get('1.0', 'end-1c') != (session._prompt_snapshot or '')):
+                raise SetupError('Save or discard unsaved edits before restoring')
+            filename = simpledialog.askstring(
+                'Restore .env', 'Available backup filenames:\n' + '\n'.join(names[-8:]) +
+                '\nEnter the exact filename:', parent=root, initialvalue=names[-1])
+            if not filename:
+                return
+            session.restore_configuration(filename, apply=False)
+            if messagebox.askyesno('Restore .env', 'Restore this configuration? Current .env will be backed up.'):
+                result = session.restore_configuration(filename, apply=True)
+                for key, var in widgets.items():
+                    var.set(session.value(key))
+                load_prompt()
+                status.set('Configuration restored; prior .env backup: ' + str(result))
+        except SetupError as exc:
+            status.set(str(exc))
     def close():
         dirty = (any(var.get() != session.document.values().get(key, '') for key, var in widgets.items())
                  or editor.get('1.0', 'end-1c') != (session._prompt_snapshot or ''))
@@ -596,6 +671,7 @@ def desktop(session):
     ttk.Label(footer, textvariable=status).pack(side='left', fill='x', expand=True)
     ttk.Button(footer, text='Validate', command=perform).pack(side='right')
     ttk.Button(footer, text='Save', command=lambda: perform(True)).pack(side='right')
+    ttk.Button(footer, text='Restore .env', command=restore_configuration_gui).pack(side='right')
     root.protocol('WM_DELETE_WINDOW', close)
     load_prompt()
     root.mainloop()
@@ -603,17 +679,21 @@ def desktop(session):
 
 def main(argv=None, *, profile=None):
     parser = argparse.ArgumentParser(description='Local configuration editor')
-    parser.add_argument('action', choices=('gui', 'tui', 'list', 'check', 'set', 'init', 'prompt-draft', 'prompt-show', 'prompt-edit', 'prompt-restore', 'guild-list', 'guild-import', 'provider-guide'))
+    parser.add_argument('action', choices=('gui', 'tui', 'list', 'check', 'set', 'init', 'config-export', 'config-import', 'config-backups', 'config-restore', 'prompt-generate', 'prompt-draft', 'prompt-show', 'prompt-edit', 'prompt-restore', 'guild-list', 'guild-import', 'provider-guide'))
     parser.add_argument('--root', type=Path, default=Path.cwd())
     parser.add_argument('--key')
     parser.add_argument('--backup', help='Backup filename under local .env.private/prompt-backups')
     parser.add_argument('--apply', action='store_true')
+    parser.add_argument('--stdin-value', action='store_true',
+                        help='With set: read the value from stdin without a shell argument')
     parser.add_argument('--activate', action='store_true',
                         help='With prompt-draft --apply: select a local role settings file in .env')
     args = parser.parse_args(argv)
     try:
         if args.activate and (args.action != 'prompt-draft' or not args.apply):
             raise SetupError('--activate requires prompt-draft --apply')
+        if args.stdin_value and args.action != 'set':
+            raise SetupError('--stdin-value requires set')
         session = Session(args.root, profile or mena_profile())
         if args.action == 'gui':
             desktop(session)
@@ -626,6 +706,35 @@ def main(argv=None, *, profile=None):
         elif args.action == 'check':
             session.validate()
             print('Configuration valid')
+        elif args.action == 'config-export':
+            values = session.document.values()
+            print(json.dumps({key: ('[set]' if session.fields[key].secret and values.get(key)
+                                    else '' if session.fields[key].secret else values.get(key, ''))
+                              for key in session.fields}, ensure_ascii=False, indent=2))
+        elif args.action == 'config-import':
+            try:
+                payload = json.loads(sys.stdin.read(1000001))
+            except (ValueError, TypeError, RecursionError):
+                raise SetupError('Invalid configuration JSON') from None
+            if not isinstance(payload, dict) or len(payload) > len(session.fields):
+                raise SetupError('Expected an object of formal setting keys')
+            for key, value in payload.items():
+                if not isinstance(key, str) or not isinstance(value, str):
+                    raise SetupError('Configuration values must be strings')
+                session.set(key, value)
+            session.save(apply=args.apply)
+            print('Configuration saved' if args.apply else 'Configuration validated; no change')
+        elif args.action == 'config-backups':
+            for filename in session.configuration_backups():
+                print(filename)
+        elif args.action == 'config-restore':
+            if not args.backup:
+                raise SetupError('Specify --backup from config-backups')
+            result = session.restore_configuration(args.backup, apply=args.apply)
+            if args.apply:
+                print('Configuration restored; previous file backup:', result or '(unchanged)')
+            else:
+                print('Restore validated; no file changed')
         elif args.action == 'guild-list':
             # Local metadata only. Do not emit guild IDs or private role IDs in CLI logs.
             entries = session.guild_entries()
@@ -644,6 +753,16 @@ def main(argv=None, *, profile=None):
                 print('Use set --key PROVIDER / MODEL / BASE_URL; API_KEY is masked in TUI')
             else:
                 print('This profile uses 1min.AI; use set --key ONEMIN_MODEL or TUI provider guide')
+        elif args.action == 'prompt-generate':
+            try:
+                props = json.loads(sys.stdin.read(65537))
+            except (ValueError, TypeError, RecursionError):
+                raise SetupError('Invalid guided Prompt JSON') from None
+            fields = ('role', 'tasks', 'tone', 'rules', 'language')
+            if not isinstance(props, dict) or set(props) - set(fields) or any(
+                    not isinstance(v, str) for v in props.values()):
+                raise SetupError('Unexpected guided Prompt fields')
+            print(session.draft(**{key: props.get(key, '') for key in fields}))
         elif args.action == 'prompt-show':
             print(session.read_prompt(), end='')
         elif args.action == 'prompt-edit':
@@ -686,7 +805,10 @@ def main(argv=None, *, profile=None):
             if args.key not in session.fields:
                 raise SetupError('Specify an editable --key')
             field = session.fields[args.key]
-            value = getpass.getpass('New value: ') if field.secret else input('New value: ')
+            if args.stdin_value:
+                value = sys.stdin.read(1000001).rstrip('\r\n')
+            else:
+                value = getpass.getpass('New value: ') if field.secret else input('New value: ')
             session.set(args.key, value)
             session.save(apply=args.apply)
             print('Saved' if args.apply else 'Validation passed; no change saved')

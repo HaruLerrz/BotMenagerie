@@ -48,3 +48,23 @@ Existing legacy Discord route policies require equivalent migration before chang
 ## Security and acceptance status
 
 The candidate remains Draft/Private. Run offline test suites in an isolated virtual environment, and separately verify Windows/macOS/Linux GUI, no-display TUI/CLI, Docker mount/permissions and runtime/Prompt results. Hosted GitHub Actions are manual-only and must not be run without owner approval. Public release also requires dependency/license, Git history, privacy and packaging review. No automatic merge, deployment or publication.
+
+## Configuration backup, restore and scriptable import
+
+All official Profile fields use the same validated `.env` document. The GUI includes **Restore .env**, and TUI uses `b` to list/select backed-up configurations. The CLI also supports:
+
+```sh
+python -m botmenagerie.setup_wizard config-export
+python -m botmenagerie.setup_wizard config-import < settings.json
+python -m botmenagerie.setup_wizard config-import --apply < settings.json
+python -m botmenagerie.setup_wizard set --key MODEL --stdin-value --apply < model-name.txt
+python -m botmenagerie.setup_wizard config-backups
+python -m botmenagerie.setup_wizard config-restore --backup .env.setup-backup-EXAMPLE
+python -m botmenagerie.setup_wizard config-restore --backup .env.setup-backup-EXAMPLE --apply
+python -m botmenagerie.setup_wizard prompt-generate < guided-fields.json
+```
+
+`config-import` takes a JSON object of known `KEY: "value"` settings from stdin, validates the *complete* resulting configuration and is preview-only by default. `config-export` replaces secret contents with `[set]` or the empty string; it must not be treated as a recoverable secret backup. `save_env` creates restricted local backup files and detects stale edits before atomic replacement. Restoration validates the saved configuration and creates a new backup of the current file. Do not commit local `.env`, backup files, input JSON containing API keys or tailored Prompt contents.
+
+`prompt-generate` accepts an object with `role`, `tasks`, `tone`, `rules`, and `language`, outputs a proposed full text and does not alter any file. Use the current-Prompt editor commands above for real activation. If `PROMPT_FILE` selection changes, save the new `.env` selection and reload before editing or restoring its contents, to avoid editing an unselected file.
+
