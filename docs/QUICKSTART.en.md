@@ -2,7 +2,7 @@
 
 Public Preview · 0.2.0.dev12 · [pinned source](https://github.com/HaruLerrz/BotMenagerie/tree/68f603a876c70768c243a824d4ffe021c8d7fd73) · 2026-12-18
 
-You need a private Discord test server you can manage, a computer that stays awake and online, and an eligible API account. This guide uses one channel and one operator. No Git, Python editing, Docker or hosted server is required. New-account signup and a live first reply on this exact preview still need independent verification.
+You need a private Discord test server you can manage, a computer that stays awake and online, and an eligible API account. This guide uses one channel and one operator. You can follow this guide without editing Python code, using Git, renting a server or installing Docker. New-account signup and a live first reply on this exact preview still need independent verification.
 
 ## 1. Set up the two accounts
 
@@ -40,7 +40,7 @@ The virtual environment holds the application. `init --apply` creates `.env` and
 
 ## 3. Configure the wizard
 
-Select **English** in **語言 / Language**. Use the category selector if the tabs are crowded.
+Select **English** in **語言 / Language**. Use the category selector to move between sections.
 
 - **Identity** → replace the entire masked `DISCORD_TOKEN` value. For `OWNER_USER_ID` use your own user ID. Keep `COMMAND_GROUP=menagerie` and `PROMPT_FILE=persona.txt`.
 - **Edit servers** → enter your server ID, mode `single` and the single channel ID. Set **Allow members** to `false` and **Allowed role ID** to `0`. Leave the hint blank. Choose **Stage add / update**, then **Done (save later)**.
@@ -55,6 +55,7 @@ Select **English** in **語言 / Language**. Use the category selector if the ta
 | `BASE_URL` | `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1` |
 
 - **History** → try `USER_DAILY_LIMIT=3`, `GROUP_DAILY_LIMIT=3` and `TIMEZONE=UTC`. These cap attempts locally. Only your provider can confirm billing and remaining capacity.
+- **Features** → disable `EXTRA_ENABLED` and `HISTORY_ENABLED` for the first question. Do not include attachments or sensitive text.
 - **Validate** → **Save** → **Confirm**. This saves settings without starting the service. Keep the default persona for the first run. Later, use **Prompt** → **Preview** → **Save + backup** and restart to apply a new persona. Avoid secrets in prompts.
 
 ## 4. Connect and send one question
@@ -73,4 +74,4 @@ From the same folder, close the wizard and run these one at a time. On Linux or 
 
 If commands are missing, check Guild Install, the server ID and the test channel's permissions. For 401/403 check the token and account, for 404 check the model and base URL, and for 429 wait for capacity. Never share logs containing identifiers, tokens, chat text or account URLs. Rotate exposed keys at their issuer, update the wizard and restart.
 
-[Advanced configuration](CONFIGURATION.md) · [Provider adapters](PROVIDERS.md) · [Backup and restore](SETUP-PROMPT.md)
+[繁中完整教學](GETTING-STARTED.zh-TW.md) · [Free plans and Groq fallback (繁中)](FREE-PROVIDERS.zh-TW.md#groq-備援) · [Advanced configuration](CONFIGURATION.md) · [Provider adapters](PROVIDERS.md) · [Backup and restore](SETUP-PROMPT.md)

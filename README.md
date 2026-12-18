@@ -2,13 +2,17 @@
 
 **A configurable, multi-provider Discord AI bot framework.**
 
-**設定精靈：** [GUI／TUI／CLI 與 Prompt 安全編輯](docs/SETUP-PROMPT.md)｜[公開準備驗收](docs/PUBLIC-READINESS-2026-12-17.md)。目前為 Public Preview，PR #12 仍為 Draft；正式穩定版尚待驗收。
+**[完全新手從這裡開始](docs/GETTING-STARTED.zh-TW.md)**　從建立 Discord Bot 到在自己的測試頻道收到第一則 AI 回覆。用家裡的電腦和設定精靈即可開始，不必先學 Git、寫 Python 或租主機。
+
+[English quickstart](docs/QUICKSTART.en.md) · [免費方案、資格與備援](docs/FREE-PROVIDERS.zh-TW.md) · [八個 Discord AI Bot 的使用方式](docs/OSS-COMPARISON.zh-TW.md)
+
+目前為 **Public Preview 0.2.0.dev12**。正式穩定版與新帳號全程教學仍待驗收。[GUI／TUI／CLI 與 Prompt 安全編輯](docs/SETUP-PROMPT.md) · [前期公開準備紀錄](docs/PUBLIC-READINESS-2026-12-17.md)
 
 **純 wheel 安裝初次設定：** 在預備存放設定的空目錄執行 `botmenagerie init --apply`，會建立本機 `.env` 與 `persona.txt` 預設檔；不覆蓋既有檔案，也不建立 repository 的 `.env.example`。之後使用 `python -m botmenagerie.setup_wizard tui` 或 `gui` 設定，並執行 `botmenagerie check`；`organize-env` 僅供 repository checkout 整理設定，不屬於 wheel 安裝流程。純 Git checkout 可繼續使用下方的原始碼安裝指引。
 
-繁體中文使用說明見下方；[English quickstart](docs/README.en.md) | [Provider matrix](docs/PROVIDERS.md) | [Architecture](docs/ARCHITECTURE.md) | [Deployment](docs/DEPLOY.md) | [Roadmap](docs/ROADMAP.md)
+進階設定與開發文件 · [English overview](docs/README.en.md) | [Provider matrix](docs/PROVIDERS.md) | [Architecture](docs/ARCHITECTURE.md) | [Deployment](docs/DEPLOY.md) | [Roadmap](docs/ROADMAP.md)
 
-> **Development candidate v0.2.0.dev12** — multi-provider text kernel, opt-in native image/PDF inputs, optional 1min.AI media/search/interactive tools, and configurable Discord routing; not a production-ready multimodal release. This package has **not been published publicly or live-tested with paid provider credentials**. Provider support means an adapter is implemented and mock-tested, not that every model, tool or region has been verified.
+> **Public Preview v0.2.0.dev12** supports multiple text providers, opt-in native image/PDF inputs, optional 1min.AI tools and configurable Discord routing. Adapter coverage includes mock tests. Live availability, pricing and model support depend on your account and region. A full first run with new accounts still needs verification.
 
 ## 設計目的
 
@@ -17,7 +21,7 @@
 **這版已具備：**
 
 - `/menagerie ask`（可改指令群組）、`reset`、`usage`、`about`、`help`；斜線指令可選私人回覆、經驗證的 JSON 物件、`web=auto/on/off`、兩份附件；直接 @ Bot 也可公開提問並附檔。
-- 個人／頻道／公開或私人脈絡隔離，對話記憶預設只存在程序記憶體；重啟即消失。SQLite 只記錄提問次數，不儲存內容。
+- 個人／頻道／公開或私人脈絡隔離，對話記憶預設只存在程序記憶體；重啟即消失。SQLite 保存提問計數與 API 用量統計，不保存對話本文。
 - 每個伺服器預設開放一般成員（`allow_members: true`、`allowed_role_id: 0`）；可在 `GUILDS_JSON` 中獨立限制角色或僅擁有者。既有明確設定保留。
 - 13 個供應商選項，透過四種通訊方式實作文字聊天。依實際 model、區域、部署及驗證情況，支援性不同；對話 API 失敗不自動重試。
 - Windows、macOS、Linux、Linux VPS、一般雲端 VM、Raspberry Pi 64 位元及 Docker 的建置方式。這些是部署路徑，不代表已在每種設備實機測試。
@@ -74,6 +78,8 @@ ONEMIN_MODEL_CHECK_ENABLED=true
 
 ## 快速開始（Windows）
 
+以下適用於下載原始碼並參與開發的人。第一次使用精靈請走[新手安裝步驟](docs/GETTING-STARTED.zh-TW.md#install)，兩種安裝方式擇一即可。
+
 1. 安裝 Python 3.11 或更新版本，下載此專案並解壓縮；在含 `pyproject.toml` 的資料夾開啟 PowerShell。
 2. 建立隔離環境與安裝：
 
@@ -92,9 +98,9 @@ ONEMIN_MODEL_CHECK_ENABLED=true
    .\.venv\Scripts\botmenagerie.exe run
    ```
 
-5. 邀請 Discord Bot 到測試伺服器，授予 View Channel、Send Messages、Read Message History、Use Application Commands 及 Attach Files（長回覆與 JSON 會附檔）；在指定頻道測試 `/<COMMAND_GROUP> ask`（搜尋與遠端附件僅在對應 provider 支援時可用）。應先用擁有者身分測試。
+5. 依[邀請與權限步驟](docs/GETTING-STARTED.zh-TW.md#discord)將 Bot 安裝到測試伺服器。讓 Bot 看得到指定頻道且能發言，確認擁有者可使用應用程式指令。先由擁有者測試 `/<COMMAND_GROUP> ask`。引用、討論串、檔案與搜尋另有權限或供應商條件。
 
-API 帳單由你選擇的供應商管理，`/usage` 顯示的是**呼叫次數**，不是模型 Credits 或費用。
+`/menagerie usage` 顯示本機今日提問嘗試次數。模型額度與帳單請到供應商的控制台查看。
 
 ## 快速開始（macOS／Linux）
 
@@ -129,7 +135,7 @@ botmenagerie run
 
 ## 安全與隱私
 
-一般成員僅可於管理員指定的頻道及已授權討論串使用。`ALLOW_MEMBERS=false` 可切換為僅擁有者；明確設定不會被更新程式覆蓋。開放班群或公眾前先確認服務商條款、費用上限、隱私告知與 Discord 權限。不要提交個資、API Key、Discord Token、私有 `.env`、對話資料、SQLite 檔案或金鑰備份。對話內容僅保留在受限制的程序記憶體中，**模型供應商與 Discord 可能依各自政策儲存資料**。
+一般成員僅可於管理員指定的頻道及已授權討論串使用。在 `GUILDS_JSON` 中將該伺服器設為 `allow_members=false` 即可限擁有者使用。更新程式會保留明確設定。開放班群或公眾前先確認服務商條款、費用上限、隱私告知與 Discord 權限。不要提交個資、API Key、Discord Token、私有 `.env`、對話資料、SQLite 檔案或金鑰備份。對話內容僅保留在受限制的程序記憶體中，**模型供應商與 Discord 可能依各自政策儲存資料**。
 
 [MIT 授權](LICENSE)。對外正式發布前，仍需進行一次人工程式碼、依賴授權及秘密掃描。本版本的程式打包與單元測試不代表該公開發布稽核已完成。
 
