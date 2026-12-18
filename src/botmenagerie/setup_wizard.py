@@ -651,8 +651,17 @@ def _gui_backup_browser(parent, title, session, kind, locale):
     dialog.transient(parent)
     dialog.geometry('840x580')
     dialog.minsize(560, 440)
+    # Reserve the action row before allocating space to variable-height content.
+    # Font metrics and wrapped metadata may grow the content, never the footer.
+    dialog.rowconfigure(0, weight=1)
+    dialog.columnconfigure(0, weight=1)
+    viewport = ttk.Frame(dialog)
+    viewport.grid(row=0, column=0, sticky='nsew')
+    content, canvas, bind_scroll, reveal = _scroll_form(
+        viewport, independent_scroll=(ttk.Treeview, ttk.Scrollbar))
+    content.configure(padding=0)
     result, records, reviewed = [None], {}, [None]
-    header = ttk.Frame(dialog, padding=10)
+    header = ttk.Frame(content, padding=10)
     header.pack(fill='x')
     header_labels = []
     for key, values in (('backup_target', {'target': target}), ('backup_undo', {}), ('backup_clock', {})):
@@ -662,7 +671,7 @@ def _gui_backup_browser(parent, title, session, kind, locale):
     all_var = tk.BooleanVar(value=False)
     more = ttk.Checkbutton(header, text=t('backup_show_all'), variable=all_var)
     more.pack(anchor='w', pady=(6, 0))
-    table = ttk.Frame(dialog, padding=(10, 0))
+    table = ttk.Frame(content, padding=(10, 0))
     table.pack(fill='x')
     columns = ('created', 'kind', 'target', 'reason', 'state')
     tree = ttk.Treeview(table, columns=columns, show='headings', height=5, selectmode='browse')
@@ -677,9 +686,9 @@ def _gui_backup_browser(parent, title, session, kind, locale):
     xs.grid(row=1, column=0, sticky='ew')
     table.columnconfigure(0, weight=1)
     details = tk.StringVar(value=t('backup_pick_preview'))
-    detail_label = ttk.Label(dialog, textvariable=details, wraplength=780, justify='left', padding=(10, 6))
+    detail_label = ttk.Label(content, textvariable=details, wraplength=780, justify='left', padding=(10, 6))
     detail_label.pack(fill='x')
-    body = ttk.Frame(dialog, padding=(10, 0))
+    body = ttk.Frame(content, padding=(10, 0))
     body.pack(fill='both', expand=True)
     view = tk.Text(body, wrap='none', height=8, state='disabled')
     vy = ttk.Scrollbar(body, orient='vertical', command=view.yview)
@@ -691,10 +700,10 @@ def _gui_backup_browser(parent, title, session, kind, locale):
     body.rowconfigure(0, weight=1)
     body.columnconfigure(0, weight=1)
     status = tk.StringVar()
-    status_label = ttk.Label(dialog, textvariable=status, wraplength=780, justify='left', padding=(10, 5))
+    status_label = ttk.Label(content, textvariable=status, wraplength=780, justify='left', padding=(10, 5))
     status_label.pack(fill='x')
     buttons = ttk.Frame(dialog, padding=10)
-    buttons.pack(fill='x')
+    buttons.grid(row=1, column=0, sticky='ew')
     def render(value):
         view.configure(state='normal')
         view.delete('1.0', 'end')
@@ -729,6 +738,7 @@ def _gui_backup_browser(parent, title, session, kind, locale):
         selected = tree.selection()
         if not selected:
             status.set(t('backup_pick_preview'))
+            reveal(status_label)
             return
         try:
             comparison = session.backup_preview(kind, records[selected[0]].name)
@@ -749,9 +759,11 @@ def _gui_backup_browser(parent, title, session, kind, locale):
             render(rendered)
             restore_button.configure(state='normal' if comparison['restorable'] else 'disabled')
             status.set(t('backup_reviewed') if comparison['restorable'] else error_message(comparison['problem'], locale))
+            reveal(view if comparison['restorable'] else status_label)
         except SetupError as exc:
             invalidate()
             status.set(error_message(exc, locale))
+            reveal(status_label)
     def select_restore():
         comparison = reviewed[0]
         if comparison is None or not comparison['restorable']:
@@ -763,6 +775,7 @@ def _gui_backup_browser(parent, title, session, kind, locale):
         except SetupError as exc:
             invalidate()
             status.set(error_message(exc, locale))
+            reveal(status_label)
             return
         result[0] = comparison['record'].name
         dialog.destroy()
@@ -773,13 +786,18 @@ def _gui_backup_browser(parent, title, session, kind, locale):
     tree.bind('<<TreeviewSelect>>', invalidate)
     more.configure(command=reload)
     def reflow(event):
-        if event.widget is dialog:
-            width = max(320, dialog.winfo_width()-30)
-            detail_label.configure(wraplength=width)
-            status_label.configure(wraplength=width)
-            for label in header_labels:
-                label.configure(wraplength=width)
-    dialog.bind('<Configure>', reflow, add='+')
+        width = max(1, event.width-20)
+        detail_label.configure(wraplength=width)
+        status_label.configure(wraplength=width)
+        for label in header_labels:
+            label.configure(wraplength=width)
+    canvas.bind('<Configure>', reflow, add='+')
+    bind_scroll(content)
+    def bind_focus(widget):
+        widget.bind('<FocusIn>', reveal, add='+')
+        for child in widget.winfo_children():
+            bind_focus(child)
+    bind_focus(content)
     dialog.protocol('WM_DELETE_WINDOW', dialog.destroy)
     dialog.bind('<Escape>', lambda event: dialog.destroy())
     reload()
@@ -787,7 +805,7 @@ def _gui_backup_browser(parent, title, session, kind, locale):
     return result[0]
 
 
-def _scroll_form(parent):
+def _scroll_form(parent, *, independent_scroll=()):
     """Native scrollbars, wheel scrolling and focus reveal for long forms."""
     import tkinter as tk
     from tkinter import ttk
@@ -801,8 +819,8 @@ def _scroll_form(parent):
     form.bind('<Configure>', lambda e: canvas.configure(scrollregion=canvas.bbox('all')))
     canvas.bind('<Configure>', lambda e: canvas.itemconfigure(window, width=e.width))
     def wheel(event):
-        # Combobox popups and Text widgets keep their own scrolling behavior.
-        if isinstance(event.widget, (ttk.Combobox, tk.Text)):
+        # Preserve native scrolling in nested controls; callers may add a table.
+        if isinstance(event.widget, (ttk.Combobox, tk.Text, *independent_scroll)):
             return
         units = -1 if getattr(event, 'num', 0) == 4 else 1 if getattr(event, 'num', 0) == 5 else -int(event.delta / 120 or (1 if event.delta > 0 else -1))
         canvas.yview_scroll(units * 3, 'units')
@@ -815,10 +833,11 @@ def _scroll_form(parent):
             bind_children(child)
     def reveal(event):
         canvas.update_idletasks()
-        y = event.widget.winfo_rooty() - form.winfo_rooty()
+        widget = getattr(event, 'widget', event)
+        y = widget.winfo_rooty() - form.winfo_rooty()
         visible_top = canvas.canvasy(0)
         height = canvas.winfo_height()
-        if y < visible_top or y + event.widget.winfo_height() > visible_top + height:
+        if y < visible_top or y + widget.winfo_height() > visible_top + height:
             canvas.yview_moveto(max(0, y - 30) / max(1, form.winfo_height()))
     return form, canvas, bind_children, reveal
 

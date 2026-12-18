@@ -2,9 +2,9 @@
 
 **A configurable, multi-provider Discord AI bot framework.**
 
-**設定精靈：** [GUI／TUI／CLI 與 Prompt 安全編輯](docs/SETUP-PROMPT.md)｜[公開準備驗收](docs/PUBLIC-READINESS-2026-12-17.md)。目前仍為 Private / Draft 候選，請勿當成正式發布版本。
+**設定精靈：** [GUI／TUI／CLI 與 Prompt 安全編輯](docs/SETUP-PROMPT.md)｜[公開準備驗收](docs/PUBLIC-READINESS-2026-12-17.md)。目前為 Public Preview，PR #12 仍為 Draft；正式穩定版尚待驗收。
 
-**純 wheel 安裝初次設定：** 在預備存放設定的空目錄執行 `botmenagerie init --apply`，會建立本機 `.env` 與 `persona.txt` 預設檔；不覆蓋既有檔案。之後使用 `python -m botmenagerie.setup_wizard tui` 或 `gui` 設定，並執行 `botmenagerie check`。純 Git checkout 可繼續使用下方的原始碼安裝指引。
+**純 wheel 安裝初次設定：** 在預備存放設定的空目錄執行 `botmenagerie init --apply`，會建立本機 `.env` 與 `persona.txt` 預設檔；不覆蓋既有檔案，也不建立 repository 的 `.env.example`。之後使用 `python -m botmenagerie.setup_wizard tui` 或 `gui` 設定，並執行 `botmenagerie check`；`organize-env` 僅供 repository checkout 整理設定，不屬於 wheel 安裝流程。純 Git checkout 可繼續使用下方的原始碼安裝指引。
 
 繁體中文使用說明見下方；[English quickstart](docs/README.en.md) | [Provider matrix](docs/PROVIDERS.md) | [Architecture](docs/ARCHITECTURE.md) | [Deployment](docs/DEPLOY.md) | [Roadmap](docs/ROADMAP.md)
 
@@ -40,7 +40,7 @@
 - `THREADS_ENABLED=true`（預設）允許指定頻道下可驗證授權的活躍討論串；實際討論串 ID 各自保存記憶、reset 與提醒 CD。需 Bot 及使用者具備 View Channel、Send Messages in Threads，Bot 另需 Read Message History。私人串需要可驗證的成員資格或管理討論串權限；缺少快取證據時拒絕。程式不主動加入或解封討論串。
 - 長回覆依 UTF-16 安全分段；無法保留完整格式時附原始文字檔。普通文字達輸出上限時保留已取得的內容並提示可追問；不完整 JSON 不作成功檔案交付。
 - `PROVIDER=onemin` 且 `ONEMIN_INTERACTIVE_ENABLED=true` 時可選擇原生串流文字、基本算術、設定時區的時間工具，以及模型主動要求的一次搜尋升級。僅對相容模型啟用；額外 API 呼叫可能另計費，沒有自動重試。既有 Unified 媒體／搜尋路徑不因工具設定改寫。
-- 依用途整理 `.env.example`；冷卻、容量、記憶、附件、分段、預覽、工具輪次等行為上限可設定，仍保留安全及協定上界。`botmenagerie organize-env` 為只讀預覽，`botmenagerie organize-env --apply` 才進行保留原始賦值的備份與原子重排；缺少的設定僅列註解，避免變更既有行為。
+- 依用途整理 `.env.example`；冷卻、容量、記憶、附件、分段、預覽、工具輪次等行為上限可設定，仍保留安全及協定上界。僅在同時含有一般檔案 `.env` 與 `.env.example` 的 repository checkout 目錄使用 `botmenagerie organize-env` 只讀預覽，`botmenagerie organize-env --apply` 才進行保留原始賦值的備份與原子重排；缺少的設定僅列註解，避免變更既有行為。
 
 **v0.2.0.dev3 強化：**核心執行層依供應商宣告的能力選擇文字、進階媒體／搜尋、互動工具路由，不再判斷特定供應商名稱。設定、訊息、回覆及附件物件的預設除錯表示隱藏敏感內容；拒絕 API Key 佔位值與不安全的 Vertex 區域字串，並停用本框架建立的 Bedrock SDK 生成請求自動重試。這些改動已通過離線回歸測試，不等同實際供應商認證。
 

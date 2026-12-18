@@ -125,6 +125,8 @@ Each additional provider call can incur charges. No automatic retries are introd
 
 ## Existing environment formatting / 現有 .env 整理
 
+This is a **repository-checkout-only** workflow. Run it from the checkout directory containing regular `.env` and `.env.example` files; the local `.env.example` defines the ordering. It does not load a packaged-template fallback. A wheel-installed profile created with `botmenagerie init --apply` contains `.env` and `persona.txt`, not `.env.example`; manage those settings with `python -m botmenagerie.setup_wizard tui` or `gui` instead.
+
 ```bash
 botmenagerie organize-env
 botmenagerie organize-env --apply

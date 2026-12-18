@@ -16,7 +16,13 @@ from .guild_migration import migrate_file
 
 
 def main():
-    parser = argparse.ArgumentParser(description="BotMenagerie – configurable Discord AI bot")
+    parser = argparse.ArgumentParser(
+        description="BotMenagerie – configurable Discord AI bot",
+        epilog=("organize-env is a repository-checkout workflow requiring regular .env and "
+                ".env.example files in the current directory. For a wheel-installed profile, "
+                "use init for first setup and python -m botmenagerie.setup_wizard tui (or gui) to edit settings; "
+                "init does not create .env.example."),
+    )
     parser.add_argument("action", choices=("run", "check", "providers", "organize-env", "migrate-guilds", "init"), nargs="?", default="run")
     parser.add_argument("--apply", action="store_true", help="Write changes for organize-env or migrate-guilds; default is read-only preview")
     opts = parser.parse_args()

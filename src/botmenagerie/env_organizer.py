@@ -1,4 +1,8 @@
-"""Opt-in .env formatting, with no credential output or value changes.
+"""Opt-in repository .env formatting using the local .env.example catalog.
+
+This repository-checkout workflow requires both files in the supplied directory;
+it does not fall back to packaged templates for wheel-installed profiles.
+No credentials are printed or values changed.
 
 Reordering variable expansions or multiline assignments may change dotenv/Compose
 semantics, so those cases are deliberately rejected rather than guessed.
@@ -93,7 +97,11 @@ def _private_write(directory: Path, prefix: str, data: bytes) -> Path:
 def organize_file(root: Path, *, apply: bool = False) -> tuple[bool, Path | None]:
     path, template = root / '.env', root / '.env.example'
     if any(p.is_symlink() or not p.is_file() for p in (path, template)):
-        raise EnvFormatError('Expected regular .env and .env.example files')
+        raise EnvFormatError(
+            'organize-env requires regular .env and .env.example files in the current directory '
+            '(repository-checkout workflow); init-created wheel profiles have no .env.example. '
+            'Use the setup wizard for installed profiles; no changes made'
+        )
     try:
         original = path.read_bytes()
         if len(original) > 1_000_000 or b'\x00' in original:

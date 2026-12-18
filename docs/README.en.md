@@ -1,10 +1,10 @@
 # BotMenagerie — English quickstart
 
-BotMenagerie is a small, configurable Discord AI bot framework. **v0.2.0.dev12 is a private development candidate**: the text kernel, opt-in native image/PDF requests and optional 1min.AI Unified search/media adapter have mock tests, not live provider certification. Live provider billing, multimodal features, and cross-platform device tests are not yet complete.
+BotMenagerie is a small, configurable Discord AI bot framework. **v0.2.0.dev12 is a Public Preview; PR #12 remains Draft and stable-release acceptance is incomplete**: the text kernel, opt-in native image/PDF requests and optional 1min.AI Unified search/media adapter have mock tests, not live provider certification. Live provider billing, multimodal features, and cross-platform device tests are not yet complete.
 
 ## Setup
 
-The shared [GUI/TUI/CLI setup wizard](SETUP-PROMPT.md) supports safe editing and restoring the current Prompt and .env. For a **wheel installation**, create an empty working directory, then use `botmenagerie init --apply` to create the local `.env` and `persona.txt` without overwriting existing files; run `python -m botmenagerie.setup_wizard tui` or `gui` to configure it before `botmenagerie check`. A Git checkout may still use the steps below.
+The shared [GUI/TUI/CLI setup wizard](SETUP-PROMPT.md) supports safe editing and restoring the current Prompt and .env. For a **wheel installation**, create an empty working directory, then use `botmenagerie init --apply` to create the local `.env` and `persona.txt` without overwriting existing files; run `python -m botmenagerie.setup_wizard tui` or `gui` to configure it before `botmenagerie check`. This workflow does not create the repository's `.env.example`; `organize-env` is a repository-checkout utility, not an installed-profile setup step. A Git checkout may still use the steps below.
 
 
 Requires Python 3.11+ and a Discord bot application.
@@ -54,7 +54,7 @@ With `REPLY_CONTEXT_ENABLED=true` (default), explicitly replying to a same-chann
 
 Active child threads inherit only the configured parent route when `THREADS_ENABLED=true` (default). Each thread retains its own history, reset scope and hint cooldown. Both parties need View Channel and Send Messages in Threads; the bot also needs Read Message History. Private membership must be present in the local cache or Manage Threads granted. The bot does not explicitly join or unarchive threads. Cached state is checked again before answer delivery; live Discord permission and archive races still require validation.
 
-The response layer splits compatible plain text without dropping content and attaches longer or complex Markdown intact. A truncated ordinary text result is marked; incomplete JSON is rejected. The organized environment template includes bounded operator-adjustable controls. `botmenagerie organize-env` is a non-writing preview; add `--apply` to format the existing file with a private backup, keeping every assignment unchanged and missing values as comments. See [configuration and local testing](CONFIGURATION.md) for the settings, provider caveats and local test commands.
+The response layer splits compatible plain text without dropping content and attaches longer or complex Markdown intact. A truncated ordinary text result is marked; incomplete JSON is rejected. The organized environment template includes bounded operator-adjustable controls. In a repository checkout directory containing regular `.env` and `.env.example` files, `botmenagerie organize-env` is a non-writing preview; add `--apply` to format the existing file with a private backup, keeping every assignment unchanged and missing values as comments. See [configuration and local testing](CONFIGURATION.md) for the settings, provider caveats and local test commands.
 
 ## Optional output formatting
 

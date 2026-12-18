@@ -1,0 +1,77 @@
+{
+  "scope": "Static Git source inventory only; not software tests",
+  "mena_base": "82d12392b4a8ac80558bc5cfc5cd24d5fc2059de",
+  "qli_base": "aed19a5f5ab3648bc1b4367c7eae37bd47d86475",
+  "module_count": 7,
+  "modules": [
+    {
+      "name": "setup_backups.py",
+      "git_blob_sha1": "22341f15bc31405be1d8eb680f11e196b19cbb02",
+      "canonical_sha256": "bfca47daac92505cd4f9ff5b7508024324d2cc97198d349aa081e1d4e7f86cff",
+      "raw_bytes_identical": true,
+      "unchanged_from_mena_base": true,
+      "unchanged_from_qli_base": true
+    },
+    {
+      "name": "setup_guilds.py",
+      "git_blob_sha1": "9dc6500e9748f67467a883d74d7d2a88ce298ee1",
+      "canonical_sha256": "54b35074e2974ba388bd7654e17dd5ffc1f2035626d4048dc51f1ac2831bd270",
+      "raw_bytes_identical": true,
+      "unchanged_from_mena_base": true,
+      "unchanged_from_qli_base": true
+    },
+    {
+      "name": "setup_i18n.py",
+      "git_blob_sha1": "7aefdf0efa77dd5b875483b1f2e27cb76c1528e6",
+      "canonical_sha256": "c2c13a73692228d09c518653f07a7fd62fb174dfc019e6af44b575ed4a67fa60",
+      "raw_bytes_identical": true,
+      "unchanged_from_mena_base": true,
+      "unchanged_from_qli_base": true
+    },
+    {
+      "name": "setup_model.py",
+      "git_blob_sha1": "59ef3059d90622c33bc92e91f4ed11ed11d4588e",
+      "canonical_sha256": "cee1654ccd5c20261e99056038078c1530f89a8985745d84e1a9e01fce8e8685",
+      "raw_bytes_identical": true,
+      "unchanged_from_mena_base": true,
+      "unchanged_from_qli_base": true
+    },
+    {
+      "name": "setup_persona.py",
+      "git_blob_sha1": "3baccd887b4ea9ab00c1ade11121873d54724950",
+      "canonical_sha256": "62672b55c66c01e0ca1cf4be5fd79517b4e9bcf17a92669080b72735490464ff",
+      "raw_bytes_identical": true,
+      "unchanged_from_mena_base": true,
+      "unchanged_from_qli_base": true
+    },
+    {
+      "name": "setup_prompt.py",
+      "git_blob_sha1": "022d49a09dd9d457ebc9fbe686e15b592ad87a1e",
+      "canonical_sha256": "040adda0fe2b1bad423cb5c9e62e7e60fe02b1373087a4573a77b5997437080e",
+      "raw_bytes_identical": true,
+      "unchanged_from_mena_base": true,
+      "unchanged_from_qli_base": true
+    },
+    {
+      "name": "setup_wizard.py",
+      "git_blob_sha1": "65d5395dcfd45bd8ac6a8c941b69de88e3572a7f",
+      "canonical_sha256": "6e82c86ea965702c1499f7b4ee62efbe0f15d1ba8c3a1fd886e403322ad30344",
+      "raw_bytes_identical": true,
+      "unchanged_from_mena_base": false,
+      "unchanged_from_qli_base": false
+    }
+  ],
+  "mena_test_paths_changed": [],
+  "qli_test_paths_changed": [],
+  "tests_executed_this_round": false,
+  "new_candidate_status": "NOT TESTED; supervisor review then Muse",
+  "muse_prior_results_source": "Supervisor orders 7798386725 / 7798391171; original REPORT/raw logs not accessed by Codex",
+  "reported_prior_muse_result": {
+    "passed": 385,
+    "failed": 2,
+    "skipped": 1,
+    "subtests": 63,
+    "exit": 1
+  },
+  "prior_pass_evidence_preserved": true
+}
