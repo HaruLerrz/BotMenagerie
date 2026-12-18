@@ -81,16 +81,16 @@ ONEMIN_MODEL_CHECK_ENABLED=true
 以下適用於下載原始碼並參與開發的人。第一次使用精靈請走[新手安裝步驟](docs/GETTING-STARTED.zh-TW.md#install)，兩種安裝方式擇一即可。
 
 1. 安裝 Python 3.11 或更新版本，下載此專案並解壓縮；在含 `pyproject.toml` 的資料夾開啟 PowerShell。
-2. 建立隔離環境與安裝：
+2. 建立隔離環境並安裝。最後一行僅供初次設定，已有 `.env` 請略過。
 
    ```powershell
    py -3 -m venv .venv
    .\.venv\Scripts\python.exe -m pip install -e ".[test]"
-   Copy-Item .env.example .env
+   .\.venv\Scripts\botmenagerie.exe init --apply
    ```
 
 3. 用純文字編輯器開啟 `.env`，至少設定 `DISCORD_TOKEN`、`GUILDS_JSON`、`OWNER_USER_ID`、`PROVIDER`、`MODEL` 及依供應商所需的 `API_KEY`。`persona.txt` 是角色 Prompt，可自行編輯。
-4. 先檢查，再啟動：
+4. 依[邀請與權限步驟](docs/GETTING-STARTED.zh-TW.md#discord)將 Bot 安裝到測試伺服器。讓 Bot 看得到指定頻道且能發言，確認擁有者可使用應用程式指令。確認安裝完成後，逐行檢查、測試及啟動。
 
    ```powershell
    .\.venv\Scripts\botmenagerie.exe check
@@ -98,18 +98,24 @@ ONEMIN_MODEL_CHECK_ENABLED=true
    .\.venv\Scripts\botmenagerie.exe run
    ```
 
-5. 依[邀請與權限步驟](docs/GETTING-STARTED.zh-TW.md#discord)將 Bot 安裝到測試伺服器。讓 Bot 看得到指定頻道且能發言，確認擁有者可使用應用程式指令。先由擁有者測試 `/<COMMAND_GROUP> ask`。引用、討論串、檔案與搜尋另有權限或供應商條件。
+5. 先由擁有者測試 `/<COMMAND_GROUP> ask`。引用、討論串、檔案與搜尋另有權限或供應商條件。
 
 `/menagerie usage` 顯示本機今日提問嘗試次數。模型額度與帳單請到供應商的控制台查看。
 
 ## 快速開始（macOS／Linux）
 
+以下同樣適用於原始碼開發。請先[邀請 Bot](docs/GETTING-STARTED.zh-TW.md#discord)。已有 `.env` 就略過 `init --apply`。逐行執行，出錯就停下。
+
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -e '.[test]'
-cp .env.example .env
-# Edit .env before the next two commands.
+botmenagerie init --apply
+```
+
+依 Windows 第 3 步編輯 `.env` 並儲存，再檢查與啟動。
+
+```bash
 botmenagerie check
 botmenagerie run
 ```
