@@ -24,19 +24,29 @@ MAX_EXTRACTED_CHARS = 1800
 MAX_REDIRECTS = 4
 MAX_BATCH_SECONDS = 12
 URL_PATTERN = re.compile(r'https?://[^\s<>\"\x00-\x1f，。！？；、]+', re.I)
-_ACTION = (r'(?:看得?到|看的到|能看到|讀取|開啟|打開|瀏覽|檢視|查看|分析|摘要|幫我看|請看|查閱|閱讀|'
+# Consent must begin the user's own request. Never restart matching at a
+# comma, newline or "you" inside a denial, example or reported instruction.
+_ACTION = (r'(?:看得?到|看的到|讀取|開啟|打開|瀏覽|檢視|查看|分析|摘要|幫我看|請看|查閱|閱讀|'
            r'(?<![a-z])(?:open|read|fetch|inspect|summari[sz]e|view|check|analy[sz]e)(?![a-z]))')
-_OBJECT = (r'(?:連結|網址|網頁|網站|資料|課程|這些|這篇|這個|'
+_OBJECT = (r'(?:連結|網址|網頁|網站|資料|課程|'
            r'(?<![a-z])(?:links?|urls?|(?:web)?pages?|(?:web)?sites?|slides?|content)(?![a-z]))')
-_REQUEST = (r'(?:^|[.!?。！？,，:：;；]|(?:請|麻煩|幫我|可否|可以|你|能不能|能否|能|試著)|'
-            r'\b(?:please|help me|(?:can|could|would|will) you|i want you to)\b)\s*' + _ACTION)
-READ_INTENT = re.compile(_REQUEST + r'.{0,36}' + _OBJECT + '|' + _OBJECT + r'.{0,36}' + _REQUEST,
-                         re.I | re.S | re.M)
-_NEGATED = re.compile(r'(?:不要|請勿|別|禁止|不可|不用|不必|無須|不許|不准|不想|不應|勿|'
-                      r"\b(?:not|never|no|avoid|skip|stop|without|don['’]?t|can['’]?t|cannot)\b)"
-                      r'.{0,40}' + _ACTION, re.I | re.S)
+_REQUEST = (r'(?:(?:請問|麻煩|請)?\s*你?\s*(?:能不能|可不可以|可以|可否|能否|能)?\s*'
+            r'(?:請|幫我|試著)?|(?:(?:can|could|would|will) you|i want you to|help me)\s+(?:please\s+)?|please\s+)'
+            r'\s*' + _ACTION)
+# A leading URL is only a target, never a request. Allow a short demonstrative
+# before a direct question ("這個網址你可以讀取嗎？"), not an arbitrary speaker.
+_DIRECT = re.compile(r'(?:(?:(?:這|那)(?:些|個)?|this\s+|these\s+)?' + _OBJECT +
+                     r'\s*[,，:：]?\s*)?' + _REQUEST, re.I)
+_TOPIC = re.compile(_OBJECT, re.I)
+_CUE = re.compile(_ACTION, re.I)
+_NEGATED = re.compile(r'不(?:是|要|需要|用|必|可(?!以)|許|准|想|應|希望|打算|代表|同意|允許|願意)|'
+                      r'沒(?:有)?(?:要求|請|要|叫|讓|同意|授權)|並未|未曾|無須|無需|勿|別|禁止|取消|算了|'
+                      r"\b(?:not|never|no|avoid|skip|stop|without|cannot|cancel|instead of|rather than|"
+                      r"(?:do|does|did|is|are|was|were|wo|would|should|could|ca|have|has)n['’]?t)\b", re.I)
+_REPORTED = re.compile(r'轉述|原話|這句話|這句英文|這段話|這個句子|(?:網站|網頁|文章|老師|他|她|有人)(?:上)?(?:寫的|說的|要求的)|'
+                       r'\b(?:said|wrote|asked|told|is (?:a quote|an example)|is what|says the)\b', re.I)
 _QUOTED = re.compile(r'^[ \t]*>>>.*|^[ \t]*>[^\n]*|\x60{3}.*?(?:\x60{3}|\Z)|\x60[^\x60]*\x60|'
-                     r'「[^」]*」|『[^』]*』|“[^”]*”|"[^"]*"', re.M | re.S)
+                     r'「[^」]*」|『[^』]*』|“[^”]*”|‘[^’]*’|"[^"]*"|(?<!\w)\'[^\']*\'(?!\w)', re.M | re.S)
 _REDIRECT = {301, 302, 303, 307, 308}
 _ALLOWED_TYPES = ('text/html', 'text/plain', 'application/xhtml+xml')
 _OMIT = {'script', 'style', 'noscript', 'svg', 'canvas', 'iframe', 'object', 'template', 'form'}
@@ -58,10 +68,27 @@ class LinkSafetyError(ValueError):
     """Unsafe or malformed link, with no sensitive URL in the error message."""
 
 
+def link_read_intent(question: str) -> bool | None:
+    """Return True for a direct request, None to clarify, False for ordinary chat."""
+    raw = URL_PATTERN.sub(' link ', question[:25000]).strip()
+    # Keep a boundary where quoted text occurred, so removal cannot join
+    # unrelated fragments into a command or erase an attribution.
+    human = _QUOTED.sub(' … ', raw).strip()
+    if _NEGATED.search(human):
+        return False
+    # Collapse whitespace before matching the bounded request prefix.
+    human = ' '.join(human.split())
+    request = _DIRECT.match(human[:300])
+    if request and _TOPIC.search(human, 0, request.end() + 36) and not _REPORTED.search(human):
+        return True
+    if (_CUE.search(raw) and _TOPIC.search(raw)) or raw == 'link':
+        return None
+    return False
+
+
 def wants_link_read(question: str) -> bool:
-    """An instruction must come from the present human question, not a quote."""
-    human = URL_PATTERN.sub(' link ', _QUOTED.sub(' ', question[:25000]))
-    return bool(READ_INTENT.search(human[:300])) and not _NEGATED.search(human)
+    """Only an explicit request can authorize fetching a link."""
+    return link_read_intent(question) is True
 
 
 def redact_links(text: str) -> str:

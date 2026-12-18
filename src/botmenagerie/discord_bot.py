@@ -12,7 +12,7 @@ from .runtime import AccessError, BusyError, QuotaError, RequestError, Runtime
 from .assets import InputFile, MAX_ATTACHMENTS, MAX_FILE_BYTES
 from .channel_policy import native_channel_allowed, policy_for
 from .shutdown import close_once
-from .public_links import links_in, wants_link_read
+from .public_links import link_read_intent, links_in
 from .routing import (ChannelScope, HintCooldown, hint_destination, resolve_channel_scope,
                       strip_bot_mentions, resolve_reply_message, quote_payload, managed_bot_role_mentions)
 from .web_evidence import evidence_json
@@ -256,7 +256,20 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             question = strip_bot_mentions(message.content or '', self.user.id, role_mentions)
             # Only the current human message may opt in. Never treat a fallback prompt,
             # quoted instruction or system/webhook message as permission to fetch.
-            read_links = wants_link_read(question) and bool(links_in(question, 1) or links_in(quoted_context or '', 1))
+            has_links = bool(links_in(question, 1) or links_in(quoted_context or '', 1))
+            read_links = link_read_intent(question) if has_links else False
+            if read_links is None and not (cfg.url_read_enabled and cfg.extra_enabled):
+                read_links = False  # Keep normal chat unchanged when the reader is unavailable.
+            if read_links is None:
+                if can_deliver():
+                    try:
+                        await message.reply(tr(
+                            'I did not open any links. To request a read, select read_links in ask or say “Please read this link” in your own message.',
+                            '這次沒有開啟網址。如需讀取，請在 ask 勾選 read_links，或直接說「請讀取這個網址」。'),
+                            mention_author=False, allowed_mentions=mention_policy)
+                    except discord.HTTPException:
+                        pass
+                return
             if read_links and target is not None and (target.webhook_id is not None or target.is_system()):
                 quoted_context = None
             question = question or (tr('Please analyze the attached files.', '請解讀這些附件。') if message.attachments else

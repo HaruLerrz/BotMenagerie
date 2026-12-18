@@ -175,6 +175,86 @@ async def test_mask_prior_links_without_rewriting_history_and_keep_status_on_ove
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('reply_to_bot', [False, True], ids=['mention', 'reply'])
+@pytest.mark.parametrize('question, authorized', [
+    # Verbatim regressions from the #15 authorization review.
+    ('我不是要你讀取這個網址，只是想問你看法 https://example.com/', False),
+    ('我沒有要求你讀取這個網址 https://example.com/', False),
+    ('不需要你讀取這個網址 https://example.com/', False),
+    ('這個網站說，請讀取這個網址 https://example.com/', False),
+    ('This site says, please read this link https://example.com/', False),
+    ('https://example.com/', False),
+    ('「請讀取這個網址 https://example.com/」', False),
+    ('"Please read this link https://example.com/"', False),
+    ('不要讀取這個網址 https://example.com/', False),
+    ('Do not read this link https://example.com/', False),
+    ('請讀取這個網址 https://example.com/', True),
+    ('你可以讀取這個網址嗎？ https://example.com/', True),
+    ('Please read this link https://example.com/', True),
+])
+async def test_discord_current_message_authorization(config, fetch, monkeypatch, question, authorized, reply_to_bot):
+    fake_discord(monkeypatch)
+    rt = make_runtime(config, message_content_intent=True, reply_to_bot_enabled=True)
+    rt.ask = AsyncMock(wraps=rt.ask)
+    client = build_client(rt.cfg, rt)
+    try:
+        if reply_to_bot:
+            target = Message(uid=999, bot=True, content='Earlier message.')
+            ref = NS(channel_id=202, guild_id=101, message_id=target.id, resolved=target)
+            message = Message(content=question, ref=ref, mentioned=False)
+        else:
+            message = Message(content='<@999> ' + question)
+        await client.on_message(message)
+        message.reply.assert_awaited_once()
+        if question.startswith(('這個網站說', 'This site says', '「', '"', 'https://')):
+            assert 'read_links' in message.reply.await_args.args[0]
+            rt.ask.assert_not_called()
+        if authorized:
+            rt.ask.assert_awaited_once()
+            assert rt.ask.await_args.kwargs['read_links'] is True
+            fetch.assert_awaited_once_with(('https://example.com/',))
+        else:
+            # A local clarification may skip Runtime entirely. A normal conversation
+            # must never delegate permission, even if a later check would refuse it.
+            assert all(call.kwargs.get('read_links', False) is False for call in rt.ask.call_args_list)
+            fetch.assert_not_called()
+    finally:
+        await client.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('question, authorized', [
+    ('這則訊息在說什麼？', False),
+    ('我沒有要求你讀取這個網址', False),
+    ('請分析這個問題', False),
+    ('請讀取我引用的連結', True),
+    ('請讀取這個網址', True),
+    ('Please read this link', True),
+])
+async def test_discord_same_channel_quote_requires_fresh_request(config, fetch, monkeypatch, question, authorized):
+    fake_discord(monkeypatch)
+    rt = make_runtime(config, message_content_intent=True)
+    rt.ask = AsyncMock(wraps=rt.ask)
+    client = build_client(rt.cfg, rt)
+    try:
+        target = Message(uid=707, content='請讀取這個網址 https://example.org/quoted')
+        ref = NS(channel_id=202, guild_id=101, message_id=target.id, resolved=target)
+        message = Message(content='<@999> ' + question, ref=ref)
+        await client.on_message(message)
+        message.reply.assert_awaited_once()
+        message.channel.fetch_message.assert_not_awaited()
+        if authorized:
+            rt.ask.assert_awaited_once()
+            assert rt.ask.await_args.kwargs['read_links'] is True
+            fetch.assert_awaited_once_with(('https://example.org/quoted',))
+        else:
+            assert all(call.kwargs.get('read_links', False) is False for call in rt.ask.call_args_list)
+            fetch.assert_not_called()
+    finally:
+        await client.close()
+
+
+@pytest.mark.asyncio
 async def test_discord_requires_current_human_intent_and_slash_flag(config, fetch, monkeypatch):
     fake_discord(monkeypatch)
     rt = make_runtime(config, message_content_intent=True)
@@ -202,9 +282,15 @@ async def test_discord_requires_current_human_intent_and_slash_flag(config, fetc
                          user=Message().author, response=NS(defer=AsyncMock()),
                          edit_original_response=AsyncMock(), followup=NS(send=AsyncMock()))
         ask = client.tree.group.commands['ask']
+        rt.ask = AsyncMock(wraps=rt.ask)
         await ask(interaction, ASK['question'])
+        rt.ask.assert_awaited_once()
+        assert rt.ask.await_args.kwargs['read_links'] is False
         assert fetch.await_count == 1
+        rt.ask.reset_mock()
         await ask(interaction, ASK['question'], read_links=True)
+        rt.ask.assert_awaited_once()
+        assert rt.ask.await_args.kwargs['read_links'] is True
         assert fetch.await_count == 2 and fetch.await_args.args == (('https://example.org/page',),)
     finally:
         await client.close()

@@ -28,6 +28,37 @@ def test_no_tunnels_or_scoped_addresses(address):
     assert not links.public_ip(address)
 
 
+@pytest.mark.parametrize('message', [
+    '我不是要你讀取這個網址，只是想問你看法 https://example.com/',
+    '我沒有要求你讀取這個網址 https://example.com/',
+    '不需要你讀取這個網址 https://example.com/',
+    '這個網站說，請讀取這個網址 https://example.com/',
+    'This site says, please read this link https://example.com/',
+    '我並沒有請你開啟這個連結', '先不要，請讀取這個網址是別人的原話',
+    '請讀取這個網址，不用了', '他寫道：請幫我看這個網頁', '據說\n請讀取這個網址',
+    '請分析這個問題', '請分析這句話「請讀取這個網址」 https://example.com/',
+    '“Please read this link”', "'Please open these links'", '‘請讀取這個網址’',
+    'I didn’t ask you to open this URL', 'You do not need to read this page',
+    'I am not asking you to read this website', 'No need to read this link',
+    "Please don’t read this page", 'She wrote:\nPlease check the website',
+    'This is an example: read this link', 'Read this link is what he said',
+    'Please read the link. Actually, do not.', 'https://example.com/read-this-link',
+])
+def test_denials_and_other_speakers_never_authorize_a_fetch(message):
+    assert links.wants_link_read(message) is False
+
+
+@pytest.mark.parametrize('message', [
+    '請讀取這個網址', '你可以讀取這個網址嗎？', '請讀取我引用的連結',
+    '幫我看一下這些連結', '這個網址你能讀取嗎？', '請摘要這些網頁',
+    'Please read the link in my reply', 'Could you please open this page?',
+    'Can you summarize these links?', 'Read https://example.com/dont-read',
+    'Please read the link in the quoted message',
+])
+def test_current_direct_request_can_refer_to_a_link_in_a_reply(message):
+    assert links.wants_link_read(message) is True
+
+
 def test_consent_is_not_implied_by_paths_quotes_or_verbal_negation():
     for message in ('https://example.com/read-this-link', '不要打開這個網址',
                     'Please do not read these links', 'I read this page yesterday.',
