@@ -12,14 +12,41 @@ python -m botmenagerie.setup_wizard check
 python -m botmenagerie.setup_wizard set --key URL_READ_MAX_LINKS --stdin-value
 ```
 
-- 在 Bot 的 `ask` 斜線指令勾選 `read_links`，或在提及／回覆 Bot 的**本次訊息**明確要求「請讀取這個網址」並提供公開 HTTPS 網址。若要讀同頻道引用訊息中的網址，請明確要求「請摘要這些連結」。貼網址、被引用的指令或模型輸出本身不會授權讀取。
-- 公開網址讀取和供應商的 `web` 搜尋是分開的功能。讀取時不會自動搜尋。若同時明確指定 `web=on`，仍須符合搜尋設定及供應商能力。請勿同時要求 JSON 輸出。
-- 回覆逐項列出已處理的網址狀態。全部無正文時由本機提示，不要求模型猜測。若有正文，文字會交給設定的模型處理，適用其費用與隱私條款。即使全部無法讀取，也可能計入當日提問次數。
-- 不要貼上帶密碼、權杖或私人分享參數的網址。若要分析完整投影片或文件，請確認有權分享後匯出 PDF，透過 Discord 附件上傳。須先啟用附件並確認模型支援 PDF。
+### 如何指定目標
 
-## What the reader can verify
+- **明示讀取**。在 `ask` 勾選 `read_links=true`，只處理這次問題裡的網址。要指定其中一頁，請只貼該頁。這條路徑不請模型選網址。未勾選時，斜線指令沿用一般提問流程。
+- **由模型選擇**。在支援的設定下標註 Bot，或直接回覆 Bot，明確說「請讀取第二個網址」並附上公開 HTTPS 連結。回覆 Bot 時可以加上自己的新網址。要引用其他人的連結，請在同頻道回覆該名真人的訊息並標註 Bot。需要開啟 `REPLY_CONTEXT_ENABLED`，雙方也必須仍能檢視頻道與讀取歷史訊息。Bot、Webhook、系統訊息、被截斷的最後一段網址和舊對話都不會提供讀取目標。無標註的回覆另需 `MESSAGE_CONTENT_INTENT`、Discord 對應權限與 `REPLY_TO_BOT_ENABLED`。
+- 當次問題優先，其後才是允許的引用。依首次出現順序去重並編號，只納入設定上限內的候選。模型只可選一次，不能新增網址或跟隨頁內連結。模型應略過單純貼網址、否定、轉述、例句、附條件、延後或意思不明的要求。**語意可能誤判**。如需完全由使用者控制，可保持 `ONEMIN_INTERACTIVE_ENABLED=false`，這也會停用該供應商的一般互動工具。
+- 模型未選取、設定不支援或回傳格式錯誤時，請查看本機提示。需要讀取時另行使用 `read_links=true`。網址讀取不進行搜尋，請將附件、JSON、強制搜尋和 YouTube 另行提問。`web=off` 只控制搜尋。
+- 看不到正文時會逐項說明，不會要求模型猜測投影片內容。需要分析完整文件時，可另開一次提問，附上有權分享的 PDF，前提是已啟用附件且模型支援該格式。
 
-The administrator must opt in with both `EXTRA_ENABLED=true` and `URL_READ_ENABLED=true`. Each request also needs explicit consent through `ask` → `read_links` or a current mention/reply such as “Please read these links”. The first distinct links up to `URL_READ_MAX_LINKS` (default 8, range 1–8) are considered. Provider search is independent. Save and restart the bot to load changes.
+### 模型請求與費用
+
+| 路徑 | 此次模型請求數 |
+| --- | ---: |
+| 明示讀取，未取得正文 | 0 |
+| 明示讀取，取得正文 | 最多 1 |
+| 自動選取不受支援 | 0 |
+| 模型未選取，或選取後沒有正文 | 1 |
+| 模型選取且取得正文 | 最多 2 |
+
+表中只計入網址流程。權限、長度或頻率限制可能提早中止。通過本機配額檢查後，一題只扣一次提問額度，即使未取得正文。每次送出的模型請求另行計入用量，包括失敗嘗試。缺少用量時無從推算總費用，請以供應商帳單為準。讀取功能關閉時，不會提供此工具。一般聊天、搜尋和附件各按原有規則處理，訊息仍可能送往模型。
+
+### 供應商能力與驗證範圍
+
+| `PROVIDER` | 明示讀取 | 模型選擇 |
+| --- | --- | --- |
+| `onemin` | 一般文字請求 | 僅內建端點 `https://api.1min.ai/openai/v1`、`MODEL=qwen3.7-flash`、`ONEMIN_INTERACTIVE_ENABLED=true` 且 `TOOL_MAX_ROUNDS` 大於 0 |
+| `openai`、`azure`、`openai_compatible`、`openrouter`、`deepseek`、`groq`、`ollama`、`lmstudio` | 相容文字請求 | 未啟用 |
+| `anthropic`、`gemini`、`vertex`、`bedrock` | 各自的原生文字請求 | 未啟用 |
+
+以上皆需先開啟網址讀取，並正確設定對應的[文字供應商](PROVIDERS.md)。`LOCAL_TOOLS_ENABLED` 和 `AUTO_SEARCH_TOOL_ENABLED` 不決定網址選取能力。`about` 會分別列出明示與自動功能。只在離線測試以合成回應驗證請求格式與程式邊界，尚未驗證各服務的實際可用性、語意準確率或費用。
+
+## Public link reading
+
+Enable both `EXTRA_ENABLED=true` and `URL_READ_ENABLED=true`, save and restart. The reader defaults to off. `URL_READ_MAX_LINKS` accepts 1–8 and defaults to 8. With `ask` and `read_links=true`, put the public HTTPS targets in the question itself. All configured text adapters can use this explicit route. It uses zero model requests without readable text and at most one otherwise.
+
+Only the built-in `onemin` endpoint with `qwen3.7-flash`, interactive mode enabled and at least one tool round can offer automatic selection. A current mention or reply with eligible URLs can use one model call to select or decline, plus at most one tool-free answer when there is text. Intent recognition can be wrong. Keep interactive mode off to require explicit reads. Unknown configurations get a local hint. No retries, fallback language rules or combined attachment, JSON, forced search or YouTube requests. Provider support here describes offline test coverage only.
 
 | Status | Meaning and next step |
 | --- | --- |
@@ -34,4 +61,5 @@ The administrator must opt in with both `EXTRA_ENABLED=true` and `URL_READ_ENABL
 
 - Public DNS names and HTTPS port 443 only. The connector checks all returned DNS answers and the connected TLS peer before sending the HTTP request. Each redirect is checked again. IP literals, mixed private/public answers, embedded credentials, recognized login paths and credential parameters are rejected. No environment proxies, stored cookies, JavaScript, linked subresources or automatic crawling.
 - Up to four redirects, 256 KiB per response and 1,800 extracted characters per link. Only uncompressed HTML, XHTML or plain text is eligible. At most two simultaneous connections per request, with a 12-second batch timeout and shorter per-hop timeouts. Input and context budgets can further restrict a request.
-- Permission, concurrency, cooldown and attempt limits still apply. Extracts are marked as untrusted data. The reader does not act on text in pages or model responses. This turn is excluded from local conversation history. The destination still sees a request and the model provider can receive readable extracts. Avoid sensitive sources.
+- The first model turn receives a fixed policy, the masked current question and numbered labels containing source type and hostname or `restricted`. It receives no history, quoted body, operator persona or raw target. The adapter accepts just one `read_public_links` call with unique, in-range integers. Duplicate keys, a second declaration, invalid fragments or a missing finish or `[DONE]` stop the read. The answer request exposes no tools. The explicit path skips selection entirely.
+- Permission, concurrency, cooldown and attempt limits still apply. Extracts are marked as untrusted data. The reader does not act on text in pages or model responses. This turn is excluded from local conversation history. The destination still sees a request and the model provider can receive readable extracts. Masking recognizes common credentials but cannot detect all secrets. Never submit sensitive URLs, signed share links or confidential content.

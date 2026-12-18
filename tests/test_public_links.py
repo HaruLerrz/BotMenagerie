@@ -9,8 +9,9 @@ from botmenagerie.providers import Capabilities, Reply
 from botmenagerie.runtime import Runtime, RequestError
 from botmenagerie.public_links import (
     LinkResult, PublicOnlyResolver, LinkSafetyError, links_in, link_report,
-    public_ip, read_public_links, safe_url, wants_link_read,
+    public_ip, read_public_links, safe_url,
 )
+from link_fixtures import exercise_message
 
 
 @pytest.mark.parametrize('url', [
@@ -116,10 +117,11 @@ async def test_response_size_mime_and_canva_limitations():
     assert not readable and 'canva_page_only' in report
 
 
-def test_only_user_intent_triggers_quote_urls():
-    assert wants_link_read('你看的到這八節課的資料嗎？')
-    assert wants_link_read('幫我看這些連結')
-    assert not wants_link_read('你覺得哪堂課好？')
+@pytest.mark.asyncio
+async def test_only_user_intent_triggers_quote_urls(config_factory, monkeypatch):
+    await exercise_message(config_factory, monkeypatch, '你看的到這八節課的資料嗎？', True)
+    await exercise_message(config_factory, monkeypatch, '幫我看這些連結', True)
+    await exercise_message(config_factory, monkeypatch, '你覺得哪堂課好？', False)
     assert links_in('https://example.com/one https://example.com/one\nhttps://canva.link/a') == (
         'https://example.com/one','https://canva.link/a')
 
@@ -160,7 +162,7 @@ async def test_default_off_means_no_network(cfg, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_explicit_quote_fetch_only_local_status_when_unavailable(cfg, monkeypatch):
+async def test_explicit_current_url_only_local_status_when_unavailable(cfg, monkeypatch):
     import botmenagerie.runtime as runtime_mod
     counts=[]
     async def fake_fetch(urls):
@@ -170,9 +172,9 @@ async def test_explicit_quote_fetch_only_local_status_when_unavailable(cfg, monk
     p=DummyProvider(); r=Runtime(replace(cfg,url_read_enabled=True,cooldown_seconds=0),p)
     try:
         reply=await r.ask(guild_id=101,channel_id=202,user_id=303,private=False,
-                          question='你看的到這八節課的資料嗎？',
-                          quoted_context='{"author":"another_member","text":"https://canva.link/abc"}',read_links=True)
-        assert len(counts)==1 and not p.calls
+                          question='你看的到這八節課的資料嗎？ https://canva.link/abc',
+                          quoted_context='{"author":"another_member","text":"https://canva.link/other"}',read_links=True)
+        assert counts == [('https://canva.link/abc',)] and not p.calls
         assert '未取得可供分析' in reply.text
     finally: await r.close()
 

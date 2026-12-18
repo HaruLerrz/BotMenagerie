@@ -15,6 +15,7 @@ from urllib.parse import quote
 import httpx
 
 from .config import Config
+from .request_safety import check_access
 from .usage_meter import Call, CONTEXT
 
 from .assets import InputFile, MediaPolicy, AttachmentError, MAX_FILE_BYTES
@@ -51,6 +52,8 @@ class Capabilities:
     interactive_text: bool = False
     model_requested_search: bool = False
     media_policy: MediaPolicy | None = None
+    # A bounded, index-only read is independent of search and general tools.
+    link_tool: bool = False
 
 
 @dataclass(frozen=True)
@@ -70,6 +73,15 @@ class Provider(Protocol):
 
     async def complete(self, system: str, history: list[Message], question: str, *, json_output: bool = False) -> Reply: ...
     async def close(self) -> None: ...
+
+
+class LinkProvider(Provider, Protocol):
+    """Optional link protocol. The adapter never receives raw targets or history."""
+
+    async def complete_links(self, system: str, question: str, sources: tuple[str, ...],
+                             fetch: Callable[[tuple[int, ...]], Awaitable[str | None]]) -> Reply | None:
+        """Select once, then answer without tools. None means no readable result."""
+        ...
 
 
 class AdvancedProvider(Provider, Protocol):
@@ -176,6 +188,8 @@ class HttpAdapter:
         await self.client.aclose()
 
     async def _post(self, url: str, headers: dict, payload: dict) -> dict:
+        # Includes a final permission check after asynchronous credential lookup.
+        check_access()
         try:
             response = await self.client.post(url, headers=headers, json=payload)
         except httpx.HTTPError as exc:
@@ -382,6 +396,7 @@ class BedrockConverse:
     async def _request(self, system, history, content, *, json_output=False) -> Reply:
         messages = [{"role": m.role, "content": [{"text": m.content}]} for m in history]
         messages.append({"role": "user", "content": content})
+        check_access()
         try:
             if self.client is None:
                 try:

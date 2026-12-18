@@ -20,10 +20,13 @@ VALIDATION_ZH = {
     'Wait for the current answer before resetting context.': '請等目前的回答結束後再清除對話。',
     'Not authorized': '你目前沒有使用權限。',
     'Invalid or disabled quoted-message context': '引用訊息無效或功能已停用。',
+    'Invalid link reading option': '請檢查網址讀取選項。',
     'Invalid web mode': '搜尋模式無效。',
     'Public link reading is disabled by the administrator': '管理員尚未開放讀取公開網址。',
     'Link reading and JSON output cannot be combined': '讀取網址時請關閉 JSON 輸出。',
-    'No public HTTPS links were found in the question or quoted message': '問題或引用訊息中找不到可讀取的公開 HTTPS 網址。',
+    'Ask separately about links, attachments, JSON, search and YouTube':
+        '請將網址讀取與附件、JSON、強制搜尋或 YouTube 解讀分開提問。',
+    'No public HTTPS links were found in the question': '問題中找不到可讀取的公開 HTTPS 網址。',
     'Fetched webpage text exceeds the configured request limit': '網頁摘錄超過本次內容上限，請減少網址或縮短問題。',
     'JSON output is disabled by the administrator': '管理員已停用 JSON 輸出。',
     'Attachments are disabled by the administrator': '管理員已停用附件。',
@@ -123,7 +126,10 @@ def provider_failure(exc):
         return 'empty', None
     if msg in ('Response reached the output token limit; JSON is incomplete', 'Model did not return a valid JSON object', 'Incomplete JSON formatting response', 'Incomplete JSON response'):
         return 'invalid_json', None
-    if msg in ('Provider network request failed', '1min.AI network request failed', '1min.AI interactive network request failed'):
+    if msg in ('Invalid link tool stream', 'Malformed link tool data', 'Incomplete link tool stream',
+               'Invalid link selection', 'Invalid link response'):
+        return 'incomplete', None
+    if msg in ('Link request failed', 'Provider network request failed', '1min.AI network request failed', '1min.AI interactive network request failed'):
         return 'network', None
     if msg in ('Provider refused the request', 'Provider did not return a complete text response'):
         return 'refused', None

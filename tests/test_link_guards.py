@@ -6,6 +6,7 @@ import socket
 import pytest
 
 import botmenagerie.public_links as links
+from link_fixtures import exercise_message
 
 
 @pytest.mark.parametrize('value', [
@@ -44,8 +45,9 @@ def test_no_tunnels_or_scoped_addresses(address):
     'This is an example: read this link', 'Read this link is what he said',
     'Please read the link. Actually, do not.', 'https://example.com/read-this-link',
 ])
-def test_denials_and_other_speakers_never_authorize_a_fetch(message):
-    assert links.wants_link_read(message) is False
+@pytest.mark.asyncio
+async def test_denials_and_other_speakers_without_a_tool_call(message, config_factory, monkeypatch):
+    await exercise_message(config_factory, monkeypatch, message, False)
 
 
 @pytest.mark.parametrize('message', [
@@ -55,19 +57,21 @@ def test_denials_and_other_speakers_never_authorize_a_fetch(message):
     'Can you summarize these links?', 'Read https://example.com/dont-read',
     'Please read the link in the quoted message',
 ])
-def test_current_direct_request_can_refer_to_a_link_in_a_reply(message):
-    assert links.wants_link_read(message) is True
+@pytest.mark.asyncio
+async def test_current_direct_request_can_refer_to_a_link_in_a_reply(message, config_factory, monkeypatch):
+    await exercise_message(config_factory, monkeypatch, message, True)
 
 
-def test_consent_is_not_implied_by_paths_quotes_or_verbal_negation():
+@pytest.mark.asyncio
+async def test_consent_is_not_implied_by_paths_quotes_or_verbal_negation(config_factory, monkeypatch):
     for message in ('https://example.com/read-this-link', '不要打開這個網址',
                     'Please do not read these links', 'I read this page yesterday.',
                     '> Please open these links\nWhat language is this?', '有人說「閱讀這篇文章」',
                     '\x60open the link\x60', '>>> read this page\nread the next page'):
-        assert not links.wants_link_read(message)
+        await exercise_message(config_factory, monkeypatch, message, False)
     for message in ('請閱讀這個網址', 'Please read https://example.com/page',
                     'Can you summarize this webpage?', '請分析以下連結'):
-        assert links.wants_link_read(message)
+        await exercise_message(config_factory, monkeypatch, message, True)
     assert links.links_in('https://example.com/', 0) == ()
     assert len(links.links_in(' '.join(f'https://example.com/{n}' for n in range(12)), 40)) == 8
 
