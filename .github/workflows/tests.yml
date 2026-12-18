@@ -1,7 +1,7 @@
 name: Unit tests
+# Manual only: hosted execution requires explicit owner approval.
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 jobs:
   pytest:
     strategy:

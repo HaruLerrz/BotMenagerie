@@ -1,0 +1,63 @@
+[
+  {
+    "event": "schedule_inspectors",
+    "milliseconds": 531.0
+  },
+  {
+    "event": "wait_modal_enter",
+    "milliseconds": 562.0,
+    "dialog": ".!toplevel",
+    "requested_focus": ".!toplevel.!frame.!button"
+  },
+  {
+    "event": "focus_set_called",
+    "milliseconds": 625.0,
+    "widget": ".!toplevel.!frame.!button",
+    "widget_type": "Button"
+  },
+  {
+    "event": "focus_set_returned",
+    "milliseconds": 625.0,
+    "widget": ".!toplevel.!frame.!button",
+    "last_focus": ".!toplevel"
+  },
+  {
+    "event": "inspect_100ms",
+    "milliseconds": 625.0,
+    "mapped": true,
+    "state": "normal",
+    "focus_lastfor": ".!toplevel",
+    "focus_get": ".!toplevel",
+    "grab_current": ".!toplevel",
+    "registered": true
+  },
+  {
+    "event": "inspect_300ms",
+    "milliseconds": 828.0,
+    "mapped": true,
+    "state": "normal",
+    "focus_lastfor": ".!toplevel.!frame.!button",
+    "focus_get": ".!toplevel.!frame.!button",
+    "grab_current": ".!toplevel",
+    "registered": true
+  },
+  {
+    "event": "inspect_1000ms",
+    "milliseconds": 1531.0,
+    "mapped": true,
+    "state": "normal",
+    "focus_lastfor": ".!toplevel.!frame.!button",
+    "focus_get": ".!toplevel.!frame.!button",
+    "grab_current": ".!toplevel",
+    "registered": true
+  },
+  {
+    "event": "wait_modal_exit",
+    "milliseconds": 1625.0
+  },
+  {
+    "event": "confirm_returned",
+    "milliseconds": 1625.0,
+    "result": false
+  }
+]

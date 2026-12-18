@@ -1,5 +1,7 @@
 # Configuration and local testing / 設定與本機測試
 
+Private Prompt setup (development candidate): [SETUP-PROMPT.md](SETUP-PROMPT.md).
+
 The `.env.example` file is the complete commented configuration catalog. Existing installations retain their own `.env`; never replace it with the template or commit any actual credentials. All defaults below are for the generic framework. Values beyond a validated range fail startup rather than silently changing behavior.
 
 ## Identity, access and routing / 名稱、權限、路由
@@ -122,6 +124,8 @@ A tool-capable 1min.AI text round that completes with nonempty non-JSON prose in
 Each additional provider call can incur charges. No automatic retries are introduced. Unsupported model features must not be advertised as certified. JSON output is validated as an object, not native JSON Schema; a truncated text response is marked and incomplete JSON rejected.
 
 ## Existing environment formatting / 現有 .env 整理
+
+This is a **repository-checkout-only** workflow. Run it from the checkout directory containing regular `.env` and `.env.example` files; the local `.env.example` defines the ordering. It does not load a packaged-template fallback. A wheel-installed profile created with `botmenagerie init --apply` contains `.env` and `persona.txt`, not `.env.example`; manage those settings with `python -m botmenagerie.setup_wizard tui` or `gui` instead.
 
 ```bash
 botmenagerie organize-env

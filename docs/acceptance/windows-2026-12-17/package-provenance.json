@@ -1,0 +1,22 @@
+{
+  "source_commit": "54b3babf73f2927ea9990eef8844d35a2697c404",
+  "method": "Direct archive reads compared byte-for-byte after CRLF-to-LF normalization with committed Git blobs",
+  "all_packaged_python_matches_commit": true,
+  "sdist_final_locale_test_matches_commit": true,
+  "spdx_and_license": "PASS",
+  "private_profile_paths_absent": true,
+  "wheel_python_files": 25,
+  "sdist_python_files": 25,
+  "artifacts": [
+    {
+      "file": "botmenagerie-0.2.0.dev12-py3-none-any.whl",
+      "bytes": 114288,
+      "sha256": "fdea6c7b98310ff34a9021d84099e7580d3a2cb7feabedb73e82c96a61e541b2"
+    },
+    {
+      "file": "botmenagerie-0.2.0.dev12.tar.gz",
+      "bytes": 161019,
+      "sha256": "e535b38e7d9271b3a7cc7c170b1294decc04717334fb4149bff35a979a7c5609"
+    }
+  ]
+}

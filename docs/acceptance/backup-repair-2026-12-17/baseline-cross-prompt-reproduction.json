@@ -1,0 +1,9 @@
+{
+  "baseline": "83224c63c8484af5a2380dc1856fcf8bcb96d32d",
+  "method": "Synthetic two-Prompt Session API reproduction; no credentials or Prompt contents logged",
+  "preview_did_not_write": true,
+  "cross_target_restore_was_allowed": true,
+  "B_was_overwritten_by_A_backup": true,
+  "original_B_sha256": "8f952b549fd0eb7de873b48c6dd4a65bf910d92c57e58abdcdd86f738cc878d1",
+  "after_restore_B_sha256": "abaa9e2c0f6a36d0ee1b7382ff44019c6e5aef668d37f7b2f29fe35dcc3c0a63"
+}
