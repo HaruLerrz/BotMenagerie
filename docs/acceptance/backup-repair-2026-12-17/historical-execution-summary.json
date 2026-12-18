@@ -1,0 +1,89 @@
+{
+  "scope": "Historical pre-Muse-handoff execution only. Last TUI source change and Qli native test additions are unexecuted.",
+  "environment": "Windows 11 build 26300, CPython 3.12.10 x64, pytest 9.2.0",
+  "counts_overlap": true,
+  "executions": [
+    {
+      "command": "python -m pytest -q tests/test_setup_backups.py tests/test_setup_prompt.py tests/test_setup_model.py",
+      "passed": 44,
+      "subtests_passed": 21,
+      "exit": 0,
+      "seconds": 4.2,
+      "log": "core-final-native-junction.log"
+    },
+    {
+      "command": "python -m pytest -q tests/test_setup_backup_ui.py tests/test_setup_wizard.py tests/test_setup_prompt.py tests/test_setup_model.py tests/test_setup_backups.py -k \"not native\"",
+      "passed": 59,
+      "subtests_passed": 21,
+      "deselected": 2,
+      "exit": 0,
+      "seconds": 2.59,
+      "log": "session-cli-tui-final.log"
+    },
+    {
+      "command": "python -m pytest -q tests/test_setup_backup_ui.py -k native",
+      "passed": 2,
+      "deselected": 11,
+      "exit": 0,
+      "seconds": 2.59,
+      "log": "native-backup-final.log"
+    },
+    {
+      "command": "python -m pytest -q tests/test_setup_i18n.py tests/test_setup_ui_real.py",
+      "passed": 5,
+      "skipped": 1,
+      "exit": 0,
+      "seconds": 2.33,
+      "log": "native-existing-final.log"
+    },
+    {
+      "command": "python -m pytest -q tests/test_setup_i18n.py::NativeLocaleTests::test_switch_save_prompt_restore_and_reopen_keep_canonical_state",
+      "passed": 1,
+      "skipped": 0,
+      "exit": 0,
+      "seconds": 2.21,
+      "log": "native-locale-isolated-final.log"
+    },
+    {
+      "command": "python -m pytest -q tests/test_setup_model.py tests/test_setup_prompt.py tests/test_setup_wizard.py tests/test_setup_persona.py tests/test_setup_guilds.py",
+      "passed": 42,
+      "subtests_passed": 5,
+      "exit": 0,
+      "seconds": 0.62,
+      "log": "existing-setup-nontk.log"
+    },
+    {
+      "repository": "qli-discord-bot",
+      "command": "python -m unittest discover -s setup_tests -v",
+      "passed": 59,
+      "skipped": 0,
+      "exit": 0,
+      "seconds": 8.124,
+      "log": "qli/full-setup-final-unittest.log"
+    }
+  ],
+  "installed_package_smoke": {
+    "wheel_subprocesses": 15,
+    "sdist_subprocesses": 15,
+    "each_expected_exit_2_refusals": 2,
+    "each_other_exit_0": 13,
+    "all_matched_expectations": true,
+    "scope": "Before final TUI change. Rebuild final artifacts on Muse."
+  },
+  "raw_log_sha256": {
+    "core-before-fix.log": "fe10f096251431b8f8fa65d2a8438311cb24e65d72aabbdcb0ad05a6451d2b8e",
+    "core-final-native-junction.log": "09b146148fa8f293ef73079c6957325feda8889dad2242422ca6cffe8c611a0a",
+    "session-cli-tui-final.log": "91588783641997251bb29bbba5d7a82a333214f40e90603ff1f5385667994ea8",
+    "native-backup-final.log": "da9d451bc00cdb1359015620c88ca4d32570bbc6c7b2d46d0802859264c93f2f",
+    "native-existing-final.log": "42c0683da2af2f64d2971305f71e4f5e980fa792579530310df08b49c26ca80f",
+    "native-locale-isolated-final.log": "6d84604d0b330a0b02ff6d46bdecce8a3a9bf2890277da0aca830cde93839e5a",
+    "existing-setup-nontk.log": "b00e9cb3c25e2e022af688f214413946beeb0335f3e00ea7d3bc60f41c1fd1da",
+    "build.log": "6c226e481099eb32ae0feeee0157d5ed4746b5aad07e54725cfaa79fff08529c",
+    "install-wheel.log": "3aec27270e48dce9952620a2a6c9678b1e907269fd04913fb3b9edb5f00be3ed",
+    "install-sdist.log": "ff3205fd6b707254fd30d089265d2a734aa3ed624292cd8e726231835054405c",
+    "installed-wheel.json": "077ab185ec390b962597c1f632e203d4a1f5df66550797ca06eb3183f381dab2",
+    "installed-sdist.json": "30c8039710a2ab8192fe77dca29003f52747240c12c33514181f6a5cec27bcfa",
+    "qli/full-setup-final-unittest.log": "f78066144b072753ab0bfceebec93c165baa6599a04f801bcee9a39a7d34e242"
+  },
+  "new_tests_executed_after_Muse_only_instruction": false
+}

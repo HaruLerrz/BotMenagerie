@@ -16,10 +16,29 @@ from .guild_migration import migrate_file
 
 
 def main():
-    parser = argparse.ArgumentParser(description="BotMenagerie – configurable Discord AI bot")
-    parser.add_argument("action", choices=("run", "check", "providers", "organize-env", "migrate-guilds"), nargs="?", default="run")
+    parser = argparse.ArgumentParser(
+        description="BotMenagerie – configurable Discord AI bot",
+        epilog=("organize-env is a repository-checkout workflow requiring regular .env and "
+                ".env.example files in the current directory. For a wheel-installed profile, "
+                "use init for first setup and python -m botmenagerie.setup_wizard tui (or gui) to edit settings; "
+                "init does not create .env.example."),
+    )
+    parser.add_argument("action", choices=("run", "check", "providers", "organize-env", "migrate-guilds", "init"), nargs="?", default="run")
     parser.add_argument("--apply", action="store_true", help="Write changes for organize-env or migrate-guilds; default is read-only preview")
     opts = parser.parse_args()
+    if opts.action == "init":
+        from .bootstrap import init_profile
+        try:
+            created = init_profile(Path.cwd(), apply=opts.apply)
+        except (ValueError, OSError) as exc:
+            parser.error(str(exc))
+        if opts.apply:
+            print("Local .env initialized; " +
+                  ("default persona installed" if created else "existing persona preserved") +
+                  "; fill credentials before botmenagerie check")
+        else:
+            print("Initialization preview; no file changed; use init --apply")
+        return
     if opts.action == "migrate-guilds":
         try:
             changed, count, backup = migrate_file(Path.cwd()/".env", "mena", apply=opts.apply)

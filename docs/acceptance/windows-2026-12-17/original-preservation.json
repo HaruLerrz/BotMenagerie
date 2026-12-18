@@ -1,0 +1,12 @@
+{
+  "method": "Read-only final preservation check; no source/index/branch mutation",
+  "head": "1d05b852909f407abb745689f3f10f1f85372ace",
+  "branch": "feat/v0.2-capability-layer",
+  "tracked_modified": 15,
+  "untracked": 4,
+  "staged_diff_empty": true,
+  "snapshot": "d256b9b6272f1771d2fddac9bbca74544d63d58e",
+  "snapshot_files": 33,
+  "byte_exact_matches": 33,
+  "index_sha256": "55c203f288c6d522fd1610e119f801c533eff552cde976bfc572686d55cfdf11"
+}

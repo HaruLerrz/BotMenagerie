@@ -1,0 +1,66 @@
+{
+  "scope": "Static staged Git object and worktree byte comparison; not execution tests",
+  "module_count": 7,
+  "modules": [
+    {
+      "name": "setup_backups.py",
+      "mena_path": "src/botmenagerie/setup_backups.py",
+      "qli_path": "setup_shared/setup_backups.py",
+      "git_blob_sha1": "22341f15bc31405be1d8eb680f11e196b19cbb02",
+      "canonical_sha256": "bfca47daac92505cd4f9ff5b7508024324d2cc97198d349aa081e1d4e7f86cff",
+      "raw_worktree_bytes_identical": true
+    },
+    {
+      "name": "setup_guilds.py",
+      "mena_path": "src/botmenagerie/setup_guilds.py",
+      "qli_path": "setup_shared/setup_guilds.py",
+      "git_blob_sha1": "9dc6500e9748f67467a883d74d7d2a88ce298ee1",
+      "canonical_sha256": "54b35074e2974ba388bd7654e17dd5ffc1f2035626d4048dc51f1ac2831bd270",
+      "raw_worktree_bytes_identical": true
+    },
+    {
+      "name": "setup_i18n.py",
+      "mena_path": "src/botmenagerie/setup_i18n.py",
+      "qli_path": "setup_shared/setup_i18n.py",
+      "git_blob_sha1": "7aefdf0efa77dd5b875483b1f2e27cb76c1528e6",
+      "canonical_sha256": "c2c13a73692228d09c518653f07a7fd62fb174dfc019e6af44b575ed4a67fa60",
+      "raw_worktree_bytes_identical": true
+    },
+    {
+      "name": "setup_model.py",
+      "mena_path": "src/botmenagerie/setup_model.py",
+      "qli_path": "setup_shared/setup_model.py",
+      "git_blob_sha1": "59ef3059d90622c33bc92e91f4ed11ed11d4588e",
+      "canonical_sha256": "cee1654ccd5c20261e99056038078c1530f89a8985745d84e1a9e01fce8e8685",
+      "raw_worktree_bytes_identical": true
+    },
+    {
+      "name": "setup_persona.py",
+      "mena_path": "src/botmenagerie/setup_persona.py",
+      "qli_path": "setup_shared/setup_persona.py",
+      "git_blob_sha1": "3baccd887b4ea9ab00c1ade11121873d54724950",
+      "canonical_sha256": "62672b55c66c01e0ca1cf4be5fd79517b4e9bcf17a92669080b72735490464ff",
+      "raw_worktree_bytes_identical": true
+    },
+    {
+      "name": "setup_prompt.py",
+      "mena_path": "src/botmenagerie/setup_prompt.py",
+      "qli_path": "setup_shared/setup_prompt.py",
+      "git_blob_sha1": "022d49a09dd9d457ebc9fbe686e15b592ad87a1e",
+      "canonical_sha256": "040adda0fe2b1bad423cb5c9e62e7e60fe02b1373087a4573a77b5997437080e",
+      "raw_worktree_bytes_identical": true
+    },
+    {
+      "name": "setup_wizard.py",
+      "mena_path": "src/botmenagerie/setup_wizard.py",
+      "qli_path": "setup_shared/setup_wizard.py",
+      "git_blob_sha1": "516ad66cc609df991a0971bfb49edb451ab87d46",
+      "canonical_sha256": "b19208db7f72ffedc61eeac582716c67856ce8ae88be15effdee843340a92a80",
+      "raw_worktree_bytes_identical": true
+    }
+  ],
+  "mena_base": "83224c63c8484af5a2380dc1856fcf8bcb96d32d",
+  "qli_base": "fd03620d082755d2d18cb0912e3c0b8af592bd74",
+  "final_head": "Fixed in the formal PR delivery receipts",
+  "final_candidate_execution": "NOT RUN; all subsequent tests assigned to Muse"
+}

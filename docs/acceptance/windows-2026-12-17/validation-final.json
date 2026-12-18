@@ -1,0 +1,100 @@
+{
+  "tested_code_commit": "54b3babf73f2927ea9990eef8844d35a2697c404",
+  "environment": {
+    "python": "3.12.10",
+    "windows": "Windows-11-10.0.26300-SP0",
+    "pytest": "9.2.0",
+    "discord.py": "2.7.1",
+    "opencc-python-reimplemented": "0.1.7",
+    "PYTHONUTF8": "1",
+    "PYTHONIOENCODING": "utf-8"
+  },
+  "full_pytest": {
+    "passed": 355,
+    "subtests_passed": 47,
+    "skipped": 1,
+    "failures": 0,
+    "errors": 0,
+    "junit_cases": 403,
+    "exit": 0,
+    "elapsed_seconds": 21.65,
+    "command": "<runtime-python> -m pytest -q --junitxml=<evidence>/pytest-ready-r2-serial.xml"
+  },
+  "targeted_skip_followup": {
+    "passed": 1,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0,
+    "exit": 0,
+    "elapsed_seconds": 0.97,
+    "case": "SetupUIRealTests.test_gui_shows_guild_id_and_safely_stages",
+    "command": "<runtime-python> -m pytest -q -rs tests/test_setup_ui_real.py::SetupUIRealTests::test_gui_shows_guild_id_and_safely_stages --junitxml=<evidence>/pytest-ready-r2-gui-followup.xml"
+  },
+  "coverage": {
+    "successful_test_functions_across_full_and_followup": 356,
+    "subtests_passed": 47,
+    "remaining_unverified_skipped_cases": 0,
+    "single_full_run_had_zero_skips": false,
+    "note": "Final full run passed with one temporary Tk probe skip; the exact skipped case separately passed. No claim of a single 356-pass/zero-skip full run."
+  },
+  "focus_fixture": {
+    "change": "Bounded mapped/grabbed/any-child-focus readiness; exact Cancel/Combobox assertions retained",
+    "diagnostic_logs": [
+      "modal-timing-diagnostic.json",
+      "modal-timing-idle.json"
+    ],
+    "fault_injection": {
+      "fault": "Default Button focus_set intentionally omitted",
+      "expected_failure_detected": true,
+      "tests_run": 1,
+      "assertion_retained": "Exact Cancel button focus equality",
+      "readiness_waits_for": "Any mapped/grabbed modal child control; bounded 2 seconds"
+    },
+    "prior_failed_or_terminated_attempts_retained": [
+      "pytest-ready-r2.log",
+      "pytest-modal-readiness.log"
+    ]
+  },
+  "build": {
+    "wheel": "PASS",
+    "sdist": "PASS",
+    "exit": 0,
+    "command": "<runtime-python> -m build --outdir <evidence>/dist-ready-r2 ."
+  },
+  "installed_smoke": {
+    "subprocess_checks": 46,
+    "exit_zero": 44,
+    "expected_overwrite_refusals_exit_2": 2,
+    "unexpected_failures": 0,
+    "both_pip_checks": "PASS",
+    "formal_keys": 78,
+    "installed_site_packages_provenance": "PASS",
+    "next_runtime_prompt_read": "PASS",
+    "fresh_working_directories": true,
+    "venvs_reused": true
+  },
+  "artifacts": [
+    {
+      "file": "botmenagerie-0.2.0.dev12-py3-none-any.whl",
+      "bytes": 114288,
+      "sha256": "fdea6c7b98310ff34a9021d84099e7580d3a2cb7feabedb73e82c96a61e541b2"
+    },
+    {
+      "file": "botmenagerie-0.2.0.dev12.tar.gz",
+      "bytes": 161019,
+      "sha256": "e535b38e7d9271b3a7cc7c170b1294decc04717334fb4149bff35a979a7c5609"
+    }
+  ],
+  "package_sources_match_committed_git_blobs": true,
+  "logs_sha256": {
+    "pytest-ready-r2-serial.log": "81839ce6b8772769b765deaff060e22a95d459715186ce068725deff0654bf3f",
+    "pytest-ready-r2-serial.xml": "02c48f429f25a99820331e50504193574b5e254849845d02f55f54641f381302",
+    "pytest-ready-r2-gui-followup.log": "739602567a801d17f20a105dafe160cfb29cbf99c57898f70be70efb753aa5d7",
+    "pytest-ready-r2-gui-followup.xml": "53f48beb72e158633eb677c4c5e46842ae8b4e0f2029c7d4f15a46c05a59cc75",
+    "build-ready-r2.log": "27ff708e258a6da14f61906efb5b88376ab958c23166d733f52668ca10ffb5ce",
+    "install-wheel-ready-r2-final.log": "a36d739b47c1c5134d0a5122846f69d34ab65129d0a262b953453ed89774cdd7",
+    "install-sdist-ready-r2-final.log": "33b4990dda10740f8e1c8c65b8a6ff33a2608c647ce4a9cf13f22a7f77fccb79",
+    "installed-smoke-ready-r2.log": "49011d6efc1430132a130452c42796079a6b8e9ab4f0668b9282770df7b419a6",
+    "final-installed-smoke-r2.json": "c7bab02380446218c0b00b6c2db82b619e8156ac8226123c0b41a1635a6e395c"
+  }
+}

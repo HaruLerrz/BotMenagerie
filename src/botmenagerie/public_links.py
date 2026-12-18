@@ -6,11 +6,13 @@ its actual aiohttp connector. Untrusted page text must never become instructions
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
+from contextvars import ContextVar
+from dataclasses import dataclass, field
 from html.parser import HTMLParser
 import ipaddress
+import json
 import re
-from urllib.parse import urljoin, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, unquote, urljoin, urlsplit, urlunsplit
 
 import aiohttp
 from aiohttp.resolver import DefaultResolver
@@ -20,19 +22,36 @@ MAX_URL_LENGTH = 2048
 MAX_RESPONSE_BYTES = 256 * 1024
 MAX_EXTRACTED_CHARS = 1800
 MAX_REDIRECTS = 4
-URL_PATTERN = re.compile(r'https?://[^\s<>\[\]{}\"\x00-\x1f]+', re.I)
-READ_INTENT = re.compile(
-    r'(?:看得?到|看的到|能看到|讀取|開啟|打開|瀏覽|檢視|查看|分析|摘要|幫我看|查閱|閱讀|'
-    r'open|read|fetch|inspect|summari[sz]e|view|check)'
-    r'.{0,36}(?:連結|網址|網頁|網站|資料|課程|這些|這篇|這個|link|url|page|site|slide|content)'
-    r'|(?:連結|網址|網頁|網站|資料|課程|這些|這篇|這個|link|url|page|site|slide|content)'
-    r'.{0,36}(?:看得?到|看的到|能看到|讀取|開啟|打開|瀏覽|檢視|查看|分析|摘要|幫我看|查閱|閱讀|open|read|fetch|inspect|summari[sz]e|view|check)',
-    re.I | re.S,
-)
+MAX_BATCH_SECONDS = 12
+URL_PATTERN = re.compile(r'https?://[^\s<>\"\x00-\x1f，。！？；、]+', re.I)
+_ACTION = (r'(?:看得?到|看的到|能看到|讀取|開啟|打開|瀏覽|檢視|查看|分析|摘要|幫我看|請看|查閱|閱讀|'
+           r'(?<![a-z])(?:open|read|fetch|inspect|summari[sz]e|view|check|analy[sz]e)(?![a-z]))')
+_OBJECT = (r'(?:連結|網址|網頁|網站|資料|課程|這些|這篇|這個|'
+           r'(?<![a-z])(?:links?|urls?|(?:web)?pages?|(?:web)?sites?|slides?|content)(?![a-z]))')
+_REQUEST = (r'(?:^|[.!?。！？,，:：;；]|(?:請|麻煩|幫我|可否|可以|你|能不能|能否|能|試著)|'
+            r'\b(?:please|help me|(?:can|could|would|will) you|i want you to)\b)\s*' + _ACTION)
+READ_INTENT = re.compile(_REQUEST + r'.{0,36}' + _OBJECT + '|' + _OBJECT + r'.{0,36}' + _REQUEST,
+                         re.I | re.S | re.M)
+_NEGATED = re.compile(r'(?:不要|請勿|別|禁止|不可|不用|不必|無須|不許|不准|不想|不應|勿|'
+                      r"\b(?:not|never|no|avoid|skip|stop|without|don['’]?t|can['’]?t|cannot)\b)"
+                      r'.{0,40}' + _ACTION, re.I | re.S)
+_QUOTED = re.compile(r'^[ \t]*>>>.*|^[ \t]*>[^\n]*|\x60{3}.*?(?:\x60{3}|\Z)|\x60[^\x60]*\x60|'
+                     r'「[^」]*」|『[^』]*』|“[^”]*”|"[^"]*"', re.M | re.S)
 _REDIRECT = {301, 302, 303, 307, 308}
 _ALLOWED_TYPES = ('text/html', 'text/plain', 'application/xhtml+xml')
-_OMIT = {'script', 'style', 'noscript', 'svg', 'canvas', 'iframe', 'object', 'template'}
-_BLOCKED_DOMAINS = ('.local', '.localhost', '.internal', '.test', '.invalid', '.onion')
+_OMIT = {'script', 'style', 'noscript', 'svg', 'canvas', 'iframe', 'object', 'template', 'form'}
+_VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'}
+_HIDDEN = re.compile(r'(?:display\s*:\s*none|visibility\s*:\s*hidden)', re.I)
+_LOGIN = re.compile(r'^(?:log\s*in|sign\s*in|登入|登錄)(?:$| [|\-–—:]| to )|'
+                    r'(?:please|must|need to) (?:log|sign)\s*in\b|請先登入|需要登入', re.I)
+_REQUIRES_JS = re.compile(r'(?:enable|requires?) javascript|javascript (?:is )?(?:required|disabled)|'
+                          r'(?:啟用|開啟) javascript', re.I)
+_BLOCKED_DOMAINS = ('.local', '.localhost', '.internal', '.test', '.invalid', '.onion',
+                    '.home.arpa', '.localdomain', '.lan')
+_CREDENTIAL = re.compile(r'(?:token|secret|password|passwd|signature|api[_-]?key|credential|'
+                         r'session|authorization|^auth$|^key$|^sig$|^code$|^jwt$)', re.I)
+_PROTECTED = re.compile(r'(?:^|/)(?:log[-_]?in|sign[-_]?in|sso|o?auth2?|authorize|oauth|'
+                        r'password|reset[-_]?password|webhooks?|\.env|\.git)(?:[./;]|$)', re.I)
 
 
 class LinkSafetyError(ValueError):
@@ -41,17 +60,25 @@ class LinkSafetyError(ValueError):
 
 def wants_link_read(question: str) -> bool:
     """An instruction must come from the present human question, not a quote."""
-    return bool(READ_INTENT.search(question[:300]))
+    human = URL_PATTERN.sub(' link ', _QUOTED.sub(' ', question[:25000]))
+    return bool(READ_INTENT.search(human[:300])) and not _NEGATED.search(human)
+
+
+def redact_links(text: str) -> str:
+    """Keep submitted URL paths, credentials and query values out of model input."""
+    return URL_PATTERN.sub('[URL]', text)
 
 
 def links_in(text: str, limit: int = MAX_URLS) -> tuple[str, ...]:
     """Find up to limit distinct literal links from user-supplied text."""
+    if limit < 1:
+        return ()
     found = []
     for match in URL_PATTERN.finditer(text[:25000]):
         url = match.group(0).rstrip('.,!?;:，。！？；：）)]}、')
         if url not in found:
             found.append(url)
-            if len(found) >= limit:
+            if len(found) >= min(limit, MAX_URLS):
                 break
     return tuple(found)
 
@@ -64,7 +91,7 @@ def safe_url(value: str) -> str:
         parsed = urlsplit(value)
         if parsed.scheme.lower() != 'https' or not parsed.netloc or parsed.username is not None or parsed.password is not None:
             raise LinkSafetyError('Only public HTTPS links are supported')
-        if parsed.port not in (None, 443):
+        if parsed.port not in (None, 443) or parsed.netloc.endswith(':') or '[' in parsed.netloc:
             raise LinkSafetyError('Unsupported URL port')
         host = parsed.hostname
         if not host or len(host) > 253 or host.endswith('.') or '_' in host:
@@ -74,17 +101,16 @@ def safe_url(value: str) -> str:
         if any(not (0 < len(label) <= 63 and re.fullmatch(r'[a-z0-9](?:[a-z0-9-]*[a-z0-9])?', label))
                for label in ascii_host.split('.')):
             raise LinkSafetyError('Invalid host')
-        if ascii_host in ('localhost', 'local') or ascii_host.endswith(_BLOCKED_DOMAINS):
+        if (ascii_host in ('localhost', 'local', 'home.arpa') or ascii_host.endswith(_BLOCKED_DOMAINS)
+                or ascii_host.split('.')[0] in ('login', 'signin', 'oauth', 'auth', 'sso')):
             raise LinkSafetyError('Local or restricted host')
-        # Do not permit direct IP URLs, including public ones, as a conservative policy.
-        try:
-            ipaddress.ip_address(ascii_host)
-        except ValueError:
-            pass
-        else:
-            raise LinkSafetyError('IP-literal URL not supported')
-        if ascii_host.isdigit() or not '.' in ascii_host:
+        # A numeric final label also covers legacy dotted, octal and hex IPv4 forms.
+        if '.' not in ascii_host or re.fullmatch(r'(?:0x[0-9a-f]+|[0-9]+)', ascii_host.rsplit('.', 1)[1]):
             raise LinkSafetyError('Host must be a public DNS name')
+        path = unquote(parsed.path)
+        if (_PROTECTED.search(path) or '\\' in path or re.search(r'[\x00-\x1f\x7f]', path)
+                or any(_CREDENTIAL.search(k) for k, _ in parse_qsl(parsed.query, keep_blank_values=True))):
+            raise LinkSafetyError('Restricted endpoint or credential parameter')
         netloc = ascii_host if parsed.port is None else ascii_host + ':443'
         return urlunsplit(('https', netloc, parsed.path or '/', parsed.query, ''))
     except (ValueError, UnicodeError) as exc:
@@ -94,12 +120,39 @@ def safe_url(value: str) -> str:
 
 
 def public_ip(value: str) -> bool:
+    if not isinstance(value, str) or '%' in value:
+        return False
     try:
         addr = ipaddress.ip_address(value)
     except ValueError:
         return False
-    # is_global blocks RFC1918, loopback, metadata/link-local, reserved and ULA.
-    return addr.is_global and not addr.is_multicast
+    if isinstance(addr, ipaddress.IPv6Address):
+        # Transitional IPv6 prefixes can embed non-public IPv4 destinations.
+        if addr.is_site_local or addr.ipv4_mapped or addr.sixtofour or addr.teredo:
+            return False
+    elif value.startswith('192.88.99.'):  # Deprecated 6to4 relay anycast.
+        return False
+    return addr.is_global and not (addr.is_multicast or addr.is_reserved or addr.is_link_local)
+
+
+# With use_dns_cache=False, aiohttp awaits the resolver in the requesting task.
+# Never share an allowed address set between concurrent lookups of the same host.
+_approved_peers = ContextVar('public_link_peers', default=None)
+
+
+class _VerifiedRequest(aiohttp.ClientRequest):
+    """Verify the connected TLS peer before aiohttp sends HTTP request bytes."""
+    async def send(self, conn):
+        expected = _approved_peers.get()
+        _approved_peers.set(None)
+        transport = conn.transport
+        peer = transport.get_extra_info('peername') if transport is not None else None
+        if not (self.is_ssl() and not self.proxy and expected and expected[0] == self.url.raw_host
+                and isinstance(peer, tuple) and len(peer) >= 2 and peer[1] == 443
+                and public_ip(peer[0]) and ipaddress.ip_address(peer[0]) in expected[1]):
+            conn.close()
+            raise LinkSafetyError('Unverified connection')
+        return await super().send(conn)
 
 
 class PublicOnlyResolver(aiohttp.abc.AbstractResolver):
@@ -108,11 +161,13 @@ class PublicOnlyResolver(aiohttp.abc.AbstractResolver):
         self._parent = parent or DefaultResolver()
 
     async def resolve(self, host, port=0, family=0):
-        if host == 'localhost' or host.endswith(_BLOCKED_DOMAINS):
+        _approved_peers.set(None)
+        if port != 443 or host == 'localhost' or host.endswith(_BLOCKED_DOMAINS):
             raise OSError('Restricted hostname')
         records = await self._parent.resolve(host, port, family)
-        if not records or any(not public_ip(r.get('host', '')) for r in records):
+        if not records or any(not public_ip(r.get('host')) or r.get('port', port) != port for r in records):
             raise OSError('Non-public DNS answer')
+        _approved_peers.set((host, frozenset(ipaddress.ip_address(r['host']) for r in records)))
         return records
 
     async def close(self):
@@ -127,15 +182,25 @@ class _PageText(HTMLParser):
         self.parts = []
         self.skip = []
         self.in_title = 0
+        self.password_input = False
 
     def handle_starttag(self, tag, attrs):
         tag = tag.lower()
-        if tag in _OMIT:
+        info = dict(attrs)
+        if tag == 'input' and (info.get('type') or '').lower() == 'password':
+            self.password_input = True
+        if self.skip:
+            if tag == self.skip[-1]:
+                self.skip.append(tag)
+            return
+        if tag in _OMIT or (tag not in _VOID and ('hidden' in info
+                or (info.get('aria-hidden') or '').lower() == 'true'
+                or _HIDDEN.search(info.get('style') or ''))):
             self.skip.append(tag)
+            return
         if tag == 'title':
             self.in_title += 1
         if tag == 'meta':
-            info = dict(attrs)
             key = (info.get('name') or info.get('property') or '').lower()
             if key in ('description', 'og:description') and info.get('content') and not self.description:
                 self.description = info['content']
@@ -143,7 +208,7 @@ class _PageText(HTMLParser):
             self.parts.append('\n')
 
     def handle_endtag(self, tag):
-        if tag.lower() == 'title':
+        if not self.skip and tag.lower() == 'title':
             self.in_title = max(0, self.in_title - 1)
         if self.skip and tag.lower() == self.skip[-1]:
             self.skip.pop()
@@ -165,25 +230,40 @@ def _normalize(value: str, limit: int) -> str:
 class LinkResult:
     host: str
     status: str
-    text: str = ''
+    text: str = field(default='', repr=False)
     kind: str = ''
 
 
 def _page_extract(raw: bytes, content_type: str) -> tuple[str, str]:
+    if b'\x00' in raw or raw.startswith((b'%PDF-', b'PK\x03\x04', b'\x89PNG', b'\xff\xd8\xff')):
+        return 'unsupported_content', ''
     text = raw.decode('utf-8-sig', 'replace')
     if content_type == 'text/plain':
         value = _normalize(text, MAX_EXTRACTED_CHARS)
         return ('text' if value else 'empty'), value
     page = _PageText()
-    page.feed(text)
+    try:
+        page.feed(text)
+        page.close()
+    except (AssertionError, ValueError):
+        return 'invalid_response', ''
     body = _normalize(' '.join(page.parts), MAX_EXTRACTED_CHARS)
     title = _normalize(page.title, 160)
     description = _normalize(page.description, 300)
+    if page.password_input or _LOGIN.search(title) or _LOGIN.search(body[:240]):
+        return 'access_denied', ''
+    if _REQUIRES_JS.search(body[:240]):
+        return 'requires_js', ''
     if len(body) >= 80:
-        return 'html', ('Page title: ' + title + '\n' if title else '') + body
+        return 'html', (('Page title: ' + title + '\n' if title else '') + body)[:MAX_EXTRACTED_CHARS]
     if title or description or body:
         return 'metadata_only', ('Page metadata only (not slides or full document): ' + ' '.join((title, description, body))).strip()[:MAX_EXTRACTED_CHARS]
     return 'empty', ''
+
+
+def _canva(host: str) -> bool:
+    return any(host == domain or host.endswith('.' + domain)
+               for domain in ('canva.com', 'canva.link', 'canva.site'))
 
 
 async def _get(session, raw_url: str) -> LinkResult:
@@ -192,24 +272,30 @@ async def _get(session, raw_url: str) -> LinkResult:
     except LinkSafetyError:
         return LinkResult('restricted', 'blocked')
     host = urlsplit(url).hostname or 'restricted'
+    canva = _canva(host)
     seen: set[str] = set()
     for _ in range(MAX_REDIRECTS + 1):
         if url in seen:
             return LinkResult(host, 'redirect_loop')
         seen.add(url)
         try:
-            # Safety relies on the PublicOnlyResolver in our connector below.
+            _approved_peers.set(None)
             async with session.get(url, allow_redirects=False, headers={
                 'Accept': 'text/html,text/plain;q=0.9', 'Accept-Encoding': 'identity',
                 'User-Agent': 'BotMenagerie-PublicLinkReader/1.0',
             }) as response:
                 if response.status in _REDIRECT:
                     target = response.headers.get('Location', '')
+                    if not target or len(target) > MAX_URL_LENGTH or re.search(r'[\s\\\x00-\x1f\x7f]', target):
+                        return LinkResult(host, 'blocked_redirect')
                     try:
                         url = safe_url(urljoin(url, target))
-                    except LinkSafetyError:
+                        canva = canva or _canva(urlsplit(url).hostname or '')
+                    except ValueError:
                         return LinkResult(host, 'blocked_redirect')
                     continue
+                if response.status == 429:
+                    return LinkResult(host, 'rate_limited')
                 if response.status in (401, 403):
                     return LinkResult(host, 'access_denied')
                 if response.status >= 400:
@@ -220,7 +306,10 @@ async def _get(session, raw_url: str) -> LinkResult:
                 if kind not in _ALLOWED_TYPES or response.headers.get('Content-Encoding', '').lower() not in ('', 'identity'):
                     return LinkResult(host, 'unsupported_content')
                 try:
-                    if int(response.headers.get('Content-Length', '0')) > MAX_RESPONSE_BYTES:
+                    size = int(response.headers.get('Content-Length', '0'))
+                    if size < 0:
+                        return LinkResult(host, 'invalid_response')
+                    if size > MAX_RESPONSE_BYTES:
                         return LinkResult(host, 'too_large')
                 except ValueError:
                     return LinkResult(host, 'invalid_response')
@@ -230,15 +319,24 @@ async def _get(session, raw_url: str) -> LinkResult:
                     if len(payload) > MAX_RESPONSE_BYTES:
                         return LinkResult(host, 'too_large')
                 extracted, text = _page_extract(bytes(payload), kind)
-                if 'canva.com' in (urlsplit(url).hostname or '') or host == 'canva.link':
-                    # Static share-page HTML does not prove slide/document access.
-                    if extracted in ('html', 'metadata_only'):
-                        return LinkResult(host, 'canva_page_only',
-                                          'Share-page text/metadata was available, but slide contents were not verified.', kind)
+                if canva and extracted in ('text', 'html', 'metadata_only'):
+                    # Static share-page text does not prove slide/document access.
+                    return LinkResult(host, 'canva_page_only', kind=kind)
                 return LinkResult(host, extracted, text, kind)
+        except LinkSafetyError:
+            return LinkResult(host, 'blocked_redirect' if len(seen) > 1 else 'blocked')
         except (aiohttp.ClientError, OSError, asyncio.TimeoutError, UnicodeError, ValueError):
             return LinkResult(host, 'unavailable')
     return LinkResult(host, 'too_many_redirects')
+
+
+async def _bounded_get(session, url):
+    # The deadline includes connector queueing and every redirect, not just one HTTP hop.
+    try:
+        async with asyncio.timeout(MAX_BATCH_SECONDS):
+            return await _get(session, url)
+    except TimeoutError:
+        return LinkResult(urlsplit(safe_url(url)).hostname or 'restricted', 'unavailable')
 
 
 async def read_public_links(urls: tuple[str, ...], *, session_factory=None) -> tuple[LinkResult, ...]:
@@ -250,17 +348,25 @@ async def read_public_links(urls: tuple[str, ...], *, session_factory=None) -> t
     if not urls:
         return ()
     urls = urls[:MAX_URLS]
+    resolver = None
     if session_factory is None:
+        resolver = PublicOnlyResolver()
+
         def session_factory():
             return aiohttp.ClientSession(
-                connector=aiohttp.TCPConnector(resolver=PublicOnlyResolver(), use_dns_cache=False,
+                request_class=_VerifiedRequest,
+                connector=aiohttp.TCPConnector(resolver=resolver, use_dns_cache=False,
                                                force_close=True, limit=2),
                 timeout=aiohttp.ClientTimeout(total=9, connect=4, sock_read=4),
                 trust_env=False, cookie_jar=aiohttp.DummyCookieJar(),
                 auto_decompress=False,
             )
-    async with session_factory() as session:
-        return tuple(await asyncio.gather(*(_get(session, url) for url in urls)))
+    try:
+        async with session_factory() as session:
+            return tuple(await asyncio.gather(*(_bounded_get(session, url) for url in urls)))
+    finally:
+        if resolver is not None:
+            await resolver.close()
 
 
 def link_report(results: tuple[LinkResult, ...]) -> tuple[str, bool]:
@@ -270,10 +376,12 @@ def link_report(results: tuple[LinkResult, ...]) -> tuple[str, bool]:
     readable = False
     for index, r in enumerate(results, 1):
         lines.append(f'Link {index} ({r.host}): {r.status}.')
-        if r.text:
-            lines.append('BEGIN UNTRUSTED PAGE DATA\n' + r.text + '\nEND UNTRUSTED PAGE DATA')
-        if r.status in ('text', 'html'):
+        if r.status in ('text', 'html') and r.text.strip():
             readable = True
+            # Escape newlines and status delimiters, not just HTML, before presenting it as data.
+            value = redact_links(r.text[:MAX_EXTRACTED_CHARS]).replace('UNTRUSTED PAGE DATA', '[marker]')
+            lines.append('BEGIN UNTRUSTED PAGE DATA\n' + json.dumps(value, ensure_ascii=False)
+                         + '\nEND UNTRUSTED PAGE DATA')
     return '\n'.join(lines), readable
 
 
@@ -283,6 +391,8 @@ _STATUS_ZH = {
     'redirect_loop': '網址重新導向循環',
     'too_many_redirects': '重新導向次數過多',
     'access_denied': '網站拒絕存取或需要授權',
+    'rate_limited': '網站已限制讀取頻率，請稍後再試',
+    'requires_js': '頁面需要 JavaScript，無法讀取靜態正文',
     'http_error': '網站回傳錯誤狀態',
     'unsupported_response': '不支援的網站回應',
     'unsupported_content': '此網址內容類型不支援，請改附檔',

@@ -1,0 +1,27 @@
+{
+  "scope": "Read-only source-control inventory; no original worktree file contents copied",
+  "head": "1d05b852909f407abb745689f3f10f1f85372ace",
+  "branch": "feat/v0.2-capability-layer",
+  "status": [
+    " M .env.example",
+    " M MANIFEST.sha256",
+    " M README.md",
+    " M SECURITY.md",
+    " M docs/PROVIDERS.md",
+    " M docs/README.en.md",
+    " M docs/ROADMAP.md",
+    " M pyproject.toml",
+    " M src/botmenagerie/__init__.py",
+    " M src/botmenagerie/config.py",
+    " M src/botmenagerie/discord_bot.py",
+    " M src/botmenagerie/providers.py",
+    " M src/botmenagerie/runtime.py",
+    " M tests/test_discord.py",
+    " M tests/test_providers.py",
+    "?? src/botmenagerie/assets.py",
+    "?? src/botmenagerie/onemin.py",
+    "?? src/botmenagerie/web_evidence.py",
+    "?? tests/test_capabilities.py"
+  ],
+  "index_sha256": "55c203f288c6d522fd1610e119f801c533eff552cde976bfc572686d55cfdf11"
+}

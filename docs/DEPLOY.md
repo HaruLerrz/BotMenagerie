@@ -21,6 +21,14 @@ Transport is Discord Gateway outbound WebSocket + HTTPS calls to your chosen AI 
 4. After verifying your provider account has API access/budget, run `botmenagerie check`, then `botmenagerie run` or Docker Compose.
 5. Test `/<COMMAND_GROUP> ask`, `reset`, `usage`, and long replies. Test JSON with a trivial object. Model-specific JSON accuracy is not guaranteed.
 
+## How Prompt edits reach the running container
+
+The default Dockerfile executes `COPY --chmod=0444 persona.txt ./persona.txt` during image build, so editing the host `persona.txt` with the setup wizard changes the **next build source only**. To make those changes visible, an owner-approved deployment must rebuild the image (for example, `docker compose up -d --build`) and recreate the container. A plain container restart will continue using the old image copy. Never build/restart a running production bot during an offline wizard test.
+
+For advanced `PROMPT_FILE=.env.private/persona-*.txt`, `compose.prompt.yaml` provides an optional read-only bind mount; the root folder does not enter the default image. The container uses **UID 10001**. A host private directory mode 0700 and file mode 0600 owned by another UID are intentionally unreadable to UID10001. Explicitly configure minimum-privilege directory traversal and file read ACL/ownership before enabling that override, with separate container smoke verification. Keep secrets and backups outside image and Git history.
+
+A wheel-installed instance instead uses `botmenagerie init --apply` in an empty working directory to create its local `.env` and `persona.txt` (no existing file is overwritten). Start/setup separately with `python -m botmenagerie.setup_wizard tui` or `gui`. This workflow requires no Discord token for initialization and does not create the repository's `.env.example`; the repository-only `organize-env` command is not part of installed-profile setup.
+
 ## Docker tips
 
 - Set `INSTALL_EXTRAS=all` in `.env` before `docker compose build` when you need Bedrock or Vertex SDK dependencies. The Compose file runs as a non-root user, read-only filesystem, no Linux capabilities, and a named `botmenagerie_data` volume for the SQLite daily request count.
@@ -36,4 +44,4 @@ Transport is Discord Gateway outbound WebSocket + HTTPS calls to your chosen AI 
 
 ## Upgrade without replacing live settings
 
-Keep the current `.env`, SQLite database and named volume. New optional controls have defaults in code. For a conservative reorder of existing settings, run `botmenagerie organize-env` in the project directory, then `botmenagerie organize-env --apply` only after preview succeeds. Missing settings remain comments. Backups use `.env.backup-*` and are excluded from Git and Docker by `.env.*`. Do not upload backups. POSIX file permissions are 0600; protect Windows directories with appropriate local access controls. Recreate the running bot/container after actual value changes, not merely comment formatting.
+Keep the current `.env`, SQLite database and named volume. New optional controls have defaults in code. For a conservative reorder of existing settings in a **repository checkout**, the current directory must contain regular `.env` and `.env.example` files. Run `botmenagerie organize-env`, then `botmenagerie organize-env --apply` only after preview succeeds. The command uses that local repository catalog, not the packaged setup template; missing or unsafe files are refused without changes. For a wheel-installed profile, edit settings with the shared setup wizard instead. Missing settings remain comments. **The organizer uses `.env.backup-*`; the shared setup wizard uses `.env.setup-backup-*`.** These are distinct backup mechanisms, and both are excluded from Git and Docker by `.env.*`. Do not upload backups. POSIX file permissions are 0600; protect Windows directories with appropriate local access controls. Recreate the running bot/container after actual value changes, not merely comment formatting.

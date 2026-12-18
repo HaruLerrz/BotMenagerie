@@ -12,7 +12,7 @@ from .runtime import AccessError, BusyError, QuotaError, RequestError, Runtime
 from .assets import InputFile, MAX_ATTACHMENTS, MAX_FILE_BYTES
 from .channel_policy import native_channel_allowed, policy_for
 from .shutdown import close_once
-from .public_links import wants_link_read
+from .public_links import links_in, wants_link_read
 from .routing import (ChannelScope, HintCooldown, hint_destination, resolve_channel_scope,
                       strip_bot_mentions, resolve_reply_message, quote_payload, managed_bot_role_mentions)
 from .web_evidence import evidence_json
@@ -254,6 +254,11 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                             pass
                     return
             question = strip_bot_mentions(message.content or '', self.user.id, role_mentions)
+            # Only the current human message may opt in. Never treat a fallback prompt,
+            # quoted instruction or system/webhook message as permission to fetch.
+            read_links = wants_link_read(question) and bool(links_in(question, 1) or links_in(quoted_context or '', 1))
+            if read_links and target is not None and (target.webhook_id is not None or target.is_system()):
+                quoted_context = None
             question = question or (tr('Please analyze the attached files.', '請解讀這些附件。') if message.attachments else
                                     tr('Please explain the referenced message.', '請說明引用的訊息。') if quoted_context is not None else tr('Hello!', '你好！'))
             original = None
@@ -269,7 +274,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                     return
                 result = await runtime.ask(guild_id=gid, channel_id=cid, user_id=uid,
                     private=False, question=question, role_ids=roles, scope=scope, quoted_context=quoted_context,
-                    read_links=cfg.url_read_enabled and wants_link_read(question),
+                    read_links=read_links,
                     load_files=(lambda: read_files(message.attachments, cfg)) if message.attachments else None,
                     progress=progress_writer(original.edit, can_deliver=can_deliver))
                 if not can_deliver():

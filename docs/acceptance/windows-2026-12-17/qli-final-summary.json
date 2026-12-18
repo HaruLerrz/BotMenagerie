@@ -1,0 +1,58 @@
+{
+  "candidate": "fd03620d082755d2d18cb0912e3c0b8af592bd74",
+  "mena_code": "54b3babf73f2927ea9990eef8844d35a2697c404",
+  "tests": {
+    "passed": 31,
+    "failures": 0,
+    "skipped": 0,
+    "exit": 0,
+    "seconds": 5.181
+  },
+  "command": "<qli-python> -m unittest discover -s setup_tests -v",
+  "modules": [
+    {
+      "file": "setup_model.py",
+      "git_blob": "7c4902ecf84bc4dca87f28e3fb4c3fe22de2cc3a",
+      "sha256": "8280774f7bf70ce66ca41e4f3f58237f58d3c8bdbd7dfe20dda5734f7b7f5a70",
+      "byte_identical": true
+    },
+    {
+      "file": "setup_persona.py",
+      "git_blob": "3baccd887b4ea9ab00c1ade11121873d54724950",
+      "sha256": "62672b55c66c01e0ca1cf4be5fd79517b4e9bcf17a92669080b72735490464ff",
+      "byte_identical": true
+    },
+    {
+      "file": "setup_wizard.py",
+      "git_blob": "cf7e128383470a8b0f95680d369c232a4ca7696a",
+      "sha256": "40d33d3f934899c98bb36431daeb705f6e2dffcfed3cd034d00cf2a57128e3be",
+      "byte_identical": true
+    },
+    {
+      "file": "setup_guilds.py",
+      "git_blob": "9dc6500e9748f67467a883d74d7d2a88ce298ee1",
+      "sha256": "54b35074e2974ba388bd7654e17dd5ffc1f2035626d4048dc51f1ac2831bd270",
+      "byte_identical": true
+    },
+    {
+      "file": "setup_prompt.py",
+      "git_blob": "1d311206104c87291159e7c71ded7278978e3457",
+      "sha256": "a0958a95afae9aa5d8e0f0d48a56e162a0fb9561bcf8ff34e739814602ab7b50",
+      "byte_identical": true
+    },
+    {
+      "file": "setup_i18n.py",
+      "git_blob": "6583018d20ec86fb6bbd05dd3c617436d6834820",
+      "sha256": "fe3ca5e08c4e634c9c28129ec5e1a64f87e1f10e44281f7baa9fd5c7d1680743",
+      "byte_identical": true
+    }
+  ],
+  "log_sha256": "380465c485fa7f736e4a373079037dfe70d76c74a600992efb8350c9c1e8df68",
+  "pr19_virtual_merge_tree": {
+    "exit": 0,
+    "tree": "492673733e1b9d9d0427b0064c35bfd79eacb8b3",
+    "actual_merge_performed": false
+  },
+  "production_data_touched": false,
+  "gui_manual_details": "GUI-MANUAL.json"
+}
