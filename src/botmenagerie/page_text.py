@@ -31,10 +31,12 @@ _PREFIXES = frozenset(
     'page site global main header primary secondary mobile sticky top bottom left right '
     'entry post article inline block widget widgets wp recent latest popular'.split())
 _PARTS = frozenset(
-    'area bar list menu nav navigation item items panel card cards grid slot slots rail widget '
-    'wrap wrapper container box banner section unit links link buttons icons tools share '
+    'area areas bar list menu nav navigation item items panel panels card cards grid slot slots rail '
+    'widget widgets wrap wrapper wrappers container containers box boxes banner banners section sections '
+    'unit links link buttons icons tools share '
     'posts post articles article stories news content recommendations products left right top bottom '
-    'primary secondary inner outer body holder module column thread threads feed group slider'.split())
+    'primary secondary inner outer body holder holders module modules column columns thread threads feed feeds '
+    'group groups slider sliders carousel carousels'.split())
 _CARDS = {'card', 'news-card', 'article-card', 'post-card', 'story-card', 'teaser', 'preview-card'}
 _COLLECTIONS = {'feed', 'card-grid', 'cards', 'content-list', 'article-list', 'news-list', 'post-list', 'story-list'}
 _BODY_FIELDS = {'article-body', 'article-content', 'entry-body', 'entry-content',
@@ -237,22 +239,75 @@ class _Buffer:
             self.value = (self.value + (' ' if self.value else '') + part)[:self.limit]
 
 
+class _Description:
+    """Remember the end of a marked summary until the first paragraph closes."""
+    def __init__(self, depth):
+        self.depth = depth
+        self.summary = _Buffer()
+        self.paragraph = _Buffer()
+        self.snapshot = None
+
+    def start(self, tag, depth, marked):
+        if self.snapshot is None:
+            return True
+        if tag in ('blockquote', 'q', 'pre', 'figure', 'li'):
+            return False
+        if (marked and not self.depth) or (tag == 'p' and not self.paragraph.value):
+            self.depth = depth
+        return True
+
+    def append(self, data):
+        if self.snapshot is None:
+            self.summary.append(data)
+        elif self.depth:
+            self.paragraph.append(data)
+        elif data.strip():
+            return False  # An intervening passage breaks adjacency.
+        return True
+
+    def finish(self, depth, flow):
+        if self.depth != depth:
+            return False
+        if self.snapshot is None:
+            if not self.summary.value or len(self.summary.value) == _SAMPLE:
+                return True
+            self.snapshot = flow.value
+            self.depth = 0
+            return False
+        if self.paragraph.value == self.summary.value:
+            # Only the immediately adjacent duplicate may be removed. Doing
+            # this here leaves the remaining budget available for the tail.
+            flow.value = self.snapshot
+        return True
+
+
 class _Section:
     """One story or region. A field inside it marks text, not another story."""
-    def __init__(self, depth, kind, card=False):
+    def __init__(self, depth, kind, card=False, detached=False):
         self.depth = depth
         self.kind = kind
         self.card = card
+        self.detached = detached
+        self.pending_item = None
         self.text = _Buffer()
         self.plain = _Buffer()
         self.field = None
+        self.entry_box = False
+        self.numbered_entry = None
         self.field_depth = 0
+        self.description = None
         self.fields = 0
         self.has_body = self.prose = False
         self.short = _Buffer(2 * _MIN_BODY)
         self.children = 0
 
-    def start_field(self, level):
+    def flush_item(self):
+        pending, self.pending_item = self.pending_item, None
+        if pending:
+            self.append(pending)
+
+    def start_field(self, level, entry_box):
+        self.flush_item()
         if self.field is not None:
             return  # Nested hints describe the same text.
         if not self.fields and not self.prose and len(self.text.value) == _SAMPLE:
@@ -260,19 +315,35 @@ class _Section:
             # first body sample independent, without resetting real prose.
             self.text = _Buffer()
         self.field_depth = level
+        self.entry_box = entry_box
         self.field = _Buffer()
 
     def finish_field(self):
         value = self.field.value
         if value:
+            # Only a series of otherwise identical, consecutively numbered
+            # entry previews is index evidence. Never discard matching prose.
+            key = None
+            if self.entry_box and len(value) < _MIN_BODY:
+                match = re.fullmatch(r'(\d+)(\D.*)', value)
+                if match:
+                    n, rest = int(match[1]), match[2]
+                    if not self.fields or self.numbered_entry == (n - 1, rest):
+                        key = (n, rest)
+            self.numbered_entry = key
             self.fields += 1
             self.has_body |= len(value) >= _MIN_BODY
         self.field = None
         self.field_depth = 0
+        self.entry_box = False
         return value
 
     def append(self, data):
+        if self.pending_item is not None and data.strip():
+            self.flush_item()
         self.text.append(data)
+        if self.description and not self.description.append(data):
+            self.description = None
         if self.field is not None:
             self.field.append(data)
         else:
@@ -282,19 +353,26 @@ class _Section:
     def include(self, child, value):
         # Preserve the one-short-child fallback for a heading or a lead.
         # Independent stories must never contribute to a sibling's length.
+        if child.detached and value:
+            # A lone row without list markup can be an editorial update.
+            # Do not pool a run of detached entries into a synthetic article.
+            self.pending_item = value if self.pending_item is None else ''
         if value and not child.card and self.kind in ('main', 'page'):
             self.children += 1
             if self.children == 1 and len(value) < _MIN_BODY:
                 self.short.append(value)
 
     def excerpt(self):
+        self.flush_item()
         if not self.fields and self.children == 1 and len(self.plain.value) < _MIN_BODY:
             return self.short.value
         # A short note at the end cannot replace a full unmarked prefix.
         if len(self.text.value) < _MIN_BODY <= len(self.plain.value):
             return self.plain.value
         # Repeated short boxes alone provide no evidence of a full article.
-        if (self.fields > 1 and not self.has_body and not self.prose
+        # Two differences establish a run. A pair alone might just be two measurements.
+        numbered = self.fields >= 3 and self.numbered_entry is not None
+        if (self.fields > 1 and not self.has_body and (not self.prose or numbered)
                 and len(self.plain.value) < _MIN_BODY):
             return self.plain.value
         return self.text.value
@@ -343,7 +421,11 @@ class _Document(HTMLParser):
         roles = info.get('role', '').lower().split()
         labels = info.get('class', '') + ' ' + info.get('id', '')
         names = _names(labels)
-        marked = bool(names & _BODY_FIELDS) or 'articlebody' in info.get('itemprop', '').lower().split()
+        components = names
+        if tag in ('section', 'div', 'ol', 'ul') and 'aria-label' in info:
+            components = names | _names('-'.join(info['aria-label'].split()))
+        properties = info.get('itemprop', '').lower().split()
+        marked = bool(names & _BODY_FIELDS) or 'articlebody' in properties
         types = {_SCHEMA.sub('', t) for t in info.get('itemtype', '').split()}
         story = tag == 'article' or 'article' in roles or not types.isdisjoint(_ARTICLE_TYPES)
         main = tag == 'main' or 'main' in roles
@@ -358,7 +440,7 @@ class _Document(HTMLParser):
                 self.hidden_primary = True
             self.omitted = level
         elif (not _WIDGET_ROLES.isdisjoint(roles)
-              or (not root and any(_is_component(name, primary) for name in names))):
+              or (not root and any(_is_component(name, primary) for name in components))):
             self.omitted = level
         elif tag in _OMIT:
             self.omitted = level
@@ -370,20 +452,35 @@ class _Document(HTMLParser):
             parent = self._current()
             # Plain list text may be part of the story. Only split explicit
             # collection entries or a separate body inside a list item.
-            listing = bool(names & _COLLECTIONS) or 'feed' in roles or 'list' in roles
-            entry = bool(self.lists and self.lists[-1] == (level - 1, True))
-            if listing or tag == 'li':
-                self.lists.append((level, listing))
-            listed = bool(self.lists and self.lists[-1][0] > parent.depth)
-            card = entry or 'listitem' in roles or bool(names & _CARDS)
+            entry = bool(self.lists and self.lists[-1] == (level - 1, 'feed'))
+            context = self.lists[-1][1] if self.lists else ''
+            detached = ('listitem' in roles and tag != 'li' and not context and not primary
+                        and not names & _CARDS)
+            if names & _COLLECTIONS or 'feed' in roles:
+                self.lists.append((level, 'feed'))
+            elif tag in ('ul', 'ol', 'dl') or 'list' in roles:
+                self.lists.append((level, 'list'))
+            elif tag == 'li' or 'listitem' in roles or 'list-item' in names:
+                self.lists.append((level, 'item'))
+            listed = bool(self.lists and self.lists[-1][0] > parent.depth
+                          and self.lists[-1][1] in ('feed', 'item'))
+            card = entry or detached or bool(names & _CARDS)
             standalone = marked and (parent is self.page or listed)
             if story or card or standalone or (main and parent is self.page):
                 kind = 'article' if story else 'main' if main else 'html'
-                self.sections.append(_Section(level, kind, card or listed or parent.card))
+                self.sections.append(_Section(level, kind, card or listed or parent.card, detached))
             section = self._current()
+            if section.description:
+                if not section.description.start(tag, level, marked):
+                    section.description = None
+            elif (section.kind == 'article' and not section.fields and not section.field_depth
+                  and not section.prose and 'description' in properties):
+                section.description = _Description(level)
             if marked:
-                section.start_field(level)
-            if tag == 'p' and section.field_depth in (0, level):
+                entry_box = (tag == 'div' and bool(names & {'entry-content', 'entry-body'})
+                             and 'articlebody' not in properties)
+                section.start_field(level, entry_box)
+            if tag == 'p' and (section.kind == 'article' or section.field_depth in (0, level)):
                 section.prose = True
 
     def _check_notice(self, text):
@@ -407,6 +504,8 @@ class _Document(HTMLParser):
             if self.lists and self.lists[-1][0] == level:
                 self.lists.pop()
             section = self._current()
+            if section.description and section.description.finish(level, section.text):
+                section.description = None
             if section.field_depth == level:
                 self._check_notice(section.finish_field())
             if section.depth == level:

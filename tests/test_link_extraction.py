@@ -674,3 +674,155 @@ async def test_unmarked_body_can_have_several_short_updates_without_pooling_card
         assert (await read(response(f'<main>{boxes}</main>'))).status == 'metadata_only'
     ordinary = await read(response(f'<article>{TRAIL}<ul><li>南區</li><li>東區</li></ul></article>'))
     assert ordinary.text == TRAIL + ' 南區 東區'
+
+
+async def assert_report_text(page, expected):
+    result = await read(response(page))
+    report, ok = links.link_report((result,), indices=(1,))
+    assert ok and result.status == 'html'
+    data = report.split('BEGIN UNTRUSTED PAGE DATA\n')[1].split('\nEND UNTRUSTED PAGE DATA')[0]
+    assert json.loads(data) == result.text == expected[:1800]
+    assert result.truncated == (len(expected) > 1800)
+
+
+@pytest.mark.parametrize('markup', [
+    '<ol><li>{}</li></ol>', '<ol role="list"><li class="list-item">{}</li></ol>',
+    '<ul role="list"><li role="listitem"><a href="/map">{}</a></li></ul>',
+    '<section role="list"><div role="listitem">{}</div></section>',
+    '<ul><li><ul role="list"><li role="listitem">{}</li></ul></li></ul>',
+])
+async def test_accessible_steps_keep_the_same_trail_update(markup):
+    steps = markup.format(UPDATE)
+    await assert_report_text(f'<article><p>{TRAIL}</p>{steps}<p>請留意。</p></article>',
+                             f'{TRAIL} {UPDATE} 請留意。')
+
+
+@pytest.mark.parametrize('host', ['article', 'div role="article"',
+                                  'main itemscope itemtype="https://schema.org/Article"'])
+@pytest.mark.parametrize('label', ['class="article-body"', 'class="story__content"', 'itemprop="articleBody"'])
+async def test_nested_paragraphs_in_an_article_qualify_as_one_body(host, label):
+    segments = [TRAIL[:46], TRAIL[46:94]]
+    fields = [f'<section {label}><div><p>{part}</p></div></section>' for part in segments]
+    await assert_report_text(f'<{host}>{"".join(fields)}</{host.split()[0]}>', ' '.join(segments))
+    for box in ['article', 'div class="news-card"']:
+        listing = ''.join(f'<{box}>{item}</{box.split()[0]}>' for item in fields)
+        assert (await read(response(f'<main>{listing}</main>'))).status == 'metadata_only'
+
+
+@pytest.mark.parametrize('name', ['sidebar-widget', 'sidebar-widgets', 'sidebarWidgets__inner',
+                                  'wp-block-related-articles__panels', 'comments__threads'])
+@pytest.mark.parametrize('count', [1, 29])
+async def test_plural_widget_parts_do_not_change_the_excerpt(name, count):
+    first = '林' * 1521
+    anchors = ''.join(f'<a href="/news/{n}">{n}{"旅" * 27}</a>' for n in range(count))
+    page = (f'<article class="layout-sidebar-widgets"><p>{first}</p>'
+            f'<div id="{name}"><h3>選讀</h3><section>{anchors}</section></div>'
+            f'<p class="sidebar-widgets-collapsed"><a href="/guide">{UPDATE}</a></p></article>')
+    await assert_report_text(page, first + ' ' + UPDATE)
+
+
+@pytest.mark.parametrize('version', ['copy', 'different', 'prefix', 'quote', 'unmarked'])
+async def test_description_is_compared_only_to_the_opening_paragraph(version):
+    lead = TRAIL[:51]
+    first = {'different': TRAIL[55:100], 'prefix': lead + '補充資料'}.get(version, lead)
+    opening = f'<p>{first}</p>'
+    if version == 'quote':
+        opening = f'<blockquote>{opening}</blockquote>'
+    prop = '' if version == 'unmarked' else ' itemprop="description"'
+    page = (f'<article itemscope itemtype="https://schema.org/NewsArticle">'
+            f'<section{prop}><span>{lead}</span></section>'
+            f'<div itemprop="articleBody">{opening}<p>{first}</p><blockquote>{lead}</blockquote>'
+            f'<p>{UPDATE}</p></div></article>')
+    expected = [first, first, lead, UPDATE]
+    if version != 'copy':
+        expected.insert(0, lead)
+    await assert_report_text(page, ' '.join(expected))
+
+
+@pytest.mark.parametrize('size', [1799, 1800, 1801])
+async def test_opening_copy_is_resolved_before_clipping(size):
+    lead = '舟𝟟' * 424
+    end = '岸' * (size - len(lead) - 1)
+    page = (f'<article><p itemprop="description">{lead}</p>'
+            f'<section class="article-content"><div><p>{lead}</p></div><p>{end}</p></section></article>')
+    await assert_report_text(page, lead + ' ' + end)
+
+
+@pytest.mark.parametrize('label', ['Related Articles', 'Sidebar Widgets', 'Recent Comments'])
+async def test_region_label_is_not_applied_to_individual_links(label):
+    page = (f'<article><div aria-label="Guide to {label}"><a href="/reading" aria-label="{label}">'
+            f'{TRAIL}</a></div><div aria-label="{label}"><p>{BODY}</p></div><p>{UPDATE}</p></article>')
+    await assert_report_text(page, TRAIL + ' ' + UPDATE)
+
+
+async def test_a_single_accessibility_hint_does_not_start_an_index():
+    row = f'<div role="listitem">{UPDATE}</div>'
+    await assert_report_text(f'<article><p>{TRAIL}</p>{row}<p>結束。</p></article>',
+                             TRAIL + ' ' + UPDATE + ' 結束。')
+    cards = ''.join(f'<div role="listitem">{i}{TRAIL[:30]}</div>' for i in range(5))
+    assert (await read(response(f'<main>{cards}</main>'))).status == 'metadata_only'
+
+
+async def test_generic_entries_inside_an_article_need_prose_evidence():
+    def entries(parts):
+        return ''.join(f'<div class="entry-content"><p>{s}</p></div>' for s in parts)
+
+    prose = [TRAIL[:46], TRAIL[46:94]]
+    await assert_report_text(f'<article>{entries(prose)}</article>', ' '.join(prose))
+    repeated = [TRAIL[:48]] * 2
+    await assert_report_text(f'<article>{entries(repeated)}</article>', ' '.join(repeated))
+    teasers = [str(i) + TRAIL[:33] for i in range(4)]
+    assert (await read(response(f'<article>{entries(teasers)}</article>'))).status == 'metadata_only'
+
+
+@pytest.mark.parametrize('auto,complete,calls', [
+    (False, False, 0), (False, True, 1), (True, False, 1), (True, True, 2),
+])
+async def test_summary_and_list_delivered_via_mock_adapter(config_factory, monkeypatch, auto, complete, calls):
+    start, end = TRAIL[:49], TRAIL[49:99]
+    extra = (f'<section class="article-body"><p>{end}</p></section>'
+             f'<ol role="list"><li class="list-item">{UPDATE}</li></ol>') if complete else ''
+    page = (f'<article><div itemprop="description">{start}</div>'
+            f'<section class="article-body"><p>{start}</p></section>'
+            f'<div class="sidebar-widgets">Off-page material {BODY * 4}</div>{extra}</article>')
+    session = Session([response(page)])
+    replies = (selection(), answer()) if auto else (direct_answer(),)
+    service, requests = make_service(config_factory, *replies)
+
+    async def read_local(urls):
+        assert urls == (PAGE,)
+        return await links.read_public_links(urls, session_factory=lambda: session)
+
+    monkeypatch.setattr(runtime, 'read_public_links', read_local)
+    try:
+        await service.ask(**USER, question='Read ' + PAGE, read_links=not auto, auto_links=auto)
+        assert len(session.calls) == 1 and len(requests) == calls
+        assert 'Off-page material' not in str(requests)
+        if complete:
+            messages = requests[-1]['messages']
+            page_data = messages[-1]['content'].split('BEGIN UNTRUSTED PAGE DATA\n')[1]
+            assert json.loads(page_data.split('\nEND UNTRUSTED PAGE DATA')[0]) == ' '.join((start, end, UPDATE))
+            assert start not in str(messages[:-1]) and UPDATE not in str(requests[:-1])
+            assert 'tools' not in requests[-1]
+        else:
+            assert start not in str(requests)
+    finally:
+        await service.close()
+
+
+@pytest.mark.parametrize('areas', [(230, 810), (230, 231), (81, 83, 85), (10, 11, 18)])
+async def test_different_quantities_are_not_an_index_even_with_the_same_wording(areas):
+    parts = [str(area) + '平方公尺的區域於傍晚開放行人通行。' * 3 for area in areas]
+    fields = ''.join(f'<div class="entry-content"><p>{part}</p></div>' for part in parts)
+    await assert_report_text(f'<article>{fields}</article>', ' '.join(parts))
+
+
+async def test_gate_and_json_ld_precedence_with_a_repeated_intro():
+    lead = TRAIL[:52]
+    intro = f'<div itemprop="description">{lead}</div>'
+    visible = f'<article>{intro}<div itemprop="articleBody"><p>{lead}</p><p>{TRAIL}</p></div></article>'
+    ld = script(article(url=PAGE))
+    selected = await read(response(ld + visible))
+    assert selected.source == 'json-ld' and selected.text == BODY
+    denied = await read(response(ld + visible.replace(lead, 'Sign in to continue')))
+    assert denied.status == 'access_denied' and not denied.text
