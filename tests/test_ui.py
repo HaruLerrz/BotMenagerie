@@ -179,6 +179,8 @@ async def test_real_discord_zh_command_descriptions(config):
         ask = next(c for c in group.commands if c.name == 'ask')
         assert '詢問' in ask.description
         assert '問題' in ask.parameters[0].description
-        assert [v.name for v in ask.parameters[-1].choices] == ['自動判斷','強制搜尋','不搜尋']
+        options = {param.name: param for param in ask.parameters}
+        assert [v.name for v in options['web'].choices] == ['自動判斷','強制搜尋','不搜尋']
+        assert options['read_links'].description == '讀取問題內公開 HTTPS 網頁文字'
     finally:
         await client.close()

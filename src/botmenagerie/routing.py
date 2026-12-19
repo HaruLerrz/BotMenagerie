@@ -127,10 +127,27 @@ def managed_bot_role_mentions(message, bot_id, *, content_enabled):
 
 
 def strip_bot_mentions(content: str, bot_id: int, role_ids=()) -> str:
-    text = re.sub(rf"<@!?{bot_id}>", "", content)
+    # Removing a mention must not stitch two fragments into a new URL.
+    text = re.sub(rf"<@!?{bot_id}>", " ", content)
     for rid in role_ids:
-        text = text.replace(f"<@&{rid}>", "")
+        text = text.replace(f"<@&{rid}>", " ")
     return text.strip()
+
+
+def quote_readable(channel, actor, me):
+    """Recheck both cached readers on each boundary, without a second fetch."""
+    if me is None:
+        return False
+    for member in (actor, me):
+        perms = channel.permissions_for(member)
+        if not (perms.view_channel and perms.read_message_history):
+            return False
+    if callable(getattr(channel, 'is_private', None)) and channel.is_private():
+        if not (channel.permissions_for(actor).manage_threads or channel.get_member(actor.id) is not None):
+            return False
+        if not (channel.me is not None or channel.permissions_for(me).manage_threads):
+            return False
+    return True
 
 
 async def resolve_reply_message(message, *, message_type):
@@ -144,18 +161,8 @@ async def resolve_reply_message(message, *, message_type):
                 or getattr(ref, 'guild_id', None) not in (None, guild.id)
                 or getattr(getattr(ref, 'type', None), 'value', 0) != 0):
             return None
-        me = guild.me
-        if me is None:
+        if not quote_readable(channel, message.author, guild.me):
             return None
-        for actor in (message.author, me):
-            perms = channel.permissions_for(actor)
-            if not (perms.view_channel and perms.read_message_history):
-                return None
-        if callable(getattr(channel, 'is_private', None)) and channel.is_private():
-            if not (channel.permissions_for(message.author).manage_threads or channel.get_member(message.author.id) is not None):
-                return None
-            if not (channel.permissions_for(me).manage_threads or channel.me is not None):
-                return None
         target = ref.resolved
         if target is None:
             target = await asyncio.wait_for(channel.fetch_message(ref.message_id), timeout=5)

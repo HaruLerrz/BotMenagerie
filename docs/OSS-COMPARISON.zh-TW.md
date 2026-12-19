@@ -4,7 +4,7 @@
 
 假設你在 Discord 問過一次「這週要讀什麼？」，隔天想接著問「那下週呢？」。機器人可能沿著回覆鏈讀取舊訊息、把上次對話存在自己的資料庫，或重啟後就忘了。選擇前，先決定**誰可以把哪些內容送給模型，以及你希望機器人記住多久**。
 
-以下於 **2026-12-18** 查閱各專案的公開文件、設定範例與相關原始碼。專案名稱連到當時的 README，短碼連到固定 Git 提交。這是文件比較，未安裝或實測第三方 Bot，沒有評分。需要的帳號、模型費用、硬體與可用地區要依實際選項另查。
+以下於 **2026-12-19** 依表中固定提交複核公開文件、設定範例、授權和相關原始碼。專案說明連到該版本 README，短碼連到 Git 提交。本篇比較文件，未安裝或實測第三方 Bot，沒有評分。帳號、模型費用、硬體和地區限制要按選用的功能另查。
 
 | 你想做什麼 | 可先看 | 導入前先問 |
 | --- | --- | --- |
@@ -19,11 +19,11 @@
 
 ## BotMenagerie
 
-[專案說明](https://github.com/HaruLerrz/BotMenagerie/blob/68f603a876c70768c243a824d4ffe021c8d7fd73/README.md) · [68f603a8](https://github.com/HaruLerrz/BotMenagerie/commit/68f603a876c70768c243a824d4ffe021c8d7fd73) · [MIT](https://github.com/HaruLerrz/BotMenagerie/blob/68f603a876c70768c243a824d4ffe021c8d7fd73/LICENSE)
+[專案說明](https://github.com/HaruLerrz/BotMenagerie/blob/3192b6daca93a7be9c1ac4d258e6481fe2aaaeea/README.md) · [3192b6da](https://github.com/HaruLerrz/BotMenagerie/commit/3192b6daca93a7be9c1ac4d258e6481fe2aaaeea) · [MIT](https://github.com/HaruLerrz/BotMenagerie/blob/3192b6daca93a7be9c1ac4d258e6481fe2aaaeea/LICENSE)
 
 - **設定與使用**　以本機圖形精靈、終端選單或命令列設定名稱、角色提示詞、供應商、頻道與額度。可用斜線指令或提及 Bot 提問，並查詢用量。可選用 OpenAI 相容端點等多種模型介面。
-- **記憶與資料**　依使用者、頻道與回覆可見性區分對話，短期脈絡會在程序重啟時消失。SQLite 另存提問計數與 [API 用量統計](https://github.com/HaruLerrz/BotMenagerie/blob/68f603a876c70768c243a824d4ffe021c8d7fd73/docs/USAGE-ACCOUNTING.md)，這些統計不包含對話本文。
-- **執行環境**　[Python 3.11 以上](https://github.com/HaruLerrz/BotMenagerie/blob/68f603a876c70768c243a824d4ffe021c8d7fd73/pyproject.toml)，可在個人電腦執行，也有 Docker 部署路徑。本教學使用雲端模型，電腦要保持開機並可連網。
+- **記憶與資料**　依使用者、頻道與回覆可見性區分對話，短期脈絡會在程序重啟時消失。SQLite 另存提問計數與 [API 用量統計](https://github.com/HaruLerrz/BotMenagerie/blob/3192b6daca93a7be9c1ac4d258e6481fe2aaaeea/docs/USAGE-ACCOUNTING.md)，這些統計不包含對話本文。
+- **執行環境**　[Python 3.11 以上](https://github.com/HaruLerrz/BotMenagerie/blob/3192b6daca93a7be9c1ac4d258e6481fe2aaaeea/pyproject.toml)，可在個人電腦執行，也有 Docker 部署路徑。本教學使用雲端模型，電腦要保持開機並可連網。
 
 ## llmcord
 

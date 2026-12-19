@@ -12,8 +12,9 @@ from .runtime import AccessError, BusyError, QuotaError, RequestError, Runtime
 from .assets import InputFile, MAX_ATTACHMENTS, MAX_FILE_BYTES
 from .channel_policy import native_channel_allowed, policy_for
 from .shutdown import close_once
+from .public_links import links_in
 from .routing import (ChannelScope, HintCooldown, hint_destination, resolve_channel_scope,
-                      strip_bot_mentions, resolve_reply_message, quote_payload, managed_bot_role_mentions)
+                      strip_bot_mentions, resolve_reply_message, quote_payload, quote_readable, managed_bot_role_mentions)
 from .web_evidence import evidence_json
 from .output import discord_tables, split_discord
 from .ui import ui, provider_failure, provider_error_text, validation_text
@@ -162,6 +163,32 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
         return (channel_scope(channel, guild_id, channel_id, actor) == scope
                 and runtime.authorized(guild_id, channel_id, actor.id, _role_ids(actor), scope=scope))
 
+    def link_permission(channel, guild, actor, scope, *, include_quote=False):
+        # Discord can replace cached members when roles change. For partial
+        # caches keep the original actor only if it was never cached.
+        lookup = getattr(guild, 'get_member', None)
+        try:
+            cached = callable(lookup) and lookup(actor.id) is not None
+        except Exception:
+            return lambda: False
+
+        def allowed_now():
+            try:
+                current = lookup(actor.id) if callable(lookup) else None
+                if current is None:
+                    if cached:
+                        return False
+                    current = actor
+                if not still_allowed(channel, guild.id, channel.id, current, scope):
+                    return False
+                if include_quote:
+                    return cfg.reply_context_enabled and quote_readable(channel, current, guild.me)
+                return (guild.me is not None and channel.permissions_for(current).view_channel
+                        and channel.permissions_for(guild.me).view_channel)
+            except Exception:
+                return False
+        return allowed_now
+
     def progress_writer(edit, *, json_output=False, can_deliver=lambda: True):
         last = None
         async def update(text):
@@ -241,10 +268,13 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             replying = target is not None and target.author.id == self.user.id
             if not (mentioned or replying):
                 return
+            question = strip_bot_mentions(message.content or '', self.user.id, role_mentions)
+            auto_links = bool(question and cfg.extra_enabled and cfg.url_read_enabled
+                              and (not message.reference or target is not None))
             quoted_context = None
             if message.reference and cfg.reply_context_enabled:
                 quoted_context = quote_payload(message, target)
-                if quoted_context is None and not replying:
+                if quoted_context is None and not replying and not (auto_links and links_in(question, 1)):
                     if can_deliver():
                         try:
                             await message.reply(tr('I cannot read the referenced message text. Please paste the text and ask again.', '目前無法讀取你引用的訊息文字，請貼上原文後再問。'),
@@ -252,7 +282,14 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                         except discord.HTTPException:
                             pass
                     return
-            question = strip_bot_mentions(message.content or '', self.user.id, role_mentions)
+            # Only a verified human quote can add candidates. A reply to a bot
+            # can still supply fresh URLs in the user's own message.
+            link_quote = bool(auto_links and quoted_context and target.author.bot is False
+                              and getattr(target, 'webhook_id', False) is None
+                              and callable(getattr(target, 'is_system', None)) and not target.is_system())
+            if auto_links and (links_in(question, 1) or (link_quote and links_in(quoted_context, 1))):
+                can_deliver = link_permission(message.channel, message.guild, message.author, scope,
+                                              include_quote=link_quote)
             question = question or (tr('Please analyze the attached files.', '請解讀這些附件。') if message.attachments else
                                     tr('Please explain the referenced message.', '請說明引用的訊息。') if quoted_context is not None else tr('Hello!', '你好！'))
             original = None
@@ -268,6 +305,8 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                     return
                 result = await runtime.ask(guild_id=gid, channel_id=cid, user_id=uid,
                     private=False, question=question, role_ids=roles, scope=scope, quoted_context=quoted_context,
+                    auto_links=auto_links, link_quote=link_quote,
+                    link_access_check=can_deliver if auto_links else None,
                     load_files=(lambda: read_files(message.attachments, cfg)) if message.attachments else None,
                     progress=progress_writer(original.edit, can_deliver=can_deliver))
                 if not can_deliver():
@@ -316,18 +355,21 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
     @app_commands.describe(question=tr('Your question', '你的問題'), private=tr('Only you can see this reply', '僅自己可見的回覆'),
                            json_output=tr('Return a validated JSON object as an attachment', '輸出經驗證的 JSON 物件附件'),
                            attachment=tr('Optional image, document, spreadsheet or text file', '圖片、文件、試算表或文字附件（依供應商能力）'),
-                           attachment2=tr('Optional second attachment', '第二份附件（選填）'), web=tr('Search mode: auto, on or off', '搜尋模式：自動、強制、不搜尋'))
+                           attachment2=tr('Optional second attachment', '第二份附件（選填）'), web=tr('Search mode: auto, on or off', '搜尋模式：自動、強制、不搜尋'),
+                           read_links=tr('Read public HTTPS links in the question', '讀取問題內公開 HTTPS 網頁文字'))
     @app_commands.choices(web=[app_commands.Choice(name=tr('Automatic', '自動判斷'), value='auto'),
                                app_commands.Choice(name=tr('Force search', '強制搜尋'), value='on'),
                                app_commands.Choice(name=tr('No search', '不搜尋'), value='off')])
     async def ask(i: discord.Interaction, question: app_commands.Range[str, 1, cfg.question_max_chars],
                   private: bool = (not cfg.public_default), json_output: bool = False,
                   attachment: discord.Attachment | None = None,
-                  attachment2: discord.Attachment | None = None, web: str = 'auto'):
+                  attachment2: discord.Attachment | None = None, web: str = 'auto', read_links: bool = False):
         scope = await allowed(i)
         if scope is None:
             return
         can_deliver = lambda: still_allowed(getattr(i, 'channel', None), i.guild_id, i.channel_id, i.user, scope)
+        if read_links:
+            can_deliver = link_permission(i.channel, i.guild, i.user, scope)
         await i.response.defer(ephemeral=private, thinking=True)
         try:
             if not can_deliver():
@@ -337,7 +379,8 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                 raise RequestError('Attachments are disabled by the administrator')
             result = await runtime.ask(guild_id=i.guild_id, channel_id=i.channel_id,
                 user_id=i.user.id, private=private, question=question,
-                json_output=json_output, web=web, role_ids=_role_ids(i.user), scope=scope,
+                json_output=json_output, web=web, read_links=read_links, role_ids=_role_ids(i.user), scope=scope,
+                link_access_check=can_deliver if read_links else None,
                 load_files=(lambda: read_files(supplied, cfg)) if supplied else None,
                 progress=progress_writer(i.edit_original_response, json_output=json_output, can_deliver=can_deliver))
             if not can_deliver():
@@ -429,6 +472,8 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
         def state(ok):
             return tr('enabled', '開啟') if ok else tr('disabled', '停用')
         attachments = cfg.attachments_enabled and cfg.extra_enabled
+        links = cfg.extra_enabled and cfg.url_read_enabled and cap.text
+        automatic = links and cap.link_tool and callable(getattr(runtime.provider, 'complete_links', None))
         media = (tr('Native media profile: ', '原生媒體格式：') + ', '.join(sorted(cap.media_policy.mime_types)) + '.\n'
                  if attachments and cap.media_policy is not None else '')
         if zh:
@@ -436,6 +481,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                 ('文字', cap.text), ('JSON 驗證', cap.validated_json and cfg.json_enabled),
                 ('圖片', cap.images and attachments), ('遠端文件', cap.documents and attachments),
                 ('本機文字／XLSX（唯讀分析）', attachments),
+                ('明示讀取網址', links), ('模型選擇網址', automatic),
                 ('網路搜尋', cap.web_search and cfg.search_enabled and cfg.extra_enabled),
                 ('YouTube 逐字稿（嘗試）', cap.youtube and cfg.youtube_enabled and cfg.extra_enabled),
                 ('本機工具', cap.tools and cfg.local_tools_enabled), ('串流', cap.streaming),
@@ -450,6 +496,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                        f'Text: {"yes" if cap.text else "no"}; validated JSON: {state(cap.validated_json and cfg.json_enabled)}; '
                        f'images: {state(cap.images and attachments)}; remote documents: {state(cap.documents and attachments)}; '
                        f'local text/XLSX: {state(attachments)} (read-only analysis); '
+                       f'Explicit link reading {state(links)}. Model link selection {state(automatic)}. '
                        f'web search: {state(cap.web_search and cfg.search_enabled and cfg.extra_enabled)}; '
                        f'YouTube transcript attempt: {state(cap.youtube and cfg.youtube_enabled and cfg.extra_enabled)}; '
                        f'local tools: {state(cap.tools and cfg.local_tools_enabled)}; streaming: {state(cap.streaming)}; '
@@ -472,7 +519,10 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             content = (f'**{name} 使用指南**\n\n'
                        f'**聊天與提問**\n`{prefix} ask`：公開／私人回覆、JSON 驗證、最多 {cfg.attachment_max_count} 份附件（每份 {limit}）。'
                        f'搜尋可選自動、強制或不搜尋，依供應商能力而定。{reply_mode}\n'
-                       f'{thread_mode}{quote_mode}\n\n'
+                       f'{thread_mode}{quote_mode}\n'
+                       '公開網址讀取預設關閉。啟用後可在 `ask` 勾選 `read_links`，僅讀取問題內的公開 HTTPS 網址。'
+                       '無正文時不呼叫模型，取得正文時最多一次。支援自動選取時，標註或回覆中的網址可能觸發一至兩次模型請求。'
+                       '請分開使用附件、搜尋、YouTube 和 JSON。\n\n'
                        f'**其他指令**\n`{prefix} reset`：清除自己的本機對話。\n'
                        f'`{prefix} usage`：今日個人提問次數。\n`{prefix} about`：目前可用功能。\n'
                        f'管理者可用 `{prefix} usage_stats` 查詢 1／7／30 天 UTC 用量；`detailed:true` 顯示明細，`export:true` 匯出 CSV。\n\n'
@@ -488,6 +538,9 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             f'**{name} usage**\n'
             f'`{prefix} ask`: public/private reply, validated JSON, up to {cfg.attachment_max_count} '
             f'attachments ({cfg.attachment_max_bytes} bytes each), and web auto/on/off. {reply_mode}\n'
+            'Public links default off. When enabled, use `ask` with `read_links=true` for public HTTPS links in the question. '
+            'No body costs zero model calls, readable text at most one. Supported mentions or replies with links '
+            'can use one or two model calls. Use attachments, search, YouTube and JSON separately.\n'
             f'`{prefix} reset` clears your local public and private context in this channel; '
             f'`{prefix} usage` shows attempt counts, not credits; `{prefix} about` lists capabilities.\n'
             f'Owner: `{prefix} usage_stats` accepts days 1/7/30 (UTC), detailed=true for percentiles, export=true for CSV.\n'

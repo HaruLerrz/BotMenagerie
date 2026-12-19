@@ -6,13 +6,13 @@
 
 [English quickstart](docs/QUICKSTART.en.md) · [免費方案、資格與備援](docs/FREE-PROVIDERS.zh-TW.md) · [八個 Discord AI Bot 的使用方式](docs/OSS-COMPARISON.zh-TW.md)
 
-目前為 **Public Preview 0.2.0.dev12**。正式穩定版與新帳號全程教學仍待驗收。[GUI／TUI／CLI 與 Prompt 安全編輯](docs/SETUP-PROMPT.md) · [前期公開準備紀錄](docs/PUBLIC-READINESS-2026-12-17.md)
+目前為 **Public Preview 0.2.0.dev12**。已在 Windows 隔離環境實跑新手安裝及設定，首次回覆使用模擬服務。新帳號全程驗收與正式穩定版仍待確認。[GUI／TUI／CLI 與 Prompt 安全編輯](docs/SETUP-PROMPT.md) · [前期公開準備紀錄](docs/PUBLIC-READINESS-2026-12-17.md)
 
-**純 wheel 安裝初次設定：** 在預備存放設定的空目錄執行 `botmenagerie init --apply`，會建立本機 `.env` 與 `persona.txt` 預設檔；不覆蓋既有檔案，也不建立 repository 的 `.env.example`。之後使用 `python -m botmenagerie.setup_wizard tui` 或 `gui` 設定，並執行 `botmenagerie check`；`organize-env` 僅供 repository checkout 整理設定，不屬於 wheel 安裝流程。純 Git checkout 可繼續使用下方的原始碼安裝指引。
+**首次從套件安裝**　在空白設定目錄執行 `botmenagerie init --apply`，建立 `.env` 與 `persona.txt`。若已有 `.env` 就停止，既有角色檔也會保留。接著用 `python -m botmenagerie.setup_wizard gui` 或 `tui` 設定，儲存後執行 `botmenagerie check`。`organize-env` 需要原始碼目錄內的 `.env.example`，套件初始化不會產生它。
 
 進階設定與開發文件 · [English overview](docs/README.en.md) | [Provider matrix](docs/PROVIDERS.md) | [Architecture](docs/ARCHITECTURE.md) | [Deployment](docs/DEPLOY.md) | [Roadmap](docs/ROADMAP.md)
 
-> **Public Preview v0.2.0.dev12** supports multiple text providers, opt-in native image/PDF inputs, optional 1min.AI tools and configurable Discord routing. Adapter coverage includes mock tests. Live availability, pricing and model support depend on your account and region. A full first run with new accounts still needs verification.
+> **Public Preview v0.2.0.dev12** supports multiple text providers, opt-in native image/PDF inputs, optional 1min.AI tools and configurable Discord routing. Adapter coverage includes mock tests. Live availability, pricing and model support depend on your account and region. Use the [pinned source archive](docs/QUICKSTART.en.md#2-install-in-an-empty-folder) for this walkthrough. A full first run with new accounts still needs verification.
 
 ## 設計目的
 
@@ -27,16 +27,17 @@
 - Windows、macOS、Linux、Linux VPS、一般雲端 VM、Raspberry Pi 64 位元及 Docker 的建置方式。這些是部署路徑，不代表已在每種設備實機測試。
 - **預設不需要聲音／攝影機權限、不抓取任意連結、不開放 Shell 或遠端程式執行。**
 
-**v0.2 開發分支新增（皆已做無金鑰 mock 測試，尚未經真實 1min.AI 帳號驗證）：**
+**v0.2 的可選能力**
 
 - 所有文字供應商可處理本機擷取的文字、程式碼、CSV 與 XLSX；Excel 使用受限制的解壓量、列數、工作表數及字元預算，超出時明確標示截斷。
-- `PROVIDER=onemin` 專用 Unified API：可上傳 PNG/JPG/WEBP/GIF、PDF、Word，支援強制搜尋、根據時效性關鍵字觸發的自動搜尋、YouTube 網址逐字稿嘗試，以及與 JSON 輸出的組合。來源 metadata 由供應商回傳並獨立存放；格式整理最多增加一次相容 API 呼叫。**上游結果與實際費用均待實測。**
+- `PROVIDER=onemin` 專用 Unified API：可上傳 PNG/JPG/WEBP/GIF、PDF、Word，支援強制搜尋、根據時效性關鍵字觸發的自動搜尋、YouTube 網址逐字稿嘗試，以及與 JSON 輸出的組合。來源 metadata 由供應商回傳並獨立存放；格式整理最多增加一次相容 API 呼叫。實際支援和費用取決於服務商、模型與帳號。
+- [公開 HTTPS 網址讀取](docs/PUBLIC-LINKS.md)預設關閉。開啟 `EXTRA_ENABLED` 和 `URL_READ_ENABLED` 後，各文字供應商均可在 `ask` 勾選 `read_links=true`。無正文時不呼叫模型，有正文時最多一次。標註及回覆的自動選取只開放給內建 1min.AI 端點的 `qwen3.7-flash`，還需啟用互動模式且工具回合數大於零。此路徑可能使用一至兩次模型請求，語意判斷可能出錯。網址讀取請與附件、JSON、強制搜尋與 YouTube 分開使用。
 - 可設定 `EXTRA_ENABLED` 總開關及 `SEARCH_ENABLED`、`ATTACHMENTS_ENABLED`、`YOUTUBE_ENABLED`、`JSON_ENABLED`、`HISTORY_ENABLED` 個別開關；不支援的能力在扣除本機每日額度前拒絕。
 - 所有供應商預設採保守能力宣告；原生附件由管理員依模型及端點明確啟用，內建搜尋也需有對應適配器。
 
 **v0.2.0.dev2 新增：**
 
-- 以 `BOT_NAME` 為正式自稱；角色檔可使用 `{{BOT_NAME}}`，固定回覆、提示、進度與使用指南採同一名稱。`COMMAND_GROUP` 可獨立設定。模型輸出仍可能不遵從角色指令。
+- `BOT_NAME` 是正式自稱。頻道提醒、指令群組說明、進度及有署名的固定回覆均使用它。角色檔只展開 `{{BOT_NAME}}`，送出時在結尾加上以正式名稱為準的指示，保留其他文字與原檔。模型仍可能答錯，請移除互相衝突的指示。`COMMAND_GROUP`、Discord 帳號名稱與伺服器暱稱各自獨立。
 - `GUILDS_JSON` 集中設定所有伺服器、成員／角色權限與 single、allowlist、all、denylist 模式。既有部署可用 `botmenagerie migrate-guilds --apply` 安全遷移。詳見 [頻道政策](docs/CHANNEL-POLICIES.md)。
 - 錯誤頻道直接提及時，以本地固定文字指引授權且實際可檢視／傳訊的指定頻道。每個使用者、來源頻道與伺服器各自計算 CD，不使用 AI 或扣本機提問額度。錯誤頻道的 slash 指令提示為私人訊息，獨立於公開提示 CD。
 - 指定頻道支援直接提及及同頻道回覆 Bot；未提及的回覆需 `MESSAGE_CONTENT_INTENT=true`（同時在 Discord Developer Portal 啟用）和 `REPLY_TO_BOT_ENABLED=true`。
@@ -74,7 +75,7 @@ ONEMIN_INTERACTIVE_ENABLED=true
 ONEMIN_MODEL_CHECK_ENABLED=true
 ```
 
-本階段以現有功能完整對齊及驗收為優先。實際 OpenCC、Discord SDK、Gateway 與供應商帳號測試須在具備依賴及權限的環境完成。
+各項能力的支援範圍見[供應商表](docs/PROVIDERS.md)。實際 Gateway、第三方帳戶、模型與裝置的可用性仍須依各自的環境驗證。
 
 ## 快速開始（Windows）
 
@@ -89,7 +90,7 @@ ONEMIN_MODEL_CHECK_ENABLED=true
    .\.venv\Scripts\botmenagerie.exe init --apply
    ```
 
-3. 用純文字編輯器開啟 `.env`，至少設定 `DISCORD_TOKEN`、`GUILDS_JSON`、`OWNER_USER_ID`、`PROVIDER`、`MODEL` 及依供應商所需的 `API_KEY`。`persona.txt` 是角色 Prompt，可自行編輯。
+3. 在這個目錄開啟[設定精靈](docs/GETTING-STARTED.zh-TW.md#wizard)，填妥 `DISCORD_TOKEN`、`GUILDS_JSON`、`OWNER_USER_ID`、`PROVIDER`、`MODEL` 及服務商所需的 `API_KEY` 和 `BASE_URL`，驗證並儲存。`persona.txt` 存放角色 Prompt。也可在本機用純文字編輯器設定。
 4. 依[邀請與權限步驟](docs/GETTING-STARTED.zh-TW.md#discord)將 Bot 安裝到測試伺服器。讓 Bot 看得到指定頻道且能發言，確認擁有者可使用應用程式指令。確認安裝完成後，逐行檢查、測試及啟動。
 
    ```powershell

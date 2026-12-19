@@ -2,7 +2,9 @@
 
 想像你在自己的 **#mena-test** 頻道選了 `/menagerie ask`，問「請幫一隻綠色的貓取一個名字」。畫面先出現思考提示，接著只有你看見一句回答。**收到與問題有關的文字，才算完成第一次 AI 回覆。** 這是一個練習情境，答案每次都可能不同。
 
-適用 [BotMenagerie 0.2.0.dev12](https://github.com/HaruLerrz/BotMenagerie/tree/68f603a876c70768c243a824d4ffe021c8d7fd73) 公開預覽版，以下簡稱 Mena。文件核對日為 2026-12-18。新帳號、所在地免費資格及這個版本的全程實機操作仍待複驗。[English quickstart](QUICKSTART.en.md)
+適用 [BotMenagerie 0.2.0.dev12](https://github.com/HaruLerrz/BotMenagerie/tree/3192b6daca93a7be9c1ac4d258e6481fe2aaaeea) 公開預覽版，以下簡稱 Mena。2026-12-19 已用 Windows 隔離環境走過安裝與設定，並以模擬服務核對回覆流程。新帳號、所在地免費資格與真人首次回覆仍待驗證。[English quickstart](QUICKSTART.en.md)
+
+**本篇安裝的程式提交**　`3192b6daca93a7be9c1ac4d258e6481fe2aaaeea`。同版號有不同程式內容，請用本文完整安裝指令。
 
 **先準備**　一部可上網、能保持開機的電腦，以及可收驗證信的電子郵件信箱。本文採成年人自用、僅限自己、一個文字頻道的設定。沒有伺服器也可以從下方建立。無須會寫程式、使用 Git 或租主機。
 
@@ -48,68 +50,73 @@
 
 ## 在 Discord 建立機器人，邀進測試伺服器
 
-做完這一節，你會有一個暫時離線的 Bot、一組只有你知道的 Bot Token，以及三個稍後填入精靈的數字 ID。請用電腦版或網頁版操作，先用只有自己的測試伺服器。
+做完這一節，你會有一個暫時離線的 Bot、只供它登入的 Bot Token，以及三個稍後填入精靈的數字 ID。請用電腦版或網頁版，先用只有自己的測試伺服器。若想對照繁中畫面，可從左下角齒輪進入「使用者設定」，選[語言（Language）](https://support.discord.com/hc/zh-tw/articles/216406447)，切到繁體中文。
+
+> **讀圖方式**　Discord 用戶端名稱依官方繁中圖解。開發者入口網站已確認的四個繁中名稱附英文對照。其餘只列英文的按鈕是**英文介面名稱，繁中顯示名稱尚待確認**。請依所在區塊與用途尋找，無須更換整台電腦的語言。
 
 ### 建立測試空間
 
-1. 已有 Discord 帳號可直接登入。新使用者先確認符合[所在地的年齡要求](https://support.discord.com/hc/zh-tw/articles/360040724612)，再到 [Discord 註冊](https://discord.com/register)。依畫面填寫資料，到信箱按 **Verify Email**，若系統要求其他驗證，請依官方提示完成。[帳號圖解](https://support.discord.com/hc/en-us/articles/360033931551-Getting-Started)
-2. 在 Discord 左側伺服器列表按 **＋** → **Create My Own**（自行建立），選朋友用的伺服器或略過分類，取名「Mena 練習室」，按 **Create**。先不用邀請其他人。[建立伺服器圖解](https://support.discord.com/hc/en-us/articles/204849977-How-do-I-create-a-server)
-3. 在「文字頻道」旁按 **＋**，選 **Text**（文字），名稱填 `mena-test`，按 **Create Channel**。看到 **#mena-test** 就完成了。也可以直接用預設的一般文字頻道，後續都用同一個。第一次先避開討論串、論壇及語音頻道。
+1. 已有 Discord 帳號可直接登入。新使用者先確認符合[所在地的年齡要求](https://support.discord.com/hc/zh-tw/articles/360040724612)。開啟 [Discord 登入頁](https://discord.com/login)，點「註冊」（Register），依[註冊圖解](https://support.discord.com/hc/zh-tw/articles/31676852332439)填資料。到信箱完成驗證，若要求手機或其他驗證，依[官方帳號驗證說明](https://support.discord.com/hc/zh-tw/articles/6181726888215)操作。
+2. 左側伺服器清單往下找「新增伺服器」的 **＋** → **建立自己的（Create My Own）**。選好友用途或略過分類，取名「Mena 練習室」，按 **建立（Create）**。先不用邀請其他人。[建立伺服器圖解](https://support.discord.com/hc/zh-tw/articles/204849977)
+3. 在「文字頻道」旁按 **＋**，選一般文字類型（英文 **Text**），名稱填 `mena-test`，按 **建立頻道（Create Channel）**。看到 **#mena-test** 就完成了。若已經有一般文字頻道，也可以直接用它，後續都選同一個。先避開討論串、論壇及語音頻道。[頻道清單圖解](https://support.discord.com/hc/zh-tw/articles/4412085582359)
 
 ### 複製三個 ID
 
-打開 Discord 左下角齒輪 **使用者設定 → 進階 → 開發者模式**，開啟後關閉設定。回到測試伺服器，依序用滑鼠右鍵複製，分開保存在本機。[官方 ID 圖解](https://support.discord.com/hc/en-us/articles/206346498-Where-can-I-find-my-User-Server-Message-ID)
+按左下角齒輪，依序選 **使用者設定（User Settings）→ 進階（Advanced）→ 開發者模式（Developer Mode）**。打開開關後關閉設定。回到測試伺服器，用滑鼠右鍵分別複製，分開保存在本機。[三種 ID 的官方繁中圖解](https://support.discord.com/hc/zh-tw/articles/206346498)
 
 | 在哪裡按右鍵 | 選哪一項 | 之後填在哪裡 |
 | --- | --- | --- |
-| 成員列表裡你自己的名字 | Copy User ID（複製使用者 ID） | `OWNER_USER_ID`，授權你本人管理 Mena |
-| 左側「Mena 練習室」伺服器圖示 | Copy Server ID（複製伺服器 ID） | Guild 設定的伺服器 ID |
-| **#mena-test** 頻道名稱 | Copy Channel ID（複製頻道 ID） | `single` 模式唯一的頻道 ID |
+| 成員列表裡你自己的名字 | 複製使用者 ID（Copy User ID） | `OWNER_USER_ID`，授權你本人管理 Mena |
+| 左側「Mena 練習室」伺服器圖示 | 複製伺服器 ID（Copy Server ID） | Guild 設定的伺服器 ID |
+| **#mena-test** 頻道名稱 | 複製頻道 ID（Copy Channel ID） | `single` 模式唯一的頻道 ID |
 
 保留完整數字，別加 `#`、`@` 或空格。不要用試算表轉存長數字，尾數可能被改掉。Owner 請填自己的 ID，填成 Bot 或 Application 的 ID 會讓「限本人」驗收失敗。
 
 ### 建立 Application，保管 Bot Token
 
-1. 用同一帳號登入 [Discord Developer Portal](https://discord.com/developers/applications)，在 Applications 頁選新增應用程式（**New Application**），取名如 `MenaPractice`，閱讀並同意適用條款後按 **Create**。
-2. 新建的 Application 預設已有機器人帳號。左側點 **Bot**，找到 **Token → Reset Token**。確認後若要求雙重驗證，請只在 Discord 官方頁面操作。[重設 Token 圖解](https://support-dev.discord.com/hc/en-us/articles/6470840524311-Why-can-t-I-copy-my-bot-s-token)
-3. 立即複製到自己的密碼管理器，稍後填入精靈的 `DISCORD_TOKEN`。離開後通常無法再看原值。**不要傳給任何人、貼進聊天、指令列、GitHub 或截圖。** 若已外洩，立即重設，更新精靈中的值、儲存並重新啟動 Bot。
-4. 保持 **Privileged Gateway Intents** 下的三個特權開關關閉。第一次用斜線指令，Mena 的 `MESSAGE_CONTENT_INTENT` 也保持 `false`。
+1. 以同一帳號登入 [Discord Developer Portal](https://discord.com/developers/applications)。在應用程式清單找 **New Application**，取名如 `MenaPractice`，閱讀並同意適用條款後按 **Create**。[官方建立應用程式圖解](https://docs.discord.com/developers/quick-start/getting-started)
+2. 開啟 **一般資訊（General Information）**。**應用程式 ID（Application ID）** 辨識這個應用程式。這一步只用它核對你開的是哪個應用程式，不用複製到 Mena。新建應用已附機器人帳號。
+3. 左側點 **機器人（Bot）**，在 **Token** 區找 **Reset Token**。這會使舊金鑰失效，**只對剛建立的測試 Bot 操作**。若要求雙重驗證，只在 Discord 官方頁面完成。[重設 Token 圖解](https://support-dev.discord.com/hc/en-us/articles/6470840524311-Why-can-t-I-copy-my-bot-s-token)
+4. 立即把新 Token 存進自己的密碼管理器，稍後填入精靈的 `DISCORD_TOKEN`。離開後通常無法再看原值。**不要傳給任何人、貼進聊天、指令列、GitHub 或截圖。** 若外洩，先停機，立刻重設，再更新精靈、儲存並重新啟動。
+5. 往下找 **Privileged Gateway Intents**。三項特權開關（成員、上線狀態、訊息內容）全部維持關閉。這次只用斜線指令，Mena 的 `MESSAGE_CONTENT_INTENT` 也維持 `false`。
 
-Mena 透過 [Discord Gateway 接收互動](https://docs.discord.com/developers/interactions/receiving-and-responding)。新應用的 **Interactions Endpoint URL** 保持空白，不必架設網站、開放連接埠或安裝官方範例中的 JavaScript 工具。Application ID、Public Key、Client Secret 都不能當作 Bot Token。
+Mena 透過 [Discord Gateway 接收互動](https://docs.discord.com/developers/interactions/receiving-and-responding)。在「一般資訊」保持 **Interactions Endpoint URL** 空白。讀官方範例時，略過建網站、開連接埠、安裝 JavaScript 工具與設定 HTTP 端點的部分。Application ID、Public Key、Client Secret 都不能當作 Bot Token。
 
 ### 安裝到伺服器
 
-在同一個 Application 左側點 **Installation**，按下表由上往下操作。可對照[官方安裝設定圖](https://docs.discord.com/developers/quick-start/getting-started#adding-scopes-and-bot-permissions)。
+同一個應用程式左側點 **安裝（Installation）**。下表左欄是英文介面名稱。依[官方安裝圖解](https://docs.discord.com/developers/quick-start/getting-started#adding-scopes-and-bot-permissions)由上往下找，這次只需要安裝到伺服器。
 
-| 畫面區域 | 操作 |
+| 畫面區域（英文） | 操作與核對方式 |
 | --- | --- |
-| Installation Contexts | 啟用 **Guild Install**（伺服器安裝）。此教學不需要 User Install。 |
-| Install Link | 選 **Discord Provided Link**，下方會出現預設安裝設定。 |
-| Default Install Settings → Guild Install → Scopes | 選 `bot` 和 `applications.commands`，讓機器人加入伺服器並提供斜線指令。 |
-| Permissions | 在空白測試伺服器先只選 **View Channels**（檢視頻道）與 **Send Messages**（傳送訊息）。不授予 Administrator、管理伺服器或管理身分組。 |
-| Save Changes | 有儲存提示就按下。回到 **Install Link**，複製安裝網址，在瀏覽器開啟。 |
+| Installation Contexts | 勾選 **Guild Install**，讓應用能安裝到伺服器。此教學可不選 User Install。 |
+| Install Link | 選 **Discord Provided Link**。確認出現預設安裝設定。 |
+| Default Install Settings → Guild Install → Scopes | 在伺服器那一區選 OAuth2 範圍 `bot` 和 `applications.commands`。選完 `bot` 才會出現機器人的權限欄。 |
+| Permissions | 第一次僅要求看頻道與傳送訊息（`VIEW_CHANNEL`、`SEND_MESSAGES`）。英文權限清單找 **View Channels**、**Send Messages**。下節有 Discord 繁中對照。請勿選 Administrator、管理伺服器或管理身分組。 |
+| Save Changes | 有變更提示就先儲存。回到 **Install Link**，複製網址，在瀏覽器開啟。 |
 
-選 **Add to server**，確認伺服器為「Mena 練習室」，依提示繼續、核對要求的權限，再按 **Authorize**。只選「加入我的應用程式」無法完成這一步。如果找不到目標伺服器，請先確認登入的個人帳號是伺服器擁有者或具備「管理伺服器」權限。[邀請與授權圖解](https://support.discord.com/hc/en-us/articles/21334461140375-Using-Apps-on-Discord)
+選擇新增到伺服器（英文 **Add to server**）。如果只有一種安裝方式，可能直接進入選伺服器的步驟。選「Mena 練習室」，核對權限，再按 **授權（Authorize）**。只用 **Add to my apps** 會裝到個人帳號。找不到伺服器時，確認登入的個人帳號是伺服器擁有者或有「管理伺服器」權限。[邀請與授權圖解](https://support.discord.com/hc/zh-tw/articles/21334461140375)
 
-**檢查點**　到「伺服器設定 → 整合 → 機器人與應用程式」或成員列表確認 Bot 已加入。**此時顯示離線是正常的。** 稍後電腦上的 Mena 啟動，才會登入 Discord，並為設定中的伺服器同步斜線指令。請在指定頻道使用，Mena 不處理私訊。指令的 `private` 選項只控制回覆在 Discord 對誰可見，問題仍會送到你選的 AI 服務。
+**檢查點**　打開伺服器成員列表，找剛建立的機器人。也能到 **伺服器設定 → 整合** 的[機器人與應用程式清單](https://support.discord.com/hc/zh-tw/articles/360045093012)查看。**此時離線是正常的。** 稍後 Mena 啟動才會登入 Discord，為設定中的伺服器同步斜線指令。請在指定頻道使用，Mena 不處理私訊。`private` 只控制 Discord 回覆的可見性，問題仍會送到你選的 AI 服務。
 
 ### 權限不夠時，先找出是哪個功能
 
-**只做首次文字提問，可以直接往下讀。** 如果無法使用，右鍵 **#mena-test → 編輯頻道 → 權限**。確認 Bot 看得到頻道且可以發言，你的帳號能在該頻道使用應用程式指令（**Use Application Commands**）。頻道設定可能覆寫伺服器的身分組權限。[頻道權限圖解](https://support.discord.com/hc/en-us/articles/214836687-Discord-Roles-and-Permissions)
+**首次只做文字提問，可以直接往下讀。** 若無法使用，右鍵 **#mena-test → 編輯頻道（Edit Channel）→ 權限（Permissions）**。檢查 Bot 和你在該頻道的 **檢視頻道（View Channel）** 與 **傳送訊息（Send Messages）**。你本人還要有 **使用應用程式指令（Use Application Commands）**。頻道設定可能覆寫伺服器的身分組權限。[編輯頻道圖解](https://support.discord.com/hc/zh-tw/articles/206029707) · [繁中權限表](https://support.discord.com/hc/zh-tw/articles/10543994968087)
 
-Mena 的 `single` 只指定一個頻道，但啟用討論串時，符合條件的子討論串也能沿用該頻道。只想在一個文字頻道先由自己測試，請在精靈關閉允許一般成員使用（`allow_members=false`）和討論串（`THREADS_ENABLED=false`）。這不會自動更改 Discord 對其他頻道的可見性。
+Discord 管理頻道能見度和成員權限。Mena 的 `single` 只比對指定伺服器與頻道，再檢查誰能提問，不會替你更改 Discord 權限。若啟用討論串，符合條件的子討論串也能沿用該頻道。第一次請在精靈設 `allow_members=false` 和 `THREADS_ENABLED=false`，並先保持測試伺服器只有你一位使用者。
 
 | 之後想用的功能 | 需要再確認的項目 |
 | --- | --- |
-| 引用同頻道舊訊息 | 你與 Bot 都要能看頻道、讀取訊息歷史（Read Message History）。只會納入可讀取的內容。 |
-| 在討論串問答 | 開啟 `THREADS_ENABLED`，雙方都要看得到並可在討論串發言（Send Messages in Threads），Bot 還需要讀取訊息歷史。私人討論串請先加入雙方。 |
-| Bot 傳送檔案，如 JSON 或 CSV | 在需要的頻道授予 Bot **Attach Files**。 |
-| 直接回覆 Bot 且不標註它 | 先確認可讀取原訊息，再到 Portal → Bot 開啟 **Message Content Intent**，按提示儲存或申請核准。精靈設定 `MESSAGE_CONTENT_INTENT=true` 和 `REPLY_TO_BOT_ENABLED=true`，儲存後重新啟動。一般斜線指令不必開啟。 |
+| 引用同頻道舊訊息 | 啟用 `REPLY_CONTEXT_ENABLED`，你與 Bot 都要能檢視頻道、讀取訊息歷史記錄（Read Message History）。只會納入可讀取的內容。 |
+| 在討論串問答 | 啟用 `THREADS_ENABLED`，雙方都要能檢視頻道、在討論串中傳送訊息（Send Messages in Threads）。Bot 還要能讀取訊息歷史記錄。私人討論串請先加入雙方。 |
+| Bot 傳送檔案，如長文、JSON 或 CSV | 只在需要的頻道授予 Bot **附加檔案（Attach Files）**。 |
+| 直接回覆 Bot 且不標註它 | 先確認雙方可讀取原訊息。確有需要才到「機器人（Bot）」開啟 **Message Content Intent**，按提示儲存或申請核准。設定 `MESSAGE_CONTENT_INTENT=true` 和 `REPLY_TO_BOT_ENABLED=true`，儲存並重新啟動。斜線指令不必開啟。 |
 
 <details>
 <summary>Discord 來源與查核日期</summary>
 
-2026-12-18 查閱上述 Discord 官方文件及 [Gateway 意圖](https://docs.discord.com/developers/events/gateway#message-content-intent)、[權限定義](https://docs.discord.com/developers/topics/permissions)。說明中心列出的更新日期為年齡 2026-09-22、帳號及頻道權限 2025-07-18、伺服器 2024-05-29、ID 2025-04-15、Token 2025-05-27、邀請授權 2024-09-24。開發者文件未標示各頁更新日。圖解連至 Discord 官方頁面，本次未以新帳號登入實測，按鈕文字可能依語系或改版略有不同。
+2026-12-19 複核上述 Discord 官方文件、[Gateway 意圖](https://docs.discord.com/developers/events/gateway#message-content-intent)與[權限定義](https://docs.discord.com/developers/topics/permissions)。繁中說明中心所示更新日包括建立伺服器 2024-09-10、複製 ID 2025-04-16、註冊 2025-12-08、整合 2026-06-18、頻道權限 2026-07-14。英文 Token 圖解標示 2025-05-27。開發者文件未見各頁更新日。
+
+入口網站的「一般資訊」「應用程式 ID」「機器人」「安裝」有當日繁中畫面核對紀錄。用戶端與網頁各自有語系及版本差異，本篇未以新帳號登入逐頁驗證。
 
 Mena 行為依據為 [Discord 連線、指令與訊息處理](../src/botmenagerie/discord_bot.py)、[頻道政策](../src/botmenagerie/channel_policy.py)、[討論串與引用權限](../src/botmenagerie/routing.py)及[設定範本](../src/botmenagerie/setup_template.env)。
 
@@ -121,9 +128,9 @@ Mena 行為依據為 [Discord 連線、指令與訊息處理](../src/botmenageri
 
 **主線用 Cloudflare Workers AI。** 這裡只需要帳號、Account ID 和一把專用 API Token。Mena 會直接連線相容 API，無須註冊網域、建立 Worker 或 AI Gateway。
 
-1. 開啟 [Cloudflare 儀表板](https://dash.cloudflare.com/)，用本人信箱註冊、驗證信箱，登入後選自己的帳號。檢查 **Workers Free** 方案和當日用量。若帳號下有多人共用的專案，先找出本次使用的帳號及計費範圍。
-2. 在帳號內找 **Workers AI → Use REST API**。按 **Get Account ID** 取得 Account ID，待會填在網址中。它和 Discord 的三個 ID 用途不同。
-3. 按 **Create a Workers AI API Token**，核對只允許本次帳號的 Workers AI **Read** 和 **Edit**，再按 **Create API Token → Copy API Token**。將它存在密碼管理器，取名如「Mena 的 Cloudflare 金鑰」。不選 Global API Key。[官方逐步說明](https://developers.cloudflare.com/workers-ai/get-started/rest-api/)
+1. 開啟 [Cloudflare 儀表板](https://dash.cloudflare.com/)，用本人信箱註冊並驗證，登入後選自己的帳戶。依[免費資格與付款檢查](FREE-PROVIDERS.zh-TW.md#cloudflare-workers-ai-主線)確認 Workers 方案為 **Free**，查看目前用量。以下控制台按鈕均為**英文介面名稱，繁中顯示名稱尚待確認**。
+2. 到 **Workers AI → Use REST API**。找不到入口可從[官方 REST 步驟](https://developers.cloudflare.com/workers-ai/get-started/rest-api/)的 **Go to Workers AI** 進入。先選 **Create a Workers AI API Token**，檢查預填的權限與範圍，只允許本次帳戶的 Workers AI **Read** 和 **Edit**。按 **Create API Token → Copy API Token**，存入密碼管理器。不要使用 Global API Key。
+3. 在同一頁的 **Get Account ID** 區塊，複製 **Account ID**。也能在正確帳戶按 Ctrl+K（Mac 用 ⌘K），搜尋 `Copy account ID`。[官方圖解](https://developers.cloudflare.com/fundamentals/account/find-account-and-zone-ids/)示範了位置。這個值稍後用來組出 API 網址。
 4. 確認控制台仍有 [GLM-4.7-Flash](https://developers.cloudflare.com/workers-ai/models/glm-4.7-flash/) 且在可用額度內。先不執行官方範例的 API 請求。把第一次額度留給 Discord 裡的練習。
 
 **檢查點**　手上應有兩把不同的秘密（Discord Bot Token、Cloudflare API Token），以及 Cloudflare Account ID。若拿不到免費資格，先查[備援 Groq 的適用條件與金鑰流程](FREE-PROVIDERS.zh-TW.md#groq-備援)。Groq 路線使用 Discord Bot Token 和 Groq 金鑰，不用 Cloudflare 帳號。兩條路都不符合時，可以先安裝程式，完成 `init --apply` 後停下，等取得金鑰再設定。
@@ -132,7 +139,7 @@ Mena 行為依據為 [Discord 連線、指令與訊息處理](../src/botmenageri
 
 ## 在電腦上安裝 Mena
 
-以下只選一種作業系統。每個指令區塊都可以複製，**逐行執行，上一行成功才往下**。不要複製畫面上的 `PS C:\…>` 或 `$` 提示字。遇到紅字或錯誤就先看[排錯](#trouble)。請自行輸入或只複製本文指令，安裝時不需要貼上任何金鑰。
+以下只選一種作業系統。每個指令區塊都可以複製，**逐行執行，上一行成功才往下**。不要連終端機的提示字一起貼上。遇到紅字或錯誤就先看[排錯](#trouble)。安裝時不需要貼上任何金鑰。
 
 ### Windows 主線
 
@@ -147,22 +154,24 @@ py -3.12 -m tkinter
 3. 在個人資料夾中選一個不會同步到雲端或其他電腦的位置，以下以 `$HOME` 為例。建立名為 `MenaFirst` 的空資料夾。若同名資料夾已存在，先停下確認，請勿覆蓋或刪除。`.venv` 是這套程式專用的 Python 環境，直接呼叫它即可，不必修改 PowerShell 執行原則。
 
 ```powershell
-cd $HOME
-mkdir MenaFirst
-cd MenaFirst
+Set-Location -LiteralPath $HOME
+New-Item -ItemType Directory -Path MenaFirst -ErrorAction Stop
+Set-Location -LiteralPath MenaFirst
 py -3.12 -m venv .venv
 ```
 
-4. 從固定版本的 GitHub 原始碼安裝，請保留完整網址。此步會連網下載程式及相依套件。完成後檢查套件名稱和版本，再建立第一次設定用的兩個檔案。
+4. 從固定版本的 GitHub 原始碼安裝。請保留完整網址與引號，包含 `#sha256=` 後的校驗值。pip 會核對 Mena 下載檔，另從套件索引取得相依套件。安裝成功才檢查版本及初始化。
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install "https://github.com/HaruLerrz/BotMenagerie/archive/68f603a876c70768c243a824d4ffe021c8d7fd73.zip"
+.\.venv\Scripts\python.exe -m pip install "https://github.com/HaruLerrz/BotMenagerie/archive/3192b6daca93a7be9c1ac4d258e6481fe2aaaeea.zip#sha256=196585b84bd689e9ee9a3dd513a3f149896cd5cd170c00c1902d008b0d2a89dd"
 .\.venv\Scripts\python.exe -m pip show botmenagerie
 .\.venv\Scripts\botmenagerie.exe init --apply
 Get-ChildItem -Force -Name
 ```
 
-**檢查點**　版本應為 `0.2.0.dev12`，目錄內應有 `.venv`、`.env` 與 `persona.txt`。`init --apply` 只做一次。這種安裝沒有 `.env.example`，不用執行 `organize-env`。即使已看到設定檔，Bot 仍會離線。
+**檢查點**　版本應為 `0.2.0.dev12`，目錄內應有 `.venv`、`.env` 與 `persona.txt`。`init --apply` 只做一次。此路徑沒有 `.env.example`，不用執行 `organize-env`。此時 Bot 仍離線。
+
+> 若顯示雜湊不符，請停止安裝並回到專案確認最新教學。[GitHub 封存檔的壓縮方式可能改變](https://docs.github.com/en/repositories/working-with-files/using-files/downloading-source-code-archives)，也可能是取得了不同檔案。不要刪掉校驗值或直接信任錯誤畫面上的新值。
 
 5. 在同一個 PowerShell 視窗啟動精靈。視窗開著時終端機會等待，這是正常現象。
 
@@ -179,7 +188,7 @@ Get-ChildItem -Force -Name
 mkdir -m 700 "$HOME/MenaFirst"
 cd "$HOME/MenaFirst"
 python3 -m venv .venv
-.venv/bin/python -m pip install "https://github.com/HaruLerrz/BotMenagerie/archive/68f603a876c70768c243a824d4ffe021c8d7fd73.zip"
+.venv/bin/python -m pip install "https://github.com/HaruLerrz/BotMenagerie/archive/3192b6daca93a7be9c1ac4d258e6481fe2aaaeea.zip#sha256=196585b84bd689e9ee9a3dd513a3f149896cd5cd170c00c1902d008b0d2a89dd"
 .venv/bin/python -m pip show botmenagerie
 .venv/bin/botmenagerie init --apply
 .venv/bin/python -m botmenagerie.setup_wizard gui
@@ -198,7 +207,11 @@ python3 -m venv .venv
 .venv/bin/python -m botmenagerie.setup_wizard tui
 ```
 
-看下一節的欄位表，輸入欄位前的號碼來編輯。金鑰欄輸入時不會回顯，其他欄位可能顯示帳號網址或 ID，請勿分享畫面。`g → a` 新增伺服器，依序填伺服器 ID、`single`、頻道 ID、`N`、`0`，提醒頻道按 Enter 留空，完成後自動回主選單。這時 `b` 會開啟 `.env` 回復選單。`r` 設定服務商、模型和 URL，另用 `API_KEY` 的號碼填金鑰。**`r` 裡直接按 Enter 代表維持舊值**，要清除 URL 請用 `BASE_URL` 的欄位號碼改成空白。`v` 驗證，`s` 後輸入 `y` 儲存，`q` 離開。
+看下一節的欄位表，輸入欄位前的號碼來編輯。金鑰欄使用隱藏輸入。若出現無法隱藏輸入的警告就停止。其他欄位可能含帳戶網址或 ID，請勿分享終端畫面。
+
+1. 選 `g` 再選 `a`。依序填伺服器 ID、`single`、頻道 ID、`N`、`0`，提醒頻道按 Enter 留空。暫存後自動回主選單，這時 `b` 是回復 `.env`，不用按它。
+2. 選 `r` 填服務商、模型和 URL。另用 `API_KEY` 的號碼填金鑰。**`r` 裡直接按 Enter 代表沿用舊值**。要清除 URL 請用 `BASE_URL` 的欄位號碼改成空白。
+3. 填完下節的其餘欄位，按 `v` 驗證。看到 `Configuration valid`，按 `s` 後輸入 `y` 儲存，再按 `q` 離開。
 
 要編輯角色可用 `p → e`，輸入完整替換文字，另起一行輸入 `.save` 再確認。離開 TUI 後可以用下列 CLI 查本機狀態。`list` 顯示哪些欄位已有值，不代表值有效。請勿將輸出整份貼到公眾頻道。
 
@@ -216,7 +229,7 @@ python3 -m venv .venv
 
 ## 用設定精靈填好第一個角色
 
-剛開始先用內建角色。這次只想讓你本人在 **#mena-test** 成功問一句，其他欄位暫時維持原值。視窗較小時，用上方「設定類別」換頁，在頁面右側捲動。`true` 表示開，`false` 表示關。
+本版精靈共 **80 欄**，第一次只填以下各項。預設使用繁體中文。從上方「設定類別」（Category）換頁，在右邊捲動就能看到下方欄位。`true` 表示開，`false` 表示關。剛開始先用內建角色，讓你本人在 **#mena-test** 成功問一句。
 
 ### 登入與識別
 
@@ -226,22 +239,25 @@ python3 -m venv .venv
 
 | 欄位 | 第一次怎麼填 |
 | --- | --- |
-| `DISCORD_TOKEN` | 點進欄位按 Ctrl+A，全選後貼上 Discord Bot Token。預設佔位也顯示星號，不能憑星號判斷已經填好。 |
+| `DISCORD_TOKEN` | 點進欄位，按 Ctrl+A 或用滑鼠選取整欄。確認選取完整後再貼上 Discord Bot Token。預設佔位也顯示星號，不能憑星號判斷已填好。 |
 | `OWNER_USER_ID` | 把 `0` 換成你自己的數字 ID。 |
-| `BOT_NAME` | 先保留 `Menagerie`，這會影響角色自稱。Discord 的帳號名稱或伺服器暱稱需在 Discord 另改。 |
+| `BOT_NAME` | 先保留 `Menagerie`。它指定 Mena 的正式自稱。Discord 的帳號名稱或伺服器暱稱需在 Discord 另改。 |
 | `COMMAND_GROUP` | 保留 `menagerie`，不要加斜線。若改為 `garden`，後續就要選 `/garden ask`。 |
 | `PROMPT_FILE` | 保留 `persona.txt`。先不要改檔名。 |
 | `GUILDS_JSON` | 點右側「編輯伺服器」。不必手動輸入 JSON。 |
 
 ### 讓 Bot 只接受你在一個頻道的提問
 
-![伺服器編輯視窗，從上到下有伺服器 ID、政策、頻道 ID、成員、身分組和提醒頻道](acceptance/windows-2026-12-17/screenshots/22-mena-guild-zh.jpg)
+> [!WARNING]
+> 圖二只示範欄位位置，合成範例開放成員。這次要設為 **`false`（僅擁有者）**，清單最後一欄要顯示 **否**。請勿照抄圖中的數字或選項。
 
-*圖二使用虛構資料示範有身分組的情況。不要複製圖中的數字或 `true`。這次改用下表的本人限定設定。*
+![Windows 隔離測試的伺服器編輯器。圖中為合成成員模式，本次請選僅擁有者](acceptance/windows-2026-12-17/screenshots/22-mena-guild-zh.jpg)
+
+*圖二的編輯欄位在清單下方，小視窗可捲動。*
 
 1. **伺服器 ID** 貼上「Mena 練習室」的 ID，**頻道政策** 選 `single`。
-2. **頻道 ID** 只貼上 **#mena-test** 的 ID。**允許成員** 選 `false`，**允許的身分組 ID** 填 `0`，**提醒用頻道 ID** 留空。
-3. 按 **暫存新增／更新**。上方清單應只有你要的伺服器，政策為 `single`、頻道數為 `1`、允許成員為「否」。如果填錯，點選舊列再更新。若誤加另一個伺服器，選取後用「暫存移除」並核對。
+2. **頻道 ID（以逗號分隔）** 只貼上 **#mena-test** 的 ID。**允許成員（false＝僅擁有者）** 選 `false`，**允許的身分組 ID（0＝不限角色）** 填 `0`，**提醒用頻道 ID（可留空）** 留空。
+3. 按 **暫存新增／更新**。確認上方清單只有一列，頻道政策為 `single`、頻道數為 `1`、允許成員為「否」。同一伺服器若填錯頻道，選取原列修正後再按一次暫存。若填錯伺服器 ID，先選取錯誤列按 **暫存移除** 並確認，再新增正確的一列。
 4. 按 **完成，稍後儲存**。回主視窗後 `GUILDS_JSON` 應不再是 `[]`。先不要關閉，接下來填完模型再一起儲存。
 
 ### 模型與服務
@@ -272,7 +288,7 @@ Cloudflare 請把 `<ACCOUNT_ID>` 整段連同尖括號替換，主機一定是 `
 | 模型與服務 | `MAX_OUTPUT_TOKENS=2048` | 限制每次輸出，太低可能在產生可見文字前就用完。 |
 | 額度與記憶 | `USER_DAILY_LIMIT=3`、`GROUP_DAILY_LIMIT=3` | 每人和整個服務各限每天 3 次嘗試。`0` 代表該項不限次，失敗也可能已計入。 |
 | 額度與記憶 | `TIMEZONE=Asia/Taipei` | 本機每日次數依臺灣時區計算。`usage_stats` 以世界標準時間（UTC）的日期統計，供應商有自己的重置時間。 |
-| 進階能力 | `EXTRA_ENABLED=false`、`HISTORY_ENABLED=false` | 先關閉額外能力與本機對話記憶。當次問題與角色指示仍會送給供應商。 |
+| 進階能力 | `EXTRA_ENABLED=false`、`HISTORY_ENABLED=false`、`URL_READ_ENABLED=false` | 關閉額外能力與本機對話記憶，保持網址讀取關閉。當次問題與角色指示仍會送給供應商。 |
 
 這些次數限制無法設定供應商的付款上限。請在供應商控制台確認方案，**不要為排除錯誤而開通計費**。
 
@@ -284,7 +300,9 @@ Cloudflare 請把 `<ACCOUNT_ID>` 整段連同尖括號替換，主機一定是 `
 
 ![英文模式的 Prompt 預覽，顯示角色文字及最後加入的正式名稱](acceptance/windows-2026-12-17/screenshots/25-mena-prompt-preview-en.jpg)
 
-*圖三是英文介面的虛構角色。預覽會展開 `{{BOT_NAME}}` 並附上正式名稱。只按「產生草稿」「預覽」或「匯出草稿」不會替換使用中的角色。切勿把密碼、私人對話或金鑰放進角色文字。*
+*圖三使用虛構角色。預覽會展開 `{{BOT_NAME}}` 並附上正式名稱。只按「產生草稿」「預覽」或「匯出草稿」不會替換使用中的角色。*
+
+**兩個名稱不同時**，精靈和實際請求都只展開 `{{BOT_NAME}}`，再把以 `BOT_NAME` 自稱的指示附在角色文字後。其他文字、笑話和程式片段仍然保留。請主動刪掉與正式名稱衝突的角色指示，模型仍有可能答錯。不要把密碼、私人對話或金鑰放進角色文字。
 
 <a name="reply"></a>
 
@@ -292,7 +310,7 @@ Cloudflare 請把 `<ACCOUNT_ID>` 整段連同尖括號替換，主機一定是 `
 
 ### 先做本機檢查
 
-關閉已儲存的精靈，回到原本的 PowerShell。若另開視窗，先執行 `cd "$HOME\MenaFirst"`。
+關閉已儲存的精靈，回到原本的 PowerShell。若另開視窗，先執行 `Set-Location -LiteralPath "$HOME\MenaFirst"`。
 
 ```powershell
 .\.venv\Scripts\botmenagerie.exe check
@@ -315,15 +333,15 @@ Cloudflare 請把 `<ACCOUNT_ID>` 整段連同尖括號替換，主機一定是 `
 | 1 | 打 `/`，在選單選自己的 Bot 和 `/menagerie help` | 顯示使用說明，這步不請 AI 生成。 |
 | 2 | 選 `/menagerie usage` | 顯示本機今日提問計數，記下目前數字。 |
 | 3 | 確認供應商仍有免費額度，選 `/menagerie ask` | 看到必填的 `question` 及其他選項。 |
-| 4 | `question` 填「請幫一隻綠色的貓取一個名字，只回兩個字。」`private` 選 `True`，`web` 選「不搜尋」（`off`），不附檔，按 Enter 一次 | 思考提示後出現回答。只看到提示、錯誤或用量增加，都還不算收到答案。 |
-| 5 | 再查 `/menagerie usage`，擁有者可查 `/menagerie usage_stats`，另開服務商用量頁 | 分別比對本機嘗試次數、API 統計與實際額度。未提供的 token 數不能當成零。 |
+| 4 | `question` 填「請幫一隻綠色的貓取一個名字，只回兩個字。」`private` 選 `True`，`web` 選「不搜尋」（`off`）。`read_links` 留空或選 `False`，不附檔，按 Enter 一次 | 思考提示後出現回答。只看到提示、錯誤或用量增加，都還不算收到答案。 |
+| 5 | 再查 `/menagerie usage`，擁有者可查 `/menagerie usage_stats`。另開[服務商用量頁](FREE-PROVIDERS.zh-TW.md#送出第一句之前) | 全新設定成功問一次通常從 `0/3` 變 `1/3`。本機次數、API 統計和實際額度要分開看。未提供的 token 數不能當成零。 |
 
 若曾改過 `COMMAND_GROUP`，請在選單使用新名稱。`private` 只控制 Discord 回覆可見性，Discord 與供應商仍會依各自政策處理內容。
 
 ### 停止、重開與練習
 
 - 按 **Ctrl+C** 停止，等到 PowerShell 提示字回來再關視窗。Bot 會下線。
-- 下次開 PowerShell，執行 `cd "$HOME\MenaFirst"`，重做 `check` 和 `run`。只用 `/menagerie help` 就能確認重新連線，無須再花一次模型額度。
+- 下次開 PowerShell，執行 `Set-Location -LiteralPath "$HOME\MenaFirst"`，重做 `check` 和 `run`。只用 `/menagerie help` 就能確認重新連線，無須再花一次模型額度。
 - **可選練習**　停機後重開精靈，改角色並「儲存並備份」，重新啟動。確認尚有額度才再問一句。若想撤銷，先停機，進「角色 Prompt → 回復 Prompt」，選正確的目標與版本、檢視差異、繼續回復並確認。切換選取後須重新看差異。回復完成後再重啟。[備份與救援](SETUP-PROMPT.md)
 - 個人電腦睡眠、斷網或程式停止時，Bot 不能持續服務。需要 24 小時運作再讀 [VPS 與 Docker 部署](DEPLOY.md)。主機、儲存、電費和網路成本另計。
 
@@ -338,7 +356,7 @@ Cloudflare 請把 `<ACCOUNT_ID>` 整段連同尖括號替換，主機一定是 `
 | 看到什麼 | 先做哪一件事 |
 | --- | --- |
 | PowerShell 找不到 `py` 或版本不符 | 重開 PowerShell，檢查 `py -3.12 --version`。舊版啟動器若不認得 `py install`，從[官方入口](https://www.python.org/downloads/windows/)確認安裝管理器及執行環境。 |
-| 找不到 `.venv`、`botmenagerie` 或啟動指令被擋 | 回到 `cd "$HOME\MenaFirst"`，用 `Get-ChildItem -Force -Name` 找 `.venv`。直接使用上方 `.exe` 完整相對路徑，免執行 `Activate.ps1`。若缺套件，重新做 pip 安裝那一行。 |
+| 找不到 `.venv`、`botmenagerie` 或啟動指令被擋 | 回到 `Set-Location -LiteralPath "$HOME\MenaFirst"`，用 `Get-ChildItem -Force -Name` 找 `.venv`。直接使用上方 `.exe` 完整相對路徑，免執行 `Activate.ps1`。若缺套件，重新做 pip 安裝那一行。 |
 | 找不到 Tk 或沒顯示畫面 | 用 `py -3.12 -m tkinter` 檢查 Tk。確認安裝包含 Tcl/Tk。Linux 無桌面環境請用 TUI。 |
 | 找不到 Prompt，或 `Existing .env` | 確認在原設定目錄，`PROMPT_FILE` 指向存在的普通 UTF-8 文字檔，內容非空、最多 64 KiB。若已有 `.env`，先保護備份並找回原角色檔，不刪設定硬闖初始化。 |
 | `MODEL`、`OWNER_USER_ID` 或 `GUILDS_JSON` 錯誤 | 取代所有佔位文字與 `0` 的 Owner 值。開「編輯伺服器」，核對兩個 ID 沒填反、`single` 只有一個頻道，先暫存再回主視窗儲存。 |
@@ -380,6 +398,8 @@ Cloudflare 請把 `<ACCOUNT_ID>` 整段連同尖括號替換，主機一定是 `
 
 ### 文件適用範圍
 
-- 2026-12-18 按 [Python 虛擬環境](https://docs.python.org/3/library/venv.html)、[Tk](https://docs.python.org/3/library/tkinter.html)、[pip 封存檔安裝](https://pip.pypa.io/en/stable/cli/pip_install/) 與本版 [CLI](../src/botmenagerie/cli.py)、[設定精靈](../src/botmenagerie/setup_wizard.py)、[設定模板](../src/botmenagerie/setup_template.env)、[用量說明](USAGE-ACCOUNTING.md) 核對。Python 與 pip 的版本化頁面按本次查閱版本記錄，未逐頁確認更新日期。
-- 三張定位圖來自 [2026-12-17 Windows 隔離驗收](acceptance/windows-2026-12-17/WINDOWS-ACCEPTANCE.md)，使用虛構資料。這是既有版面的操作參考。最新 [Linux/Xvfb 與封裝驗收](https://github.com/HaruLerrz/BotMenagerie/pull/12#issuecomment-7831531631) 另有紀錄。尚缺這份教材在乾淨 Windows／macOS、全新帳號與實際免費回覆的完整走查。
+- 2026-12-19 按 [Python 虛擬環境](https://docs.python.org/3/library/venv.html)、[Tk](https://docs.python.org/3/library/tkinter.html)、[pip 封存檔安裝](https://pip.pypa.io/en/stable/cli/pip_install/) 與本版 [CLI](../src/botmenagerie/cli.py)、[設定精靈](../src/botmenagerie/setup_wizard.py)、[設定模板](../src/botmenagerie/setup_template.env)、[用量說明](USAGE-ACCOUNTING.md) 核對。Python 與 pip 的版本化頁面按本次查閱版本記錄，未逐頁確認更新日期。
+- 三張定位圖來自 2026-12-17 的 Windows 隔離驗收，使用虛構資料。與本版精靈核對過位置，畫面中的輸入值只作示意。另見 [Linux/Xvfb 與封裝驗收](https://github.com/HaruLerrz/BotMenagerie/pull/12#issuecomment-7831531631)。
+- **本版實跑**　在已備妥 Python 3.12 的 Windows 空白目錄建立 venv、下載固定原始碼、安裝、初始化，操作繁中與英文 GUI，另以合成輸入走過 TUI、CLI 和設定驗證。在禁止對外連線的模擬中，用 Discord SDK 和假模型確認私人回覆、用量、停止與重開。
+- **仍需真人驗證**　Python 從未安裝到安裝完成的畫面、Discord 與供應商新帳號、實際免費資格、收費狀態、登入後介面、真實伺服器的首次回答與停止重連。macOS、Linux、SSH 變體本輪依文件和程式核對，未在該平台實跑。
 - [回到 README](../README.md) · [設定與備份細節](SETUP-PROMPT.md) · [英文起步](QUICKSTART.en.md)
