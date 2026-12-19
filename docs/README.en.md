@@ -1,11 +1,12 @@
-# BotMenagerie — English quickstart
+# BotMenagerie — English overview
 
-BotMenagerie is a small, configurable Discord AI bot framework. **v0.2.0.dev12 is a Public Preview; PR #12 remains Draft and stable-release acceptance is incomplete**: the text kernel, opt-in native image/PDF requests and optional 1min.AI Unified search/media adapter have mock tests, not live provider certification. Live provider billing, multimodal features, and cross-platform device tests are not yet complete.
+**[Start with your first private reply](QUICKSTART.en.md)** · [繁中教學](GETTING-STARTED.zh-TW.md)
+
+BotMenagerie 0.2.0.dev12 is a Public Preview. The configuration wizard and [optional public link reader](PUBLIC-LINKS.md) are on the main branch. Link reading defaults to off. A stable release, new-account walkthrough and live verification across providers and devices are still pending.
 
 ## Setup
 
-The shared [GUI/TUI/CLI setup wizard](SETUP-PROMPT.md) supports safe editing and restoring the current Prompt and .env. For a **wheel installation**, create an empty working directory, then use `botmenagerie init --apply` to create the local `.env` and `persona.txt` without overwriting existing files; run `python -m botmenagerie.setup_wizard tui` or `gui` to configure it before `botmenagerie check`. This workflow does not create the repository's `.env.example`; `organize-env` is a repository-checkout utility, not an installed-profile setup step. A Git checkout may still use the steps below.
-
+The shared [GUI/TUI/CLI setup wizard](SETUP-PROMPT.md) supports local configuration, Prompt editing and backups. For an installed package, use `botmenagerie init --apply` once in a new working directory. It creates `.env` and `persona.txt` there, preserving an existing persona and refusing to replace an existing `.env`. Run `python -m botmenagerie.setup_wizard gui` or `tui` before `botmenagerie check`. The repository utility `organize-env` also requires `.env.example`, which initialization does not create. The steps below are for development in a source checkout.
 
 Requires Python 3.11+ and a Discord bot application.
 
@@ -13,14 +14,18 @@ Requires Python 3.11+ and a Discord bot application.
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -e '.[test]'
-cp .env.example .env
-# Fill in your own Discord token, GUILDS_JSON and owner ID, provider, model, and credentials.
+botmenagerie init --apply  # First setup only. Skip if .env exists.
+```
+
+Enter and save the test settings, including `GUILDS_JSON`, your owner ID, the Discord token and the correct provider credentials. Run each remaining step separately. Only `run` connects the configured bot.
+
+```bash
 botmenagerie check
 python -m pytest -q
 botmenagerie run
 ```
 
-On Windows use `py -3 -m venv .venv`, `.venv\Scripts\python.exe -m pip ...`, `Copy-Item .env.example .env`, and `.venv\Scripts\botmenagerie.exe`.
+On Windows use `py -3 -m venv .venv`, `.venv\Scripts\python.exe -m pip ...` and `.venv\Scripts\botmenagerie.exe` from the project directory. Complete the setup before starting the bot.
 
 On Docker-enabled Linux hosts:
 
@@ -44,11 +49,11 @@ For non-1min.AI adapters, dev4 adds native inline media request encoding for Cha
 
 Feature settings: `EXTRA_ENABLED` masters the search/media/YouTube route; `SEARCH_ENABLED`, `ATTACHMENTS_ENABLED`, `YOUTUBE_ENABLED`, `JSON_ENABLED`, and `HISTORY_ENABLED` are independent switches. `false` disables the respective feature without changing the others. Only real provider capabilities are advertised; the default `web=auto` uses a freshness-keyword rule; `ONEMIN_INTERACTIVE_ENABLED=true` additionally allows model-requested search if enabled.
 
-The code retains no conversation bodies after process restart. A SQLite database stores only daily request counts. Provider-side retention and billing are controlled by the provider. Do not commit `.env` or publish a private bot's history/assets. MIT license; public distribution still needs final audit.
+Conversation context is held in memory and is lost on restart. SQLite persists daily request counts and [API usage records](USAGE-ACCOUNTING.md) without conversation bodies. Providers control their own retention and billing. Keep `.env`, credentials, backups and conversations private. See the [MIT license](../LICENSE).
 
 ## Discord feature alignment
 
-`BOT_NAME` is the canonical visible name and the identity instruction given to the model; `{{BOT_NAME}}` can be used in a persona file. `COMMAND_GROUP` remains independent. All guild routes use `GUILDS_JSON`, with independent single/allowlist/all/denylist and member/role settings. Use `botmenagerie migrate-guilds --apply` to migrate existing configuration; see [guild configuration](CHANNEL-POLICIES.md). A direct mention in a wrong channel receives a local fixed hint only if the actor is eligible and can view and send to the configured target. Cooldown is per guild, source channel and user; slash hints are ephemeral and not subject to the public cooldown. Neither route calls an AI provider. In the authorized channel, same-channel replies without mentions require both the Discord Portal Message Content Intent and `MESSAGE_CONTENT_INTENT=true` plus `REPLY_TO_BOT_ENABLED=true`.
+`BOT_NAME` sets the name in local replies and the instruction to the model. Mena expands only `{{BOT_NAME}}` in the persona and appends the official name as authoritative. Other wording and the original file stay intact. Remove conflicting instructions yourself, since a model can still answer incorrectly. `COMMAND_GROUP`, the Discord account name and server nicknames are independent. All guild routes use `GUILDS_JSON`, with independent single/allowlist/all/denylist and member/role settings. Use `botmenagerie migrate-guilds --apply` to migrate existing configuration; see [guild configuration](CHANNEL-POLICIES.md). A direct mention in a wrong channel receives a local fixed hint only if the actor is eligible and can view and send to the configured target. Cooldown is per guild, source channel and user; slash hints are ephemeral and not subject to the public cooldown. Neither route calls an AI provider. In the authorized channel, same-channel replies without mentions require both the Discord Portal Message Content Intent and `MESSAGE_CONTENT_INTENT=true` plus `REPLY_TO_BOT_ENABLED=true`.
 
 With `REPLY_CONTEXT_ENABLED=true` (default), explicitly replying to a same-channel message and mentioning the bot includes its readable text as bounded, untrusted data. Quoted attachments are not downloaded; unavailable text gets a local prompt to paste it. The raw quote is not retained in local history.
 

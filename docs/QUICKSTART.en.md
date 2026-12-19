@@ -1,0 +1,84 @@
+# Your first reply with BotMenagerie
+
+Public Preview · 0.2.0.dev12 · [pinned source](https://github.com/HaruLerrz/BotMenagerie/tree/3192b6daca93a7be9c1ac4d258e6481fe2aaaeea) · 2026-12-19
+
+Use commit `3192b6daca93a7be9c1ac4d258e6481fe2aaaeea`. Multiple builds share the same version number.
+
+You need a private Discord test server you can manage, a computer that stays awake and online, and an eligible API account. This guide uses one channel and one operator. You can follow this guide without editing Python code, using Git, renting a server or installing Docker. New-account signup and a live first reply on this exact preview still need independent verification.
+
+## 1. Set up the two accounts
+
+1. In Discord, create a private test server with a text channel named `#mena-test`. Turn on **Developer Mode** in **User Settings → Advanced**. Right-click your own name, the server icon and the channel name separately to copy [your user ID, server ID and channel ID](https://support.discord.com/hc/en-us/articles/206346498-Where-can-I-find-my-User-Server-Message-ID). A guild is a Discord server.
+2. In the [Developer Portal](https://discord.com/developers/applications), use **New Application**. Check **General Information** to identify your test app. Leave **Interactions Endpoint URL** empty for Gateway delivery. On **Bot**, use **Reset Token** only for this new bot, copy the result once and protect it like a password. Keep all **Privileged Gateway Intents** off. The bot stays offline until the local process runs.
+3. On **Installation** under **Installation Contexts**, enable **Guild Install**. Select **Discord Provided Link**. In **Default Install Settings → Guild Install**, add the `applications.commands` and `bot` scopes. Request only channel visibility and permission to send messages. Save any changes. Open the install link, choose **Add to server** if prompted, check the test server and select **Authorize**. Verify **View Channel** and **Send Messages** in the test channel and **Use Application Commands** for your own account. Avoid Administrator. See [Discord’s setup guide](https://docs.discord.com/developers/quick-start/getting-started#adding-scopes-and-bot-permissions).
+4. Check [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/), eligibility, model access and the account’s billing status. Stay on Workers Free. Stop if costs are unclear or payment is requested. In [Cloudflare](https://dash.cloudflare.com/), go to **Workers AI → Use REST API**. Follow the [REST guide](https://developers.cloudflare.com/workers-ai/get-started/rest-api/). Select **Create a Workers AI API Token**, limit it to this account with Workers AI Read and Edit, then **Create API Token → Copy API Token**. Save it privately and copy **Account ID** under **Get Account ID**. No Worker or AI Gateway is required.
+
+## 2. Install in an empty folder
+
+On Windows, get [Python](https://www.python.org/downloads/windows/) with Tk. With the current [Python Install Manager](https://docs.python.org/3/using/windows.html), use `py install 3.12` if the runtime is missing. In PowerShell, run `py -3.12 --version` and `py -3.12 -m tkinter`. Check for Python 3.12 and close the Tk demo window. Use a new folder outside version control and cloud sync. Run one line at a time and stop on any error. Keep the full `#sha256=` fragment. If the archive hash changes, stop and check the project instructions.
+
+```powershell
+Set-Location -LiteralPath $HOME
+New-Item -ItemType Directory -Path MenaFirst -ErrorAction Stop
+Set-Location -LiteralPath MenaFirst
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install "https://github.com/HaruLerrz/BotMenagerie/archive/3192b6daca93a7be9c1ac4d258e6481fe2aaaeea.zip#sha256=196585b84bd689e9ee9a3dd513a3f149896cd5cd170c00c1902d008b0d2a89dd"
+.\.venv\Scripts\python.exe -m pip show botmenagerie
+.\.venv\Scripts\botmenagerie.exe init --apply
+Get-ChildItem -Force -Name
+.\.venv\Scripts\python.exe -m botmenagerie.setup_wizard gui
+```
+
+On Linux or macOS with Python 3.11+ and Tk, use the following instead. On a headless terminal replace `gui` with `tui`.
+
+```sh
+mkdir -m 700 "$HOME/MenaFirst"
+cd "$HOME/MenaFirst"
+python3 -m venv .venv
+.venv/bin/python -m pip install "https://github.com/HaruLerrz/BotMenagerie/archive/3192b6daca93a7be9c1ac4d258e6481fe2aaaeea.zip#sha256=196585b84bd689e9ee9a3dd513a3f149896cd5cd170c00c1902d008b0d2a89dd"
+.venv/bin/python -m pip show botmenagerie
+.venv/bin/botmenagerie init --apply
+.venv/bin/python -m botmenagerie.setup_wizard gui
+```
+
+The virtual environment holds the application. `init --apply` creates `.env` and `persona.txt` in the current directory. Run it once. If `.env` already exists, keep it and reopen the wizard. Protect this folder, including backups.
+
+## 3. Configure the wizard
+
+The 80-field GUI starts in Traditional Chinese. Select **English** in **語言 / Language** and use **Category** to move between sections. Save to retain your language choice.
+
+- **Identity** → replace the entire masked `DISCORD_TOKEN` value. Enter your own user ID as `OWNER_USER_ID`. Keep `BOT_NAME=Menagerie`, `COMMAND_GROUP=menagerie` and `PROMPT_FILE=persona.txt`. The application ID is separate.
+- **Edit servers** → enter your server ID, mode `single` and the single channel ID. Set **Allow members** to `false` and **Allowed role ID** to `0`. Leave the hint blank. Choose **Stage add / update**, then **Done (save later)**.
+- **Interaction** → set `PUBLIC_DEFAULT`, `MESSAGE_CONTENT_INTENT`, `THREADS_ENABLED`, `REPLY_CONTEXT_ENABLED` and `WRONG_CHANNEL_HINT_ENABLED` to `false` for this trial.
+- **Provider** → use these four values together. Replace the entire placeholder, including the angle brackets. The adapter appends the [chat path](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/).
+
+| Field | Value |
+| --- | --- |
+| `PROVIDER` | `openai_compatible` |
+| `MODEL` | `@cf/zai-org/glm-4.7-flash` |
+| `API_KEY` | Your Workers AI API token, without a prefix |
+| `BASE_URL` | `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1` |
+
+- **Provider** → keep `MAX_OUTPUT_TOKENS=2048`. In **History** try `USER_DAILY_LIMIT=3`, `GROUP_DAILY_LIMIT=3` and `TIMEZONE=UTC`. These cap attempts locally. Only your provider can confirm billing and remaining capacity.
+- **Features** → set `EXTRA_ENABLED`, `HISTORY_ENABLED` and `URL_READ_ENABLED` to `false` for the first question. Leave files and sensitive text out.
+- **Validate** → **Save** → **Confirm**. This saves settings without starting the service. Keep the default persona for the first run. Later, use **Prompt** → **Preview** → **Save + backup** and restart to apply edits. The program expands only `{{BOT_NAME}}` and appends the configured name as authoritative. Remove conflicting instructions yourself. The model can still make mistakes. Keep secrets out of the prompt.
+
+## 4. Connect and send one question
+
+From the same folder, close the wizard and run these one at a time. On Linux or macOS replace `.\.venv\Scripts\botmenagerie.exe` with `.venv/bin/botmenagerie`.
+
+```powershell
+.\.venv\Scripts\botmenagerie.exe check
+.\.venv\Scripts\botmenagerie.exe run
+```
+
+1. `Configuration OK` confirms local validation only. A compatible endpoint can pass without a key, so check that you filled `API_KEY`. After `run` wait for `Bot connected`.
+2. In `#mena-test`, select `/menagerie help` and `/menagerie usage`. These commands do not request AI generation.
+3. With quota confirmed, select `/menagerie ask` and enter `Give me one name for a green cat.` in `question`. Choose `private: True`, `web: No search` (`off`) and leave `read_links` unset. A private reply limits Discord visibility. The provider still receives your question and persona.
+4. Look for a relevant answer. Check `/menagerie usage`, the owner’s `/menagerie usage_stats` (UTC) and provider usage separately. Press **Ctrl+C** in the terminal to stop. To reconnect, return to the same folder and run `check`, `run` and `/menagerie help` without reinstalling.
+
+If commands are missing, check Guild Install, server ID and channel permissions. For 401/403 check the token and account, for 404 check the model and base URL, and for 429 wait for capacity. Never share logs containing identifiers, tokens, chat text or account URLs. Rotate exposed keys at their issuer, update the wizard and restart.
+
+**Verification scope**　The Windows install, wizard and local checks ran in isolation. The first reply, accounting and restart used simulated Discord events and model responses. New accounts, live billing and Discord delivery, macOS, Linux and SSH still need an independent walkthrough.
+
+[繁中完整教學](GETTING-STARTED.zh-TW.md) · [Free plans and Groq fallback (繁中)](FREE-PROVIDERS.zh-TW.md#groq-備援) · [Advanced configuration](CONFIGURATION.md) · [Provider adapters](PROVIDERS.md) · [Backup and restore](SETUP-PROMPT.md)
