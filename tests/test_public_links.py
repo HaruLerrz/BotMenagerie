@@ -52,10 +52,19 @@ async def test_dns_checked_at_connect_time():
 
 
 class Stream:
-    def __init__(self, raw): self.raw = raw
-    async def iter_chunked(self, max_size):
-        for pos in range(0, len(self.raw), max_size):
-            yield self.raw[pos:pos + max_size]
+    def __init__(self, raw):
+        self.raw = raw
+        self.total_bytes = len(raw)
+        self.offset = 0
+
+    async def read(self, size):
+        assert 0 < size <= 8192
+        chunk = self.raw[self.offset:self.offset + size]
+        self.offset += len(chunk)
+        return chunk
+
+    def at_eof(self):
+        return self.offset == self.total_bytes
 
 
 class Response:
@@ -104,8 +113,8 @@ async def test_redirects_block_local_and_other_protocols():
 async def test_response_size_mime_and_canva_limitations():
     for resp, status in [
         (Response(headers={'Content-Type':'application/pdf'},body=b'%PDF-1.7'), 'unsupported_content'),
-        (Response(headers={'Content-Type':'text/plain','Content-Length':'500000'}), 'too_large'),
-        (Response(headers={'Content-Type':'text/plain'},body=b'x'*300_000), 'too_large'),
+        (Response(headers={'Content-Type':'text/plain','Content-Length':'1048577'}), 'too_large'),
+        (Response(headers={'Content-Type':'text/plain'},body=b'x'*1_048_577), 'too_large'),
         (Response(403), 'access_denied'),
         (Response(headers={'Content-Type':'text/html'},body=b'<title>Requires JS</title>'), 'metadata_only'),
         (Response(headers={'Content-Type':'text/html'},body=b'<h1>Slides</h1><p>' + b'x'*100 + b'</p>'), 'canva_page_only'),

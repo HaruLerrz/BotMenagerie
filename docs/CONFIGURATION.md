@@ -98,10 +98,14 @@ Output normalization is local and does not call an AI model. `zh-TW` uses the in
 
 ## Advanced provider behavior / 進階供應商行為
 
+[Public link reading / 公開網址讀取](PUBLIC-LINKS.md) uses a local reader independently of provider search. Each eligible response is limited to 1 MiB and each excerpt to 1,800 characters. 關閉搜尋不會停用網址讀取。如要停用，請保持 `URL_READ_ENABLED=false`。
+
 `EXTRA_ENABLED`, `SEARCH_ENABLED`, `ATTACHMENTS_ENABLED`, `YOUTUBE_ENABLED`, `JSON_ENABLED` and `HISTORY_ENABLED` control existing capabilities, additionally limited by the provider. `ONEMIN_INTERACTIVE_ENABLED=false` is the compatibility-preserving default; enable only for a compatible 1min.AI model. Set `LOCAL_TOOLS_ENABLED=false` to disable the calculator and clock, or `AUTO_SEARCH_TOOL_ENABLED=false` to retain keyword-only automatic search. The ordinary text interactive route can request one Unified search; explicit search, media, and YouTube already use the Unified route. `web=off` disables web search, not separately configured YouTube handling.
 
 | Setting | Default | Valid range |
 | --- | --- | --- |
+| `URL_READ_ENABLED` | false | true or false, also requires `EXTRA_ENABLED=true` |
+| `URL_READ_MAX_LINKS` | 8 | 1–8 per request |
 | `TOOL_MAX_ROUNDS` | 3 | 0–3 |
 | `TOOL_MAX_CALLS` | 4 | 1–8 per round |
 | `ONEMIN_RATE_LIMIT_PER_MINUTE` | 50 | 1–50 |

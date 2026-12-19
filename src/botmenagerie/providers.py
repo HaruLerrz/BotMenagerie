@@ -75,11 +75,23 @@ class Provider(Protocol):
     async def close(self) -> None: ...
 
 
+@dataclass(frozen=True)
+class LinkReading:
+    """Keep locally generated instructions separate from untrusted results."""
+    facts: str
+    report: str = field(repr=False)
+
+    def instructions(self, system: str) -> str:
+        return (system + "\nThe application's local reader has already extracted static text for "
+                "the links marked extracted below. Use those excerpts and acknowledge the read. "
+                "Do not ask to enable it again or claim you browsed the sites yourself.\n" + self.facts)
+
+
 class LinkProvider(Provider, Protocol):
     """Optional link protocol. The adapter never receives raw targets or history."""
 
     async def complete_links(self, system: str, question: str, sources: tuple[str, ...],
-                             fetch: Callable[[tuple[int, ...]], Awaitable[str | None]]) -> Reply | None:
+                             fetch: Callable[[tuple[int, ...]], Awaitable[LinkReading | None]]) -> Reply | None:
         """Select once, then answer without tools. None means no readable result."""
         ...
 
