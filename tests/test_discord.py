@@ -59,6 +59,11 @@ async def test_real_discord_command_registration(config):
         assert export.type == detailed.type == discord.AppCommandOptionType.boolean
         assert not detailed.required and detailed.default is False
         ask = next(command for command in group.commands if command.name == "ask")
-        assert [param.name for param in ask.parameters] == ["question", "private", "json_output", "attachment", "attachment2", "web"]
+        assert [param.name for param in ask.parameters] == [
+            "question", "private", "json_output", "attachment", "attachment2", "web", "read_links"
+        ]
+        links = next(param for param in ask.parameters if param.name == "read_links")
+        assert links.type == discord.AppCommandOptionType.boolean
+        assert not links.required and links.default is False
     finally:
         await client.close()

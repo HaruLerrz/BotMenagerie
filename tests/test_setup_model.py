@@ -82,7 +82,7 @@ def test_refuse_symlink(tmp_path):
 
 def test_packaged_canonical_template():
     fields = field_specs()
-    assert len(fields) == len({f.key for f in fields}) == 78
+    assert len(fields) == len({f.key for f in fields}) == 80
     assert len({f.section for f in fields}) == 7
     assert {f.key for f in fields if f.secret} == {'API_KEY', 'DISCORD_TOKEN'}
     original = Path(__file__).resolve().parents[1] / '.env.example'

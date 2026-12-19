@@ -60,8 +60,15 @@ class Session:
         self._prompt_selection = None
         self._backup_reviews = {}
 
+    def initial_value(self, key):
+        # Older profiles omit these opt-in fields. Display template defaults
+        # without staging a write or treating an explicit empty value as valid.
+        default = (self.fields[key].default if key in self.fields and
+                   key in ('URL_READ_ENABLED', 'URL_READ_MAX_LINKS') else '')
+        return self.document.values().get(key, default)
+
     def value(self, key):
-        return self.changes.get(key, self.document.values().get(key, ''))
+        return self.changes.get(key, self.initial_value(key))
 
     def set(self, key, value):
         if key not in self.fields:
@@ -1046,9 +1053,8 @@ def desktop(session):
                 session.set(key, var.get())
         # Returning a field to its original value must not leave a phantom edit
         # that later blocks configuration restoration.
-        original = session.document.values()
         for key in tuple(session.changes):
-            if session.changes[key] == original.get(key, ''):
+            if session.changes[key] == session.initial_value(key):
                 del session.changes[key]
     def prompt_dirty():
         return editor.get('1.0', 'end-1c') != (session._prompt_snapshot or '')
@@ -1198,7 +1204,7 @@ def desktop(session):
         except SetupError as exc:
             fail(exc)
     def close():
-        dirty = (any(var.get() != session.document.values().get(key, '') for key, var in widgets.items())
+        dirty = (any(var.get() != session.initial_value(key) for key, var in widgets.items())
                  or bool(session.preview()) or prompt_dirty())
         if not dirty or confirm('discard_close'):
             root.destroy()
@@ -1256,14 +1262,14 @@ def main(argv=None, *, profile=None):
         elif args.action == 'list':
             for key, field in session.fields.items():
                 # Never print values, even unknown keys that may be secrets.
-                print(key, '[set]' if session.value(key) else '[unset]')
+                print(key, '[set]' if session.document.values().get(key) else '[unset]')
         elif args.action == 'check':
             session.validate()
             print('Configuration valid')
         elif args.action == 'config-export':
             values = session.document.values()
             print(json.dumps({key: ('[set]' if session.fields[key].secret and values.get(key)
-                                    else '' if session.fields[key].secret else values.get(key, ''))
+                                    else '' if session.fields[key].secret else session.initial_value(key))
                               for key in session.fields}, ensure_ascii=False, indent=2))
         elif args.action == 'config-import':
             try:

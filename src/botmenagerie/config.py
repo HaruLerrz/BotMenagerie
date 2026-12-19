@@ -183,6 +183,8 @@ class Config:
     remove_emoji: tuple[str, ...] = ()
     discord_table_format: bool = False
     onemin_model_check_enabled: bool = False
+    url_read_enabled: bool = False
+    url_read_max_links: int = 8
 
     @property
     def guild_routes(self) -> tuple[GuildRoute, ...]:
@@ -345,6 +347,8 @@ class Config:
             remove_emoji=parse_emoji(read("REMOVE_EMOJI_JSON", "[]"), "REMOVE_EMOJI_JSON"),
             discord_table_format=_bool(read("DISCORD_TABLE_FORMAT", "false"), "DISCORD_TABLE_FORMAT"),
             onemin_model_check_enabled=_bool(read("ONEMIN_MODEL_CHECK_ENABLED", "false"), "ONEMIN_MODEL_CHECK_ENABLED"),
+            url_read_enabled=_bool(read("URL_READ_ENABLED", "false"), "URL_READ_ENABLED"),
+            url_read_max_links=_integer(read("URL_READ_MAX_LINKS", "8"), "URL_READ_MAX_LINKS", 1, 8),
             native_media_types=_native_media_types(read("NATIVE_MEDIA_TYPES"), provider),
             native_media_max_total_bytes=_integer(read("NATIVE_MEDIA_MAX_TOTAL_BYTES", "8388608"), "NATIVE_MEDIA_MAX_TOTAL_BYTES", 1, MAX_NATIVE_TOTAL_BYTES),
         )
