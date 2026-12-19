@@ -15,11 +15,11 @@ Transport is Discord Gateway outbound WebSocket + HTTPS calls to your chosen AI 
 
 ## First start
 
-1. Create a Discord application and bot, grant minimal `applications.commands` and `bot` scopes. In a test server give View Channel, Send Messages, Read Message History, Use Application Commands, and Attach Files. For active child threads also grant Send Messages in Threads; private threads need verified membership (or Manage Threads, only if already appropriate). For direct `@` prompts, ensure mention text is accessible; optional Message Content Intent requires both Portal permission and env toggle.
-2. `cp .env.example .env`, set a long-lived token and your own IDs; never commit `.env`. For Windows, `Copy-Item .env.example .env`.
-3. Set `ALLOW_MEMBERS=false` and do the initial private/owner-only smoke test.
-4. After verifying your provider account has API access/budget, run `botmenagerie check`, then `botmenagerie run` or Docker Compose.
-5. Test `/<COMMAND_GROUP> ask`, `reset`, `usage`, and long replies. Test JSON with a trivial object. Model-specific JSON accuracy is not guaranteed.
+1. In a private test server use `bot` and `applications.commands`. Give the bot View Channel and Send Messages in the chosen channel and the operator Use Application Commands. Add Read Message History for quoted context, Attach Files for file output or Send Messages in Threads for permitted threads only when required. Start with slash commands and leave privileged intents off.
+2. For a fresh checkout install in a virtual environment as in the [overview](README.en.md). On some Linux distributions install the matching venv package first, such as `python3.12-venv` for Python 3.12. Use `botmenagerie init --apply` only if `.env` is absent. Keep existing profiles intact. Use `python -m botmenagerie.setup_wizard tui` over SSH or `gui` with Tk and a display.
+3. Set the owner, provider, model and credentials, then choose a single channel and set `allow_members` to `false` in its `GUILDS_JSON` entry. This per-guild setting governs access when the registry is populated. Use `PUBLIC_DEFAULT=false` for private slash replies.
+4. Run `botmenagerie check` locally. Start `botmenagerie run` or Docker Compose only once external access, the account and budget are authorized. Use a separate test app and project with its own data.
+5. Follow the [owner check](READINESS-2026-12-19.md#owner-uat). Keep logs private. Review provider usage separately from local counts.
 
 ## How Prompt edits reach the running container
 
@@ -31,7 +31,7 @@ A wheel-installed instance instead uses `botmenagerie init --apply` in an empty 
 
 ## Docker tips
 
-- Set `INSTALL_EXTRAS=all` in `.env` before `docker compose build` when you need Bedrock or Vertex SDK dependencies. The Compose file runs as a non-root user, read-only filesystem, no Linux capabilities, and a named `botmenagerie_data` volume for the SQLite daily request count.
+- The example uses UID 10001, a read-only root filesystem, writable temporary storage, no extra Linux capabilities and `botmenagerie_data` at `/app/data` for SQLite quotas and usage. Leave `DATA_DIR=./data` unless a matching writable mount is provided. In an isolated test project verify write access, integrity after restart, Prompt readability and clean exit before relying on this setup.
 - For local Ollama on the Docker **host**, set `BASE_URL=http://host.docker.internal:11434/v1`, `ALLOW_INSECURE_HTTP=true`, and ensure the model server is explicitly configured to listen on an interface accessible from Docker. That is network-access-sensitive: don't expose the local model port publicly. On Linux Compose provides the `host-gateway` host alias.
 - For Bedrock/Vertex containers, set `INSTALL_EXTRAS=all` and rebuild; supply IAM role/credential chain or workload identity/ADC respectively. The default Compose does not mount cloud credentials.
 - `docker compose down -v` removes the named volume. **Do not run it** to upgrade. Back up your own `.env` and data as needed.
@@ -39,8 +39,8 @@ A wheel-installed instance instead uses `botmenagerie init --apply` in an empty 
 
 ## Production considerations not yet implemented
 
-- Graceful multi-instance leader election/locking, observability dashboards, backoff and provider failover, persistent conversation state, and cloud-native Secret Managers are not part of v0.1.0.
-- This project has only source-level and mock tests on the author's current environment. OS/cloud/Raspberry Pi deployment paths need their own practical smoke tests before claiming certification.
+- Graceful multi-instance leader election/locking, observability dashboards, backoff and provider failover, persistent conversation state, and cloud-native Secret Managers are outside this preview.
+- See [tested versions and platform gaps](READINESS-2026-12-19.md). Windows offline checks do not establish Docker, macOS, Linux, ARM64 or cloud deployment success. The examples above describe intended configurations.
 
 ## Upgrade without replacing live settings
 

@@ -2,9 +2,9 @@
 
 想像你在自己的 **#mena-test** 頻道選了 `/menagerie ask`，問「請幫一隻綠色的貓取一個名字」。畫面先出現思考提示，接著只有你看見一句回答。**收到與問題有關的文字，才算完成第一次 AI 回覆。** 這是一個練習情境，答案每次都可能不同。
 
-適用 [BotMenagerie 0.2.0.dev12](https://github.com/HaruLerrz/BotMenagerie/tree/3192b6daca93a7be9c1ac4d258e6481fe2aaaeea) 公開預覽版，以下簡稱 Mena。2026-12-19 已用 Windows 隔離環境走過安裝與設定，並以模擬服務核對回覆流程。新帳號、所在地免費資格與真人首次回覆仍待驗證。[English quickstart](QUICKSTART.en.md)
+適用 [BotMenagerie 0.2.0.dev12](https://github.com/HaruLerrz/BotMenagerie/tree/3a1c680d6db627a2a52bd946f7fb18439763fc05) 公開預覽版，以下簡稱 Mena。2026-12-19 已核對安裝檔與 Windows 隔離測試。[驗收紀錄](READINESS-2026-12-19.md)分列教學走查與新版測試。新帳號、所在地免費資格與真人首次回覆仍待驗證。[English quickstart](QUICKSTART.en.md)
 
-**本篇安裝的程式提交**　`3192b6daca93a7be9c1ac4d258e6481fe2aaaeea`。同版號有不同程式內容，請用本文完整安裝指令。
+**本篇安裝的程式提交**　`3a1c680d6db627a2a52bd946f7fb18439763fc05`。同版號有不同程式內容，請用本文完整安裝指令。 這版會阻擋把匯出的 `[set]` 遮罩存成憑證。
 
 **先準備**　一部可上網、能保持開機的電腦，以及可收驗證信的電子郵件信箱。本文採成年人自用、僅限自己、一個文字頻道的設定。沒有伺服器也可以從下方建立。無須會寫程式、使用 Git 或租主機。
 
@@ -143,7 +143,9 @@ Mena 行為依據為 [Discord 連線、指令與訊息處理](../src/botmenageri
 
 ### Windows 主線
 
-1. 到 [Python 官方 Windows 下載頁](https://www.python.org/downloads/windows/) 取得 **Python Install Manager**。安裝後，從開始功能表搜尋 **PowerShell**，用一般使用者身分開啟。已安裝 Python 3.12 可直接檢查版本。若使用新的安裝管理器而還沒有 3.12，先執行 `py install 3.12`。[安裝管理器說明](https://docs.python.org/3/using/windows.html)
+本文的 `3.12` 是離線走查使用的版本系列。連線前請選用仍獲安全更新的 Python 3.11 以上版本，並確認包含 Tk。若採用其他版本，請把下文 `py` 指令中的 `3.12` 一起換成所選版本。更新 pip 不會更新 Python 本身。詳見[主機版本注意事項](READINESS-2026-12-19.md)。
+
+1. 到 [Python 官方 Windows 下載頁](https://www.python.org/downloads/windows/) 取得 **Python Install Manager**。安裝後，從開始功能表搜尋 **PowerShell**，用一般使用者身分開啟。已安裝所選版本可直接檢查。若使用新的安裝管理器，安裝指定版本的指令格式是 `py install 3.12`，請換成所選版本。[安裝管理器說明](https://docs.python.org/3/using/windows.html)
 2. 輸入以下兩行。第一行應顯示 `Python 3.12.x`。第二行應出現小視窗，確認後關掉。這是 Tk，設定精靈會用它顯示操作畫面。
 
 ```powershell
@@ -160,10 +162,11 @@ Set-Location -LiteralPath MenaFirst
 py -3.12 -m venv .venv
 ```
 
-4. 從固定版本的 GitHub 原始碼安裝。請保留完整網址與引號，包含 `#sha256=` 後的校驗值。pip 會核對 Mena 下載檔，另從套件索引取得相依套件。安裝成功才檢查版本及初始化。
+4. 先在新虛擬環境更新過舊的安裝工具，再從固定版本的 GitHub 原始碼安裝。請保留完整網址與引號，包含 `#sha256=` 後的校驗值。pip 會核對 Mena 下載檔，另從套件索引取得相依套件。安裝成功才檢查版本及初始化。
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install "https://github.com/HaruLerrz/BotMenagerie/archive/3192b6daca93a7be9c1ac4d258e6481fe2aaaeea.zip#sha256=196585b84bd689e9ee9a3dd513a3f149896cd5cd170c00c1902d008b0d2a89dd"
+.\.venv\Scripts\python.exe -m pip install --only-binary=:all: "pip>=26.3.1"
+.\.venv\Scripts\python.exe -m pip install "https://github.com/HaruLerrz/BotMenagerie/archive/3a1c680d6db627a2a52bd946f7fb18439763fc05.zip#sha256=41a4b5fa6fffe514307bce639160cf0929b71617ff496e3d015261d1dd64e56d"
 .\.venv\Scripts\python.exe -m pip show botmenagerie
 .\.venv\Scripts\botmenagerie.exe init --apply
 Get-ChildItem -Force -Name
@@ -182,13 +185,14 @@ Get-ChildItem -Force -Name
 <details>
 <summary>macOS 或 Linux 有桌面環境</summary>
 
-確認 `python3 --version` 為 3.11 以上。macOS 可用 [Python 官方安裝程式](https://www.python.org/downloads/macos/)。Ubuntu 若缺元件，在自己管理的電腦上透過系統套件管理器安裝 `python3-venv`、`python3-tk`。`python3 -m tkinter` 應能顯示小視窗。關閉它後執行下列指令。資料夾已存在就先停，不要重做初始化。
+確認 `python3 --version` 為 3.11 以上。macOS 可用 [Python 官方安裝程式](https://www.python.org/downloads/macos/)。Ubuntu 若缺元件，在自己管理的電腦上透過系統套件管理器安裝 `python3-venv`、`python3-tk`（部分發行版須配對 Python 版本，例如 `python3.12-venv`）。`python3 -m tkinter` 應能顯示小視窗。關閉它後執行下列指令。資料夾已存在就先停，不要重做初始化。
 
 ```sh
 mkdir -m 700 "$HOME/MenaFirst"
 cd "$HOME/MenaFirst"
 python3 -m venv .venv
-.venv/bin/python -m pip install "https://github.com/HaruLerrz/BotMenagerie/archive/3192b6daca93a7be9c1ac4d258e6481fe2aaaeea.zip#sha256=196585b84bd689e9ee9a3dd513a3f149896cd5cd170c00c1902d008b0d2a89dd"
+.venv/bin/python -m pip install --only-binary=:all: "pip>=26.3.1"
+.venv/bin/python -m pip install "https://github.com/HaruLerrz/BotMenagerie/archive/3a1c680d6db627a2a52bd946f7fb18439763fc05.zip#sha256=41a4b5fa6fffe514307bce639160cf0929b71617ff496e3d015261d1dd64e56d"
 .venv/bin/python -m pip show botmenagerie
 .venv/bin/botmenagerie init --apply
 .venv/bin/python -m botmenagerie.setup_wizard gui
@@ -400,6 +404,6 @@ Cloudflare 請把 `<ACCOUNT_ID>` 整段連同尖括號替換，主機一定是 `
 
 - 2026-12-19 按 [Python 虛擬環境](https://docs.python.org/3/library/venv.html)、[Tk](https://docs.python.org/3/library/tkinter.html)、[pip 封存檔安裝](https://pip.pypa.io/en/stable/cli/pip_install/) 與本版 [CLI](../src/botmenagerie/cli.py)、[設定精靈](../src/botmenagerie/setup_wizard.py)、[設定模板](../src/botmenagerie/setup_template.env)、[用量說明](USAGE-ACCOUNTING.md) 核對。Python 與 pip 的版本化頁面按本次查閱版本記錄，未逐頁確認更新日期。
 - 三張定位圖來自 2026-12-17 的 Windows 隔離驗收，使用虛構資料。與本版精靈核對過位置，畫面中的輸入值只作示意。另見 [Linux/Xvfb 與封裝驗收](https://github.com/HaruLerrz/BotMenagerie/pull/12#issuecomment-7831531631)。
-- **本版實跑**　在已備妥 Python 3.12 的 Windows 空白目錄建立 venv、下載固定原始碼、安裝、初始化，操作繁中與英文 GUI，另以合成輸入走過 TUI、CLI 和設定驗證。在禁止對外連線的模擬中，用 Discord SDK 和假模型確認私人回覆、用量、停止與重開。
+- **實測範圍**　前次走查用 `3192b6d` 在 Windows 測試安裝、繁中與英文 GUI、TUI、CLI、模擬私人回覆與重開。本篇更新到 `3a1c680`，已比對公開 ZIP，在新虛擬環境離線安裝、初始化與回歸。兩次均未使用真人 Discord 連線。
 - **仍需真人驗證**　Python 從未安裝到安裝完成的畫面、Discord 與供應商新帳號、實際免費資格、收費狀態、登入後介面、真實伺服器的首次回答與停止重連。macOS、Linux、SSH 變體本輪依文件和程式核對，未在該平台實跑。
 - [回到 README](../README.md) · [設定與備份細節](SETUP-PROMPT.md) · [英文起步](QUICKSTART.en.md)

@@ -6,9 +6,9 @@
 
 [English quickstart](docs/QUICKSTART.en.md) · [免費方案、資格與備援](docs/FREE-PROVIDERS.zh-TW.md) · [八個 Discord AI Bot 的使用方式](docs/OSS-COMPARISON.zh-TW.md)
 
-目前為 **Public Preview 0.2.0.dev12**。已在 Windows 隔離環境實跑新手安裝及設定，首次回覆使用模擬服務。新帳號全程驗收與正式穩定版仍待確認。[GUI／TUI／CLI 與 Prompt 安全編輯](docs/SETUP-PROMPT.md) · [前期公開準備紀錄](docs/PUBLIC-READINESS-2026-12-17.md)
+目前為 **Public Preview 0.2.0.dev12**。新手教學固定在已驗證的 `3a1c680`，同版號可能有不同內容。Windows 已完成隔離安裝與離線回歸，新帳號首次真人回覆與穩定版發布仍待核准。[驗收矩陣與後續實測](docs/READINESS-2026-12-19.md) · [設定與角色檔](docs/SETUP-PROMPT.md) · [前期紀錄](docs/PUBLIC-READINESS-2026-12-17.md)
 
-**首次從套件安裝**　在空白設定目錄執行 `botmenagerie init --apply`，建立 `.env` 與 `persona.txt`。若已有 `.env` 就停止，既有角色檔也會保留。接著用 `python -m botmenagerie.setup_wizard gui` 或 `tui` 設定，儲存後執行 `botmenagerie check`。`organize-env` 需要原始碼目錄內的 `.env.example`，套件初始化不會產生它。
+**首次從套件安裝**　在空白設定目錄執行 `botmenagerie init --apply`，建立 `.env` 與 `persona.txt`。若已有 `.env` 就停止，既有角色檔也會保留。接著用 `python -m botmenagerie.setup_wizard gui` 或 `tui` 編輯 80 欄設定。桌面介面預設繁中，可切換英文。儲存後執行 `botmenagerie check`。`organize-env` 需要原始碼目錄內的 `.env.example`，套件初始化不會產生它。
 
 進階設定與開發文件 · [English overview](docs/README.en.md) | [Provider matrix](docs/PROVIDERS.md) | [Architecture](docs/ARCHITECTURE.md) | [Deployment](docs/DEPLOY.md) | [Roadmap](docs/ROADMAP.md)
 
@@ -21,9 +21,9 @@
 **這版已具備：**
 
 - `/menagerie ask`（可改指令群組）、`reset`、`usage`、`about`、`help`；斜線指令可選私人回覆、經驗證的 JSON 物件、`web=auto/on/off`、兩份附件；直接 @ Bot 也可公開提問並附檔。
-- 個人／頻道／公開或私人脈絡隔離，對話記憶預設只存在程序記憶體；重啟即消失。SQLite 保存提問計數與 API 用量統計，不保存對話本文。
+- 對話依伺服器、頻道、使用者與公開或私人回覆區分，短期記憶重啟即消失。SQLite 保存含使用者 ID 的每日提問計數，另有 API 用量紀錄，不保存對話本文。請保護資料庫與備份。
 - 每個伺服器預設開放一般成員（`allow_members: true`、`allowed_role_id: 0`）；可在 `GUILDS_JSON` 中獨立限制角色或僅擁有者。既有明確設定保留。
-- 13 個供應商選項，透過四種通訊方式實作文字聊天。依實際 model、區域、部署及驗證情況，支援性不同；對話 API 失敗不自動重試。
+- 13 個供應商設定選項，透過四種通訊方式實作文字聊天。僅有特定模型的歷史網址測試通過，詳見[能力與實測範圍](docs/PROVIDERS.md)。依實際 model、區域、部署及驗證情況，支援性不同；對話 API 失敗不自動重試。
 - Windows、macOS、Linux、Linux VPS、一般雲端 VM、Raspberry Pi 64 位元及 Docker 的建置方式。這些是部署路徑，不代表已在每種設備實機測試。
 - **預設不需要聲音／攝影機權限、不抓取任意連結、不開放 Shell 或遠端程式執行。**
 
@@ -32,11 +32,11 @@
 - 所有文字供應商可處理本機擷取的文字、程式碼、CSV 與 XLSX；Excel 使用受限制的解壓量、列數、工作表數及字元預算，超出時明確標示截斷。
 - `PROVIDER=onemin` 專用 Unified API：可上傳 PNG/JPG/WEBP/GIF、PDF、Word，支援強制搜尋、根據時效性關鍵字觸發的自動搜尋、YouTube 網址逐字稿嘗試，以及與 JSON 輸出的組合。來源 metadata 由供應商回傳並獨立存放；格式整理最多增加一次相容 API 呼叫。實際支援和費用取決於服務商、模型與帳號。
 - [公開 HTTPS 網址讀取](docs/PUBLIC-LINKS.md)預設關閉。開啟 `EXTRA_ENABLED` 和 `URL_READ_ENABLED` 後，各文字供應商均可在 `ask` 勾選 `read_links=true`。無正文時不呼叫模型，有正文時最多一次。標註及回覆的自動選取只開放給內建 1min.AI 端點的 `qwen3.7-flash`，還需啟用互動模式且工具回合數大於零。此路徑可能使用一至兩次模型請求，語意判斷可能出錯。網址讀取請與附件、JSON、強制搜尋與 YouTube 分開使用。
-  每頁最多讀入 1 MiB，提供最多 1,800 字元的靜態摘錄。回覆會列出文字來源和是否截斷，未截斷也可能只讀到部分內容。
-- 可設定 `EXTRA_ENABLED` 總開關及 `SEARCH_ENABLED`、`ATTACHMENTS_ENABLED`、`YOUTUBE_ENABLED`、`JSON_ENABLED`、`HISTORY_ENABLED` 個別開關；不支援的能力在扣除本機每日額度前拒絕。
+  每次預設最多 8 個網址，可調為 1–8 個。每批最多並行 2 個，排隊與重新導向共用 12 秒。每頁最多讀入 1 MiB，提供最多 1,800 字元的靜態摘錄。回覆會列出文字來源和是否截斷，未截斷也可能只讀到部分內容。
+- `EXTRA_ENABLED` 管理搜尋、附件、YouTube 與網址讀取，另有各自開關。`JSON_ENABLED`、`HISTORY_ENABLED` 獨立生效。已知不支援的組合會先拒絕，通過檢查後即使取文失敗或模型逾時仍可能計入一次提問。
 - 所有供應商預設採保守能力宣告；原生附件由管理員依模型及端點明確啟用，內建搜尋也需有對應適配器。
 
-**v0.2.0.dev2 新增：**
+**身分、權限與路由**
 
 - `BOT_NAME` 是正式自稱。頻道提醒、指令群組說明、進度及有署名的固定回覆均使用它。角色檔只展開 `{{BOT_NAME}}`，送出時在結尾加上以正式名稱為準的指示，保留其他文字與原檔。模型仍可能答錯，請移除互相衝突的指示。`COMMAND_GROUP`、Discord 帳號名稱與伺服器暱稱各自獨立。
 - `GUILDS_JSON` 集中設定所有伺服器、成員／角色權限與 single、allowlist、all、denylist 模式。既有部署可用 `botmenagerie migrate-guilds --apply` 安全遷移。詳見 [頻道政策](docs/CHANNEL-POLICIES.md)。
@@ -48,9 +48,9 @@
 - `PROVIDER=onemin` 且 `ONEMIN_INTERACTIVE_ENABLED=true` 時可選擇原生串流文字、基本算術、設定時區的時間工具，以及模型主動要求的一次搜尋升級。僅對相容模型啟用；額外 API 呼叫可能另計費，沒有自動重試。既有 Unified 媒體／搜尋路徑不因工具設定改寫。
 - 依用途整理 `.env.example`；冷卻、容量、記憶、附件、分段、預覽、工具輪次等行為上限可設定，仍保留安全及協定上界。僅在同時含有一般檔案 `.env` 與 `.env.example` 的 repository checkout 目錄使用 `botmenagerie organize-env` 只讀預覽，`botmenagerie organize-env --apply` 才進行保留原始賦值的備份與原子重排；缺少的設定僅列註解，避免變更既有行為。
 
-**v0.2.0.dev3 強化：**核心執行層依供應商宣告的能力選擇文字、進階媒體／搜尋、互動工具路由，不再判斷特定供應商名稱。設定、訊息、回覆及附件物件的預設除錯表示隱藏敏感內容；拒絕 API Key 佔位值與不安全的 Vertex 區域字串，並停用本框架建立的 Bedrock SDK 生成請求自動重試。這些改動已通過離線回歸測試，不等同實際供應商認證。
+**供應商能力與錯誤處理**　核心執行層依供應商宣告的能力選擇文字、進階媒體／搜尋、互動工具路由，不再判斷特定供應商名稱。設定、訊息、回覆及附件物件的預設除錯表示隱藏敏感內容；拒絕 API Key 佔位值與不安全的 Vertex 區域字串，並停用本框架建立的 Bedrock SDK 生成請求自動重試。這些改動已通過離線回歸測試，不等同實際供應商認證。
 
-**v0.2.0.dev4 原生附件輸入：**OpenAI-compatible Chat Completions、Anthropic Messages、Gemini／Vertex `generateContent`、Bedrock Converse 新增原生 PNG、JPEG、WebP 與 PDF 請求編碼；只有經管理員按實際模型及端點確認並在 `NATIVE_MEDIA_TYPES` 列出的 MIME 格式才會啟用。既有 1min.AI 的資產上傳／Unified 路徑保持獨立。原生附件直接放進一次生成請求，不另建遠端檔案，不因錯誤自動改用純文字或重送；格式、單檔及總位元組上限在扣除本機額度前檢查。此版本僅完成官方協定核對及模擬測試，仍需個別模型實測。
+**原生附件輸入**　OpenAI-compatible Chat Completions、Anthropic Messages、Gemini／Vertex `generateContent`、Bedrock Converse 新增原生 PNG、JPEG、WebP 與 PDF 請求編碼；只有經管理員按實際模型及端點確認並在 `NATIVE_MEDIA_TYPES` 列出的 MIME 格式才會啟用。既有 1min.AI 的資產上傳／Unified 路徑保持獨立。原生附件直接放進一次生成請求，不另建遠端檔案，不因錯誤自動改用純文字或重送；格式、單檔及總位元組上限在扣除本機額度前檢查。此版本僅完成官方協定核對及模擬測試，仍需個別模型實測。
 
 ```dotenv
 # 確認模型支援之後，才啟用所需格式（示例，不是任何模型的保證）。
@@ -60,7 +60,7 @@ NATIVE_MEDIA_MAX_TOTAL_BYTES=8388608
 
 完整設定及驗證方式見 [設定與本機測試](docs/CONFIGURATION.md)。
 
-**v0.2.0.dev7 功能對齊：**可選 OpenCC 台灣繁體轉換、限域用字補正、名稱／詞語保護、自訂表情符號及重複標點整理、Discord 表格列表化與完整程式碼區塊分段。JSON 模式維持原字串；文字預覽、最終回覆及本機記憶採相同轉換。另補齊 1min.AI 可選啟動模型清單檢查、每輪能力提示及工具模式的一次 JSON 整理，並保留已回傳的 token 統計。
+**可選文字處理**　可選 OpenCC 台灣繁體轉換、限域用字補正、名稱／詞語保護、自訂表情符號及重複標點整理、Discord 表格列表化與完整程式碼區塊分段。JSON 模式維持原字串；文字預覽、最終回覆及本機記憶採相同轉換。另補齊 1min.AI 可選啟動模型清單檢查、每輪能力提示及工具模式的一次 JSON 整理，並保留已回傳的 token 統計。
 
 ```dotenv
 UI_LOCALE=zh-TW
@@ -87,6 +87,7 @@ ONEMIN_MODEL_CHECK_ENABLED=true
 
    ```powershell
    py -3 -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install --only-binary=:all: "pip>=26.3.1"
    .\.venv\Scripts\python.exe -m pip install -e ".[test]"
    .\.venv\Scripts\botmenagerie.exe init --apply
    ```
@@ -111,6 +112,7 @@ ONEMIN_MODEL_CHECK_ENABLED=true
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
+python -m pip install --only-binary=:all: "pip>=26.3.1"
 python -m pip install -e '.[test]'
 botmenagerie init --apply
 ```
@@ -126,7 +128,7 @@ botmenagerie run
 
 ## Docker（Linux VPS／雲端 VM）
 
-1. 在獨立主機／目錄複製專案、建立 `.env` 並填寫。
+1. 依[部署說明](docs/DEPLOY.md)在獨立目錄完成設定與檢查。初次測試把指定伺服器的 `allow_members` 設為 `false`。容器權限和持久化仍待實機驗證。
 2. Linux 主機上安裝 Docker Engine 和 Docker Compose，執行：
 
    ```bash
@@ -154,6 +156,6 @@ botmenagerie run
 
 ## Persistent API accounting
 
-Owner-only `/COMMAND_GROUP usage_stats` supports numeric 1/7/30 UTC days, a concise summary, `detailed:true` for percentiles and feature groups, and `export:true` for anonymous CSV. Existing quota remains intact; optional retention settings are documented in [Persistent API accounting](docs/USAGE-ACCOUNTING.md).
+只有擁有者可用 `/menagerie usage_stats` 查看 API 統計，`days` 可填 1、7 或 30（UTC）。`detailed=true` 可看百分位和功能分類，`export=true` 可匯出每日彙總 CSV。`usage` 依設定時區計算提問次數。未知用量保留空值，實際扣款以供應商帳務為準。詳見[用量紀錄](docs/USAGE-ACCOUNTING.md)。
 
 介面語言預設為 `UI_LOCALE=zh-TW`，也可設為 `en`。指令名稱、參數值、模型 ID、JSON 和 CSV 欄位保持相容。`OUTPUT_LOCALE` 獨立控制模型輸出的本機文字轉換。Cloudflare `@cf/組織/模型` ID 可正常記錄；舊的遮蔽資料保留原值。

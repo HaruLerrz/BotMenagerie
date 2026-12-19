@@ -8,6 +8,12 @@ The summary distinguishes admitted questions, upstream API attempts (including m
 
 Only explicitly returned fields are accepted. Unknown is SQL NULL and blank CSV sums, not zero. Known sample counts accompany sums, averages, maximum and exact median/P90/P95 (nearest-rank percentiles), which are suppressed if any known detail for the selected period was removed. The daily CSV provides all grouping dimensions and per-metric sample counts/sums/max; the detailed text report lists the largest 20 groups. Metrics from different providers can have different semantics; cache and reasoning may be subsets; never add them again to totals. No estimated token or credit values. OpenRouter `usage.cost` is recorded separately in USD. 1min.AI's Unified endpoint has no verified per-request token/credit field in the published example; explicitly returned standard usage objects are supported, otherwise unknown. `teamUser.usedCredit` is cumulative account usage and is not a request charge. No conversion of Credits to Tokens. Account credit comparisons require separate controlled observations. Provider/model labels are configured identifiers, not resolved billing SKUs. A successful upstream HTTP response is not a guarantee of valid final model content.
 
+## Link reading and usage / 網址讀取與用量
+
+[Public link reading](PUBLIC-LINKS.md) counts one admitted question even when no body is available. With `read_links=true`, expect zero model requests without text and at most one with text. Eligible automatic selection can use one request to decide and one more to answer. An unsupported automatic route returns a local hint before quota reservation. Page downloads are separate from provider API accounting. Do not infer spending from question counts or HTTP success.
+
+本機提問次數、供應商請求與實際扣費要分開看。通過配額檢查後，即使無正文也會計一次提問。網頁下載不列入模型 API 次數。模型未回報的用量保持未知。
+
 ## Configuration
 
 Optional environment settings (existing installations need no edits):

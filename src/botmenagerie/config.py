@@ -205,7 +205,8 @@ class Config:
         if not model or model.startswith("replace_"):
             raise ValueError("MODEL must be configured")
         api_key = read("API_KEY")
-        if api_key.startswith("replace_"):
+        # The wizard exports configured secrets as "[set]". Never save or use that marker.
+        if api_key == "[set]" or api_key.startswith("replace_"):
             raise ValueError("API_KEY must be configured, not a placeholder")
         if not api_key and provider not in ("ollama", "lmstudio", "openai_compatible", "vertex", "bedrock"):
             raise ValueError("API_KEY must be configured for this provider")
@@ -217,7 +218,7 @@ class Config:
                             allow_insecure=_bool(read("ALLOW_INSECURE_HTTP", "false"), "ALLOW_INSECURE_HTTP")
                             and provider in ("ollama", "lmstudio", "openai_compatible"))
         token = read("DISCORD_TOKEN")
-        if require_discord and (not token or token.startswith("replace_")):
+        if require_discord and (not token or token == "[set]" or token.startswith("replace_")):
             raise ValueError("DISCORD_TOKEN must be configured")
         unified, unified_policies = parse_guilds(read("GUILDS_JSON", "[]"))
         owner_id = _integer(read("OWNER_USER_ID", "0"), "OWNER_USER_ID", 0, 10**20)

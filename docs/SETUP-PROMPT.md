@@ -1,6 +1,6 @@
 # Setup wizard and current Prompt / 共用設定精靈與角色設定
 
-BotMenagerie provides one shared setup service for desktop GUI, terminal TUI, and scriptable CLI. Its operator profile supplies all official setting fields, runtime validation and Discord provider options; Q栗 uses the same shared implementation with a separate profile. None of the setup actions starts a Discord client or calls an AI provider.
+BotMenagerie uses a common local editor for the desktop GUI, terminal TUI and scriptable CLI. It covers 80 settings in Public Preview 0.2.0.dev12, with runtime validation and 13 provider choices. Editing settings does not start the bot or contact a model.
 
 ## Desktop language / 桌面介面語言
 
@@ -33,7 +33,9 @@ python -m botmenagerie.setup_wizard prompt-restore --backup prompt-backup-EXAMPL
 
 Preview commands validate without writing. `--apply` saves a private backup under ignored `.env.private/prompt-backups/`, then atomically replaces the current selected Prompt; the restore command saves another backup before reverting. The editor refuses path traversal, symbolic links, invalid UTF-8, files larger than 64 KiB and conflicting external edits. Select the intended current Prompt file before loading it. Windows ACL handling should be validated in the actual environment.
 
-A separate optional `prompt-draft` command can export an inactive new draft under `.env.private/`. Selecting a different `PROMPT_FILE` is an advanced Mena setting, unrelated to the Q栗 name correction. If you select a local protected file and run via Docker, review `compose.prompt.yaml`, container UID 10001 access and restrictive host permissions before deployment. The default `persona.txt` works without this override.
+`prompt-draft --apply` saves an inactive local draft under `.env.private/`. Adding `--activate` selects the new file for the next start after configuration validation. To import existing role text, paste it into the editor or supply it on stdin to `prompt-edit` for the current target. To use a different existing file, set `PROMPT_FILE` to a safe profile-relative path, save the configuration and reopen the editor before writing. There is no native file picker. For Docker, check the [mount and UID requirements](DEPLOY.md) before use.
+
+角色檔可貼入文字、由標準輸入匯入，或在 `PROMPT_FILE` 填入設定目錄下已存在的相對路徑。變更選用檔案時先儲存設定，再重新開啟編輯器核對目標。精靈沒有原生檔案挑選視窗。
 
 **Important:** The default `persona.txt` is repository-tracked. After editing it, inspect `git status` and keep any personal contents out of commits intended for public distribution. Backups and locally selected drafts are excluded from Git and Docker build contexts.
 
@@ -60,7 +62,7 @@ Existing legacy Discord route policies require equivalent migration before chang
 
 ## Security and acceptance status
 
-The candidate remains Draft/Private. Run offline test suites in an isolated virtual environment, and separately verify Windows/macOS/Linux GUI, no-display TUI/CLI, Docker mount/permissions and runtime/Prompt results. Hosted GitHub Actions are manual-only and must not be run without owner approval. Public release also requires dependency/license, Git history, privacy and packaging review. No automatic merge, deployment or publication.
+This is a Public Preview. The [verification matrix](READINESS-2026-12-19.md) distinguishes native Windows regression, earlier Linux checks, live evidence and open platform work. Use disposable profiles with synthetic credentials. Hosted tests require separate owner approval.
 
 ## Configuration backup, restore and scriptable import
 
@@ -80,7 +82,9 @@ python -m botmenagerie.setup_wizard config-restore --backup .env.setup-backup-EX
 python -m botmenagerie.setup_wizard prompt-generate < guided-fields.json
 ```
 
-`config-import` takes a JSON object of known `KEY: "value"` settings from stdin, validates the *complete* resulting configuration and is preview-only by default. `config-export` replaces secret contents with `[set]` or the empty string; it must not be treated as a recoverable secret backup. `save_env` creates restricted local backup files and detects stale edits before atomic replacement. Restoration validates the saved configuration and creates a new backup of the current file. Do not commit local `.env`, backup files, input JSON containing API keys or tailored Prompt contents.
+`config-import` reads an object of known keys and string values, validates the full resulting configuration and previews by default. Omit keys to leave them unchanged. `config-export` masks configured credentials as `[set]` and empty ones as empty strings. It still includes other local settings. **Do not feed that export back unchanged.** Remove both `DISCORD_TOKEN` and `API_KEY` to retain local credentials. The pinned revision rejects `[set]` as a credential in preview and apply. Empty strings can clear optional keys. Keep input, output and backups private.
+
+`config-export` 會遮住憑證，其他欄位仍可能含有識別資訊。匯入時若要保留原金鑰與權杖，請從輸入 JSON 省略兩個機密欄位。新版會在寫入前拒絕把 `[set]` 存為憑證。請用本機備份回復完整設定。
 
 備份清單由 GUI、TUI、CLI 共用：預設顯示**目前目標、已核實來源的最新 5 筆**，由新到舊排列；「顯示全部」／`--all` 才包含更舊的備份、其他 Prompt 來源與舊版匿名備份，沒有自動刪除或保留期限。`config-backups` 維持每行一個檔名；加 `--details` 取得與 `prompt-backups` 相同的逐行 JSON metadata。新備份記錄程式當下的 UTC 時鐘、相對目標、儲存前／回復前原因、大小與整份檔案 SHA-256。此時間是本機程式記錄，並非檔案系統建立時間，metadata 也不是可直接當作設定匯入的內容。
 

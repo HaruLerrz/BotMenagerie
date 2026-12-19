@@ -48,13 +48,13 @@ python -m botmenagerie.setup_wizard set --key URL_READ_MAX_LINKS --stdin-value
 | `openai`、`azure`、`openai_compatible`、`openrouter`、`deepseek`、`groq`、`ollama`、`lmstudio` | 相容文字請求 | 未啟用 |
 | `anthropic`、`gemini`、`vertex`、`bedrock` | 各自的原生文字請求 | 未啟用 |
 
-以上皆需先開啟網址讀取，並正確設定對應的[文字供應商](PROVIDERS.md)。`LOCAL_TOOLS_ENABLED` 和 `AUTO_SEARCH_TOOL_ENABLED` 不決定網址選取能力。`about` 會分別列出明示與自動功能。只在離線測試以合成回應驗證請求格式與程式邊界，尚未驗證各服務的實際可用性、語意準確率或費用。
+以上皆需先開啟網址讀取，並正確設定對應的[文字供應商](PROVIDERS.md)。`LOCAL_TOOLS_ENABLED` 和 `AUTO_SEARCH_TOOL_ENABLED` 不決定網址選取能力。`about` 會分別列出明示與自動功能。13 種設定都以離線合成測試核對程式邊界。[先前六案例](https://github.com/HaruLerrz/BotMenagerie/pull/15#issuecomment-7858930511)另驗證特定 1min.AI 模型的真實請求。該批次使用模擬 Discord，早於取文更新。其他端點、最新版本的真人操作、普遍語意準確率和實扣費用仍待確認。
 
 ## Public link reading
 
 Enable both `EXTRA_ENABLED=true` and `URL_READ_ENABLED=true`, save and restart. The reader defaults to off. `URL_READ_MAX_LINKS` accepts 1–8 and defaults to 8. With `ask` and `read_links=true`, put the public HTTPS targets in the question itself. All configured text adapters can use this explicit route. It uses zero model requests without readable text and at most one otherwise.
 
-Only the built-in `onemin` endpoint with `qwen3.7-flash`, interactive mode enabled and at least one tool round can offer automatic selection. A current mention or reply with eligible URLs can use one model call to select or decline, plus at most one tool-free answer when there is text. Intent recognition can be wrong. Keep interactive mode off to require explicit reads. Unknown configurations get a local hint. No retries, fallback language rules or combined attachment, JSON, forced search or YouTube requests. Provider support here describes offline test coverage only.
+Only the built-in `onemin` endpoint with `qwen3.7-flash`, interactive mode enabled and at least one tool round can offer automatic selection. A current mention or reply with eligible URLs can use one model call to select or decline, plus at most one tool-free answer when there is text. Intent recognition can be wrong. Keep interactive mode off to require explicit reads. Unknown configurations get a local hint. No retries, fallback language rules or combined attachment, JSON, forced search or YouTube requests. All configurations have offline coverage. The [earlier live cases](https://github.com/HaruLerrz/BotMenagerie/pull/15#issuecomment-7858930511) used one 1min.AI preset with simulated Discord before the extraction update. Live Discord, other models, general intent accuracy and charges remain unverified.
 
 | Status | Meaning and next step |
 | --- | --- |
