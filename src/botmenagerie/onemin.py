@@ -245,14 +245,15 @@ class OneminAdapter(OpenAICompatible):
         check_access()
         if not first.indices:
             return _ensure_answer(first.text, first.usage)
-        report = await fetch(first.indices)
+        reading = await fetch(first.indices)
         check_access()
-        if report is None:
+        if reading is None:
             return None
-        if len(user) + len(report) > self.cfg.combined_max_chars:
+        if len(user) + len(reading.report) > self.cfg.combined_max_chars:
             raise ProviderError('Link request exceeds input limit')
-        final_messages = [{'role': 'system', 'content': system}, messages[1], first.assistant_call(),
-                          {'role': 'tool', 'tool_call_id': first.call_id, 'content': report}]
+        final_messages = [{'role': 'system', 'content': reading.instructions(system)},
+                          messages[1], first.assistant_call(),
+                          {'role': 'tool', 'tool_call_id': first.call_id, 'content': reading.report}]
         last = await self._link_round(final_messages, 0)
         check_access()
         reply = _ensure_answer(last.text, last.usage)

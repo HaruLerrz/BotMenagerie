@@ -232,6 +232,7 @@ async def test_separate_link_status_and_help(config_factory, monkeypatch, locale
         await bot.tree.group.commands['help'](interaction)
         help_text = interaction.response.send_message.await_args.args[0]
         assert 'read_links' in help_text and ('一至兩次' if locale == 'zh-TW' else 'one or two') in help_text
+        assert '1,800' in help_text and ('未截斷' if locale == 'zh-TW' else 'unclipped') in help_text
         assert max(len(s.encode('utf-16-le')) // 2 for s in (about, help_text)) < 2000
         assert not sent
     finally:

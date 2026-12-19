@@ -20,6 +20,14 @@ python -m botmenagerie.setup_wizard set --key URL_READ_MAX_LINKS --stdin-value
 - 模型未選取、設定不支援或回傳格式錯誤時，請查看本機提示。需要讀取時另行使用 `read_links=true`。網址讀取不進行搜尋，請將附件、JSON、強制搜尋和 YouTube 另行提問。`web=off` 只控制搜尋。
 - 看不到正文時會逐項說明，不會要求模型猜測投影片內容。需要分析完整文件時，可另開一次提問，附上有權分享的 PDF，前提是已啟用附件且模型支援該格式。
 
+### 怎麼看讀取結果
+
+每個編號沿用提問時的順序。成功時先看文字來源和是否因字數截斷，再看模型的回答。**未截斷也可能缺段落**，例如頁面有分頁或只有部分文字可見。網站列出的簡介、標題或分享頁都不能證明已取得正文。
+
+- 本機優先採用頁面中可辨識的 JSON-LD 文章正文，再找文章區、主要內容區或一般可見文字。需要登入、訂閱或執行 JavaScript 才能取得的內容不會另行抓取。
+- 每個回應最多 1 MiB（1,048,576 位元組），每頁摘錄含標題最多 1,800 字元。8 頁合計上限為 14,400 字元，另計問題、狀態和格式。每批最多同時讀取 2 頁，排隊和重新導向共用 12 秒。
+- 本機取得的摘錄可能送給模型供應商。讀取結果與供應商的搜尋能力分開，無法取得正文時請以逐項狀態為準。
+
 ### 模型請求與費用
 
 | 路徑 | 此次模型請求數 |
@@ -50,7 +58,7 @@ Only the built-in `onemin` endpoint with `qwen3.7-flash`, interactive mode enabl
 
 | Status | Meaning and next step |
 | --- | --- |
-| `html`, `text` | Some static page text was extracted. It can be incomplete. |
+| `html`, `text` | The local reader reports the source and length clipping for each excerpt. Even an unclipped excerpt can be incomplete. |
 | `canva_page_only`, `metadata_only`, `requires_js`, `empty` | No verified document body. A Canva share page cannot establish which slides are available. Export to PDF and use a supported attachment instead. |
 | `blocked`, `blocked_redirect`, `access_denied` | A destination was restricted or access was refused. Do not supply credentials. |
 | `redirect_loop`, `too_many_redirects` | Try the final public page directly. |
@@ -60,6 +68,7 @@ Only the built-in `onemin` endpoint with `qwen3.7-flash`, interactive mode enabl
 ## Boundaries
 
 - Public DNS names and HTTPS port 443 only. The connector checks all returned DNS answers and the connected TLS peer before sending the HTTP request. Each redirect is checked again. IP literals, mixed private/public answers, embedded credentials, recognized login paths and credential parameters are rejected. No environment proxies, stored cookies, JavaScript, linked subresources or automatic crawling.
-- Up to four redirects, 256 KiB per response and 1,800 extracted characters per link. Only uncompressed HTML, XHTML or plain text is eligible. At most two simultaneous connections per request, with a 12-second batch timeout and shorter per-hop timeouts. Input and context budgets can further restrict a request.
+- Each response is limited to 1 MiB (1,048,576 bytes) of uncompressed HTML, XHTML or plain text. A batch allows two simultaneous reads and 12 seconds including queueing and up to four redirects per link. Shorter per-hop timeouts still apply.
+- The reader looks for a matching JSON-LD `articleBody`, then an article, a main section or visible page text. A description alone never qualifies. It sends up to 1,800 characters per excerpt including any title (14,400 for eight pages) plus framing. Input and context limits still apply. Only the application supplies retrieval status to the system message. Model search is separate.
 - The first model turn receives a fixed policy, the masked current question and numbered labels containing source type and hostname or `restricted`. It receives no history, quoted body, operator persona or raw target. The adapter accepts just one `read_public_links` call with unique, in-range integers. Duplicate keys, a second declaration, invalid fragments or a missing finish or `[DONE]` stop the read. The answer request exposes no tools. The explicit path skips selection entirely.
 - Permission, concurrency, cooldown and attempt limits still apply. Extracts are marked as untrusted data. The reader does not act on text in pages or model responses. This turn is excluded from local conversation history. The destination still sees a request and the model provider can receive readable extracts. Masking recognizes common credentials but cannot detect all secrets. Never submit sensitive URLs, signed share links or confidential content.

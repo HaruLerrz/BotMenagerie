@@ -7,6 +7,7 @@ import pytest
 
 import botmenagerie.public_links as links
 from link_fixtures import exercise_message
+from test_public_links import Stream
 
 
 @pytest.mark.parametrize('value', [
@@ -141,11 +142,7 @@ class Response:
     def __init__(self, body=b'', mime='text/html', status=200, **headers):
         self.status = status
         self.headers = {'Content-Type': mime, **headers}
-        self.body = body
-        self.content = self
-
-    async def iter_chunked(self, size):
-        yield self.body
+        self.content = Stream(body)
 
     async def __aenter__(self):
         return self
