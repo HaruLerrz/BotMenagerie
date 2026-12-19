@@ -520,3 +520,157 @@ async def test_schema_elsewhere_does_not_resurrect_a_hidden_primary_region(conta
     assert value.status == 'metadata_only' and not value.text
     normal = await read(response(head + f'<div hidden>controls</div><article>{TRAIL}</article>'))
     assert normal.source == 'json-ld' and normal.text == BODY
+
+
+UPDATE = '補記：北側入口改在週五開放。'
+
+
+@pytest.mark.parametrize('owner', [
+    'article', 'main', 'section role="article"', 'div role="main"',
+    'section itemscope itemtype="https://schema.org/NewsArticle"',
+])
+@pytest.mark.parametrize('reverse', [False, True])
+async def test_body_fields_follow_their_story_across_wrappers(owner, reverse):
+    pieces = [
+        (f'<div><div class="post_body"><p>{TRAIL}</p></div></div>', TRAIL),
+        ('<p>步道分流。</p>', '步道分流。'),
+        (f'<section><p itemprop="articleBody">{UPDATE}</p></section>', UPDATE),
+        (f'<div class="storyContent"><span class="article-content">{BODY}</span></div>', BODY),
+    ]
+    if reverse:
+        pieces.reverse()
+    markup = ''.join(part for part, _ in pieces)
+    result = await read(response(f'<{owner}>{markup}</{owner.split()[0]}>'))
+    expected = ' '.join(value for _, value in pieces)
+    assert (result.status, result.text, result.truncated) == ('html', expected, False)
+    report, ok = links.link_report((result,), indices=(1,))
+    assert ok
+    payload = report.split('BEGIN UNTRUSTED PAGE DATA\n')[1].split('\nEND UNTRUSTED PAGE DATA')[0]
+    assert json.loads(payload) == expected
+
+
+@pytest.mark.parametrize('marked', ['start', 'end', 'both'])
+async def test_marking_either_end_does_not_change_the_story(marked):
+    first = ' class="entry-content"' if marked != 'end' else ''
+    last = ' itemprop="articleBody"' if marked != 'start' else ''
+    page = f'<main><p{first}>{BODY}</p><div><p{last}>{UPDATE}</p></div></main>'
+    result = await read(response(page))
+    assert result.text == BODY + ' ' + UPDATE and not result.truncated
+
+
+@pytest.mark.parametrize('label', [
+    'sidebar-inner', 'related-articles__inner', 'widget_recent_comments',
+    'sideBar__panel', 'comment-thread__wrapper', 'wp-block-latest-comments',
+    'relatedPosts__cards', 'post_recommendations--grid',
+])
+@pytest.mark.parametrize('length', [3, 2061])
+async def test_widget_subtrees_are_removed_before_clipping(label, length):
+    widget = (f'<div id="{label}"><div class="entry-content">{"雜" * length}</div>'
+              f'<div>{script(article(url=PAGE))}</div></div>')
+    page = (f'<article class="site-menu-enabled no-sidebar layout-sidebar-collapsed">'
+            f'<p>{TRAIL}</p>{widget}<p>{BODY}</p></article>')
+    result = await read(response(page))
+    assert (result.text, result.truncated) == (TRAIL + ' ' + BODY, False)
+
+
+@pytest.mark.parametrize('length', [1799, 1800, 1801, 2600])
+async def test_clipping_counts_the_separator_and_only_real_text(length):
+    start = '甲𝟛' * 499
+    end = '乙' * (length - len(start) - 1)
+    page = (f'<main><div class="article-body">{start}</div><div class="ad-slot">{BODY}</div>'
+            f'<section class="post-content">{end}</section></main>')
+    result = await read(response(page))
+    assert result.text == (start + ' ' + end)[:1800]
+    assert result.truncated == (length > 1800)
+
+
+@pytest.mark.parametrize('item', [
+    'article', 'div role="article"', 'section class="story-card"', 'li',
+    'section itemscope itemtype="https://schema.org/BlogPosting"',
+])
+async def test_distinct_entries_cannot_pool_short_fields_or_overwrite_a_host(item):
+    def wrap(text):
+        return f'<{item}><div class="entry-content">{text}</div></{item.split()[0]}>'
+
+    short = ''.join(wrap(str(i) + TRAIL[:36]) for i in range(4))
+    assert (await read(response(f'<main>{short}</main>'))).status == 'metadata_only'
+    page = f'<article><p>{TRAIL}</p>{short}<p itemprop="articleBody">{UPDATE}</p></article>'
+    assert (await read(response(page))).text == TRAIL + ' ' + UPDATE
+
+
+async def test_separate_stories_and_listed_fields_stay_independent():
+    fields = ''.join(f'<section class="post-body">{n}{TRAIL[:32]}</section>' for n in range(6))
+    assert (await read(response(f'<main><div role="feed">{fields}</div></main>'))).status == 'metadata_only'
+    story = f'<article><div class="post-body">{TRAIL}</div><p itemprop="articleBody">{UPDATE}</p></article>'
+    page = f'<main><article>{TRAIL[:125]}</article>{story}</main>'
+    assert (await read(response(page))).text == TRAIL + ' ' + UPDATE
+
+
+@pytest.mark.parametrize('signal,status', [('Sign in', 'access_denied'), ('Enable JavaScript', 'requires_js')])
+async def test_field_gates_still_apply_beyond_the_clipped_prefix(signal, status):
+    page = (f'<article><p class="post-body">{BODY * 5}</p>'
+            f'<div class="entry-content">{signal}</div></article>')
+    result = await read(response(page))
+    assert result.status == status and not result.text
+
+
+@pytest.mark.parametrize('auto,has_text,requests', [
+    (False, True, 1), (False, False, 0), (True, True, 2), (True, False, 1),
+])
+async def test_last_update_reaches_only_the_answer_data(config_factory, monkeypatch, auto, has_text, requests):
+    replies = (selection(), answer()) if auto else (direct_answer(),)
+    service, sent = make_service(config_factory, *replies)
+    lead = TRAIL if has_text else ''
+    page = (f'<main><div class="entry-content">{lead}</div>'
+            f'<div class="widget_recent_comments">Discard this widget. {BODY}</div>'
+            f'<p itemprop="articleBody">{UPDATE}</p></main>')
+    session = Session([response(page)])
+
+    async def local(urls):
+        assert urls == (PAGE,)
+        return await links.read_public_links(urls, session_factory=lambda: session)
+
+    monkeypatch.setattr(runtime, 'read_public_links', local)
+    try:
+        await service.ask(**USER, question='Summarize ' + PAGE, auto_links=auto, read_links=not auto)
+        assert len(session.calls) == 1 and len(sent) == requests
+        assert 'Discard this widget' not in str(sent)
+        if has_text:
+            messages = sent[-1]['messages']
+            assert TRAIL + ' ' + UPDATE in messages[-1]['content']
+            assert UPDATE not in str(messages[:-1]) and UPDATE not in str(sent[:-1])
+            assert 'tools' not in sent[-1]
+        else:
+            assert UPDATE not in str(sent)
+    finally:
+        await service.close()
+
+
+@pytest.mark.parametrize('tag', ['p itemprop="articleBody"', 'div class="post-body"'])
+async def test_overflow_distinguishes_a_full_field_from_a_short_note(tag):
+    prefix = '甲' * 2044
+
+    async def extract_after(before, after):
+        page = f'<main>{before}<{tag}>{after}</{tag.split()[0]}></main>'
+        return await read(response(page))
+
+    for lead in (prefix, f'<p>{prefix}</p>'):
+        limited = await extract_after(lead, UPDATE)
+        assert limited.text == prefix[:1800] and limited.truncated
+    full = await extract_after(f'<div>{prefix}</div>', TRAIL)
+    assert full.text == TRAIL and not full.truncated
+    article = await extract_after(f'<p>{prefix}</p>', TRAIL)
+    assert article.text == prefix[:1800] and article.truncated
+
+
+async def test_unmarked_body_can_have_several_short_updates_without_pooling_cards():
+    last = '地圖已一併更新。'
+    changes = f'<div class="entry-content">{UPDATE}</div><div class="entry-content">{last}</div>'
+    complete = await read(response(f'<article>{TRAIL}{changes}</article>'))
+    assert complete.text == ' '.join((TRAIL, UPDATE, last))
+    cards = ''.join(f'<div class="entry-content"><p>{i}{TRAIL[:31]}</p></div>' for i in range(5))
+    listed = '<section role="feed">' + ''.join(f'<div>{i}{TRAIL[:31]}</div>' for i in range(5)) + '</section>'
+    for boxes in (cards, listed):
+        assert (await read(response(f'<main>{boxes}</main>'))).status == 'metadata_only'
+    ordinary = await read(response(f'<article>{TRAIL}<ul><li>南區</li><li>東區</li></ul></article>'))
+    assert ordinary.text == TRAIL + ' 南區 東區'

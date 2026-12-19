@@ -29,12 +29,14 @@ _COMPONENTS = frozenset(
     'breadcrumb breadcrumbs comment comments'.split())
 _PREFIXES = frozenset(
     'page site global main header primary secondary mobile sticky top bottom left right '
-    'entry post article inline block widget'.split())
+    'entry post article inline block widget widgets wp recent latest popular'.split())
 _PARTS = frozenset(
     'area bar list menu nav navigation item items panel card cards grid slot slots rail widget '
     'wrap wrapper container box banner section unit links link buttons icons tools share '
     'posts post articles article stories news content recommendations products left right top bottom '
-    'primary secondary'.split())
+    'primary secondary inner outer body holder module column thread threads feed group slider'.split())
+_CARDS = {'card', 'news-card', 'article-card', 'post-card', 'story-card', 'teaser', 'preview-card'}
+_COLLECTIONS = {'feed', 'card-grid', 'cards', 'content-list', 'article-list', 'news-list', 'post-list', 'story-list'}
 _BODY_FIELDS = {'article-body', 'article-content', 'entry-body', 'entry-content',
                 'post-content', 'post-body', 'story-body', 'story-content', 'main-content'}
 _ACCESS_LABELS = {'pay-wall', 'login-required', 'requires-login', 'members-only',
@@ -51,11 +53,19 @@ def _is_component(token: str, primary: bool) -> bool:
     # A sidebar position can describe the layout of the primary region.
     if primary and token in ('sidebar-left', 'sidebar-right'):
         return False
-    parts = token.split('-', 4)
-    if len(parts) > 1 and parts[0] in _PREFIXES:
-        parts = parts[1:]
-    return (len(parts) <= 3 and parts[0] in _COMPONENTS
-            and all(part in _PARTS or part.isdecimal() for part in parts[1:]))
+    parts = token.split('-', 8)
+    start = 0
+    while start < len(parts) - 1 and parts[start] in _PREFIXES:
+        start += 1
+    return (parts[start] in _COMPONENTS
+            and all(part in _PARTS or part.isdecimal() for part in parts[start + 1:]))
+
+
+def _names(labels):
+    # Split camelCase before folding case, then normalize BEM separators.
+    labels = re.sub(r'(?<=[a-z0-9])(?=[A-Z])', '-', labels)
+    tokens = re.sub('[-_]+', '-', labels.lower()).split()
+    return {re.sub(r'^side-bar(?=-|$)', 'sidebar', token) for token in tokens}
 
 
 @dataclass(frozen=True)
@@ -228,27 +238,66 @@ class _Buffer:
 
 
 class _Section:
-    """Keep direct text and a fallback for one short nested fragment, both bounded."""
-    def __init__(self, depth):
+    """One story or region. A field inside it marks text, not another story."""
+    def __init__(self, depth, kind, card=False):
         self.depth = depth
-        self.direct = _Buffer()
-        self.combined = _Buffer(2 * _MIN_BODY)  # Both fragments must be below the minimum.
+        self.kind = kind
+        self.card = card
+        self.text = _Buffer()
+        self.plain = _Buffer()
+        self.field = None
+        self.field_depth = 0
+        self.fields = 0
+        self.has_body = self.prose = False
+        self.short = _Buffer(2 * _MIN_BODY)
         self.children = 0
 
-    def append(self, data):
-        self.direct.append(data)
-        self.combined.append(data)
+    def start_field(self, level):
+        if self.field is not None:
+            return  # Nested hints describe the same text.
+        if not self.fields and not self.prose and len(self.text.value) == _SAMPLE:
+            # An unlabelled wrapper already exhausted the prefix. Keep the
+            # first body sample independent, without resetting real prose.
+            self.text = _Buffer()
+        self.field_depth = level
+        self.field = _Buffer()
 
-    def include(self, excerpt):
-        if excerpt:
+    def finish_field(self):
+        value = self.field.value
+        if value:
+            self.fields += 1
+            self.has_body |= len(value) >= _MIN_BODY
+        self.field = None
+        self.field_depth = 0
+        return value
+
+    def append(self, data):
+        self.text.append(data)
+        if self.field is not None:
+            self.field.append(data)
+        else:
+            self.plain.append(data)
+            self.short.append(data)
+
+    def include(self, child, value):
+        # Preserve the one-short-child fallback for a heading or a lead.
+        # Independent stories must never contribute to a sibling's length.
+        if value and not child.card and self.kind in ('main', 'page'):
             self.children += 1
-            if self.children == 1 and len(excerpt) < _MIN_BODY:
-                self.combined.append(excerpt)
+            if self.children == 1 and len(value) < _MIN_BODY:
+                self.short.append(value)
 
     def excerpt(self):
-        if self.children == 1 and len(self.direct.value) < _MIN_BODY:
-            return self.combined.value
-        return self.direct.value
+        if not self.fields and self.children == 1 and len(self.plain.value) < _MIN_BODY:
+            return self.short.value
+        # A short note at the end cannot replace a full unmarked prefix.
+        if len(self.text.value) < _MIN_BODY <= len(self.plain.value):
+            return self.plain.value
+        # Repeated short boxes alone provide no evidence of a full article.
+        if (self.fields > 1 and not self.has_body and not self.prose
+                and len(self.plain.value) < _MIN_BODY):
+            return self.plain.value
+        return self.text.value
 
 
 class _Document(HTMLParser):
@@ -257,10 +306,12 @@ class _Document(HTMLParser):
         self.articles = _Articles(url)
         self.title = _Buffer(161)
         self.visible = _Buffer()
-        self.page = _Section(0)
+        self.page = _Section(0, 'page')
+        self.card = ''
         self.best = {'article': '', 'html': '', 'main': ''}
         self.script_gate = self.hidden_primary = False
-        self.sections = {}
+        self.sections = []
+        self.lists = []
         self.stack = []
         self.omitted = None
         self.in_title = None
@@ -268,7 +319,7 @@ class _Document(HTMLParser):
         self.denied = self.needs_js = self.metadata = False
 
     def _current(self):
-        return next(reversed(self.sections.values()), self.page)
+        return self.sections[-1] if self.sections else self.page
 
     def handle_starttag(self, tag, attrs):
         if len(self.stack) >= 128 or len(attrs) > 120:
@@ -290,12 +341,15 @@ class _Document(HTMLParser):
             return
         level = len(self.stack)
         roles = info.get('role', '').lower().split()
-        labels = (info.get('class', '') + ' ' + info.get('id', '')).lower()
-        names = set(re.sub('[-_]+', '-', labels).split())
+        labels = info.get('class', '') + ' ' + info.get('id', '')
+        names = _names(labels)
         marked = bool(names & _BODY_FIELDS) or 'articlebody' in info.get('itemprop', '').lower().split()
+        types = {_SCHEMA.sub('', t) for t in info.get('itemtype', '').split()}
+        story = tag == 'article' or 'article' in roles or not types.isdisjoint(_ARTICLE_TYPES)
+        main = tag == 'main' or 'main' in roles
         root = tag in ('html', 'body')
-        primary = root or tag in ('article', 'main') or 'main' in roles or marked
-        if 'paywall' in labels or names & _ACCESS_LABELS or (primary and names & {'login', 'sign-in'}):
+        primary = root or story or main or marked
+        if 'paywall' in labels.lower() or names & _ACCESS_LABELS or (primary and names & {'login', 'sign-in'}):
             self.denied = True
         if ('hidden' in info or info.get('aria-hidden', '').strip().lower() == 'true'
                 or _HIDDEN.search(info.get('style', ''))):
@@ -312,10 +366,32 @@ class _Document(HTMLParser):
                                and info.get('type', '').split(';')[0].strip().lower() == 'application/ld+json')
         elif tag == 'title':
             self.in_title = level
-        elif primary and not root:
-            key = 'article' if tag == 'article' else 'main' if tag == 'main' or 'main' in roles else 'html'
-            if key not in self.sections:
-                self.sections[key] = _Section(level)
+        elif not root:
+            parent = self._current()
+            # Plain list text may be part of the story. Only split explicit
+            # collection entries or a separate body inside a list item.
+            listing = bool(names & _COLLECTIONS) or 'feed' in roles or 'list' in roles
+            entry = bool(self.lists and self.lists[-1] == (level - 1, True))
+            if listing or tag == 'li':
+                self.lists.append((level, listing))
+            listed = bool(self.lists and self.lists[-1][0] > parent.depth)
+            card = entry or 'listitem' in roles or bool(names & _CARDS)
+            standalone = marked and (parent is self.page or listed)
+            if story or card or standalone or (main and parent is self.page):
+                kind = 'article' if story else 'main' if main else 'html'
+                self.sections.append(_Section(level, kind, card or listed or parent.card))
+            section = self._current()
+            if marked:
+                section.start_field(level)
+            if tag == 'p' and section.field_depth in (0, level):
+                section.prose = True
+
+    def _check_notice(self, text):
+        # Even a short or displaced field can contain an access restriction.
+        if _LOGIN.search(text[:240]) or _PAYWALL.search(text):
+            self.denied = True
+        if _REQUIRES_JS.search(text[:240]):
+            self.script_gate = True
 
     def handle_endtag(self, tag):
         if tag not in self.stack:
@@ -328,17 +404,23 @@ class _Document(HTMLParser):
                 self.structured = False
             if self.in_title == level:
                 self.in_title = None
-            if self._current().depth == level:
-                key, section = self.sections.popitem()
+            if self.lists and self.lists[-1][0] == level:
+                self.lists.pop()
+            section = self._current()
+            if section.field_depth == level:
+                self._check_notice(section.finish_field())
+            if section.depth == level:
+                self.sections.pop()
                 text = section.excerpt()
-                # A different selection must not mask a restriction on a shorter section.
-                if _LOGIN.search(text[:240]) or _PAYWALL.search(text):
-                    self.denied = True
-                if _REQUIRES_JS.search(text[:240]):
-                    self.script_gate = True
-                if len(text) > len(self.best[key]):
-                    self.best[key] = text
-                self._current().include(text)
+                self._check_notice(text)
+                if section.fields:
+                    self._check_notice(section.plain.value)
+                if section.card:
+                    if len(text) > len(self.card):
+                        self.card = text
+                elif len(text) > len(self.best[section.kind]):
+                    self.best[section.kind] = text
+                self._current().include(section, text)
             if closed == tag:
                 break
 
@@ -363,7 +445,8 @@ class _Document(HTMLParser):
         # A short teaser may otherwise hide a much longer section.
         valid = [(name, text) for name, text in self.best.items() if len(text) >= _MIN_BODY]
         if not valid:
-            return 'html', self.page.excerpt()
+            fallback = self.page.excerpt()
+            return 'html', fallback if len(fallback) >= _MIN_BODY else self.card
         first = len(valid[0][1])
         if first < 300:
             for candidate in valid[1:]:
