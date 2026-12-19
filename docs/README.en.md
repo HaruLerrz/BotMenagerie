@@ -2,22 +2,23 @@
 
 **[Start with your first private reply](QUICKSTART.en.md)** · [繁中教學](GETTING-STARTED.zh-TW.md)
 
-BotMenagerie 0.2.0.dev12 is a Public Preview. The configuration wizard and [optional public link reader](PUBLIC-LINKS.md) are on the main branch. Link reading defaults to off. A stable release, new-account walkthrough and live verification across providers and devices are still pending.
+BotMenagerie 0.2.0.dev12 is a Public Preview. The [quickstart](QUICKSTART.en.md) pins the tested program commit `3a1c680` because the version alone is ambiguous. See [readiness and remaining checks](READINESS-2026-12-19.md) and the [roadmap](ROADMAP.md). Windows offline regression passed. New-account use, additional platforms and a stable release still need approval.
 
 ## Setup
 
-The shared [GUI/TUI/CLI setup wizard](SETUP-PROMPT.md) supports local configuration, Prompt editing and backups. For an installed package, use `botmenagerie init --apply` once in a new working directory. It creates `.env` and `persona.txt` there, preserving an existing persona and refusing to replace an existing `.env`. Run `python -m botmenagerie.setup_wizard gui` or `tui` before `botmenagerie check`. The repository utility `organize-env` also requires `.env.example`, which initialization does not create. The steps below are for development in a source checkout.
+The shared [GUI/TUI/CLI setup wizard](SETUP-PROMPT.md) covers 80 settings, Prompt editing and backups. The GUI opens in Traditional Chinese by default and offers English. The terminal wizard uses English. For an installed package, use `botmenagerie init --apply` once in a new working directory. It creates `.env` and `persona.txt` there, preserving an existing persona and refusing to replace an existing `.env`. Run `python -m botmenagerie.setup_wizard gui` or `tui` before `botmenagerie check`. The repository utility `organize-env` also requires `.env.example`, which initialization does not create. The steps below are for development in a source checkout.
 
 Requires Python 3.11+ and a Discord bot application.
 
 ```bash
 python3 -m venv .venv
 . .venv/bin/activate
+python -m pip install --only-binary=:all: "pip>=26.3.1"
 python -m pip install -e '.[test]'
 botmenagerie init --apply  # First setup only. Skip if .env exists.
 ```
 
-Enter and save the test settings, including `GUILDS_JSON`, your owner ID, the Discord token and the correct provider credentials. Run each remaining step separately. Only `run` connects the configured bot.
+Enter and save the test settings, including `GUILDS_JSON`, your owner ID, the Discord token and the correct provider credentials. For an owner-only test use `allow_members: false` inside the guild entry. Run each remaining step separately. Only `run` connects the configured bot.
 
 ```bash
 botmenagerie check
@@ -45,11 +46,13 @@ Provider presets: `openai`, `onemin`, `azure`, `gemini`, `vertex`, `anthropic`, 
 
 JSON output validates an object (not native JSON Schema support). Text/code/CSV/XLSX attachments are locally extracted for all text adapters. For `PROVIDER=onemin` only, v0.2 adds mock-tested remote PNG/JPG/WEBP/GIF/PDF/Word upload, Unified web search (auto keyword rule / forced / off), YouTube transcript attempt, and JSON composition with a separate search-source sidecar. Remote provider compatibility and fees still require live verification. Opt-in 1min.AI interactive streaming, a bounded calculator/current-time tool set, and one model-requested search escalation are implemented and mock-tested.
 
-For non-1min.AI adapters, dev4 adds native inline media request encoding for Chat Completions, Anthropic Messages, Gemini/Vertex `generateContent`, and Bedrock Converse. Set `NATIVE_MEDIA_TYPES` to the MIME types actually supported by your selected model and endpoint (empty by default). Example: `image/png,image/jpeg,image/webp,application/pdf`. `NATIVE_MEDIA_MAX_TOTAL_BYTES` limits the combined raw media size (default 8 MiB); tighter provider limits also apply. Files are embedded in a single request, not uploaded to a separate file service, and neither web search nor native tools are implied by enabling media. Mock-tested wire protocols do not certify model availability. See [provider details](PROVIDERS.md).
+Non-1min.AI adapters implement opt-in native inline media request encoding for Chat Completions, Anthropic Messages, Gemini/Vertex `generateContent`, and Bedrock Converse. Set `NATIVE_MEDIA_TYPES` to the MIME types actually supported by your selected model and endpoint (empty by default). Example: `image/png,image/jpeg,image/webp,application/pdf`. `NATIVE_MEDIA_MAX_TOTAL_BYTES` limits the combined raw media size (default 8 MiB); tighter provider limits also apply. Files are embedded in a single request, not uploaded to a separate file service, and neither web search nor native tools are implied by enabling media. Mock-tested wire protocols do not certify model availability. See [provider details](PROVIDERS.md).
 
-Feature settings: `EXTRA_ENABLED` masters the search/media/YouTube route; `SEARCH_ENABLED`, `ATTACHMENTS_ENABLED`, `YOUTUBE_ENABLED`, `JSON_ENABLED`, and `HISTORY_ENABLED` are independent switches. `false` disables the respective feature without changing the others. Only real provider capabilities are advertised; the default `web=auto` uses a freshness-keyword rule; `ONEMIN_INTERACTIVE_ENABLED=true` additionally allows model-requested search if enabled.
+`EXTRA_ENABLED` gates search, attachments, YouTube and public links alongside their individual switches. JSON validation and history have separate controls. `web=auto` uses freshness hints where supported. Interactive 1min.AI can also request search if enabled.
 
-Conversation context is held in memory and is lost on restart. SQLite persists daily request counts and [API usage records](USAGE-ACCOUNTING.md) without conversation bodies. Providers control their own retention and billing. Keep `.env`, credentials, backups and conversations private. See the [MIT license](../LICENSE).
+[Public link reading](PUBLIC-LINKS.md) defaults to off. With `EXTRA_ENABLED=true` and `URL_READ_ENABLED=true`, all 13 text configurations have an explicit `ask` path with `read_links=true`. This uses at most one model call and none without readable text. A batch allows up to 8 URLs by default, 2 in parallel and 12 seconds including queueing and redirects. Each page is limited to 1 MiB and 1,800 excerpt characters. Only the built-in `onemin` endpoint with `qwen3.7-flash`, interactive mode and a positive tool-round limit can offer automatic selection on a mention or reply. Automatic selection can take one model request plus a second to answer. Only that combination has [limited live link evidence](PROVIDERS.md).
+
+Conversation context is held in memory and is lost on restart. SQLite stores daily attempt counts keyed by user ID and separate [API usage records](USAGE-ACCOUNTING.md) without conversation bodies. Protect the database and its backups. Providers control their own retention and billing. Keep `.env`, credentials, backups and conversations private. See the [MIT license](../LICENSE).
 
 ## Discord feature alignment
 
@@ -72,6 +75,6 @@ With Message Content Intent enabled in the Portal and `MESSAGE_CONTENT_INTENT=tr
 
 ## Persistent API accounting
 
-Owner-only `/COMMAND_GROUP usage_stats` supports numeric 1/7/30 UTC days, a concise summary, `detailed:true` for percentiles and feature groups, and `export:true` for anonymous CSV. Existing quota remains intact; optional retention settings are documented in [Persistent API accounting](USAGE-ACCOUNTING.md).
+The owner can use `/menagerie usage_stats` for 1, 7 or 30 UTC days. `detailed=true` adds percentiles and feature groups. `export=true` produces a daily aggregate CSV. `usage` counts local attempts in the configured time zone. Missing usage is unknown, and only the provider can confirm charges. See [API accounting](USAGE-ACCOUNTING.md).
 
 Set `UI_LOCALE=en` for the English interface; the default is `zh-TW`. This setting is independent of `OUTPUT_LOCALE` and does not change model output or CSV keys. Provider errors expose only fixed diagnostic codes/HTTP statuses and are not retried automatically.

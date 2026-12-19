@@ -1,6 +1,8 @@
 # Configuration and local testing / 設定與本機測試
 
-Private Prompt setup (development candidate): [SETUP-PROMPT.md](SETUP-PROMPT.md).
+[GUI, TUI and CLI](SETUP-PROMPT.md) share **80 fields** in 0.2.0.dev12, including the Docker build setting and two public link controls. Use the [tested source](QUICKSTART.en.md) for a fresh profile.
+
+共用精靈有 80 欄。`UI_LOCALE` 控制桌面與 Bot 介面，預設 `zh-TW`，可選 `en`。終端導引使用英文。模型回覆的 OpenCC 轉換由 `OUTPUT_LOCALE` 另行設定，預設 `none`。
 
 The `.env.example` file is the complete commented configuration catalog. Existing installations retain their own `.env`; never replace it with the template or commit any actual credentials. All defaults below are for the generic framework. Values beyond a validated range fail startup rather than silently changing behavior.
 
@@ -98,7 +100,9 @@ Output normalization is local and does not call an AI model. `zh-TW` uses the in
 
 ## Advanced provider behavior / 進階供應商行為
 
-[Public link reading / 公開網址讀取](PUBLIC-LINKS.md) uses a local reader independently of provider search. Each eligible response is limited to 1 MiB and each excerpt to 1,800 characters. 關閉搜尋不會停用網址讀取。如要停用，請保持 `URL_READ_ENABLED=false`。
+[Public link reading / 公開網址讀取](PUBLIC-LINKS.md) requires both `EXTRA_ENABLED=true` and `URL_READ_ENABLED=true`. The default is off. Set the limit to 1–8 targets (default 8). Each batch permits 2 concurrent reads and 12 seconds including queueing and redirects. The per-page limits are 1 MiB and 1,800 excerpt characters. The explicit `ask` flag is `read_links=true`. See [provider gates](PROVIDERS.md) for restricted automatic selection.
+
+網址讀取與供應商搜尋分開。`web=off` 只停用搜尋。要禁止讀取，保留 `URL_READ_ENABLED=false`。設定變更需重啟服務。
 
 `EXTRA_ENABLED`, `SEARCH_ENABLED`, `ATTACHMENTS_ENABLED`, `YOUTUBE_ENABLED`, `JSON_ENABLED` and `HISTORY_ENABLED` control existing capabilities, additionally limited by the provider. `ONEMIN_INTERACTIVE_ENABLED=false` is the compatibility-preserving default; enable only for a compatible 1min.AI model. Set `LOCAL_TOOLS_ENABLED=false` to disable the calculator and clock, or `AUTO_SEARCH_TOOL_ENABLED=false` to retain keyword-only automatic search. The ordinary text interactive route can request one Unified search; explicit search, media, and YouTube already use the Unified route. `web=off` disables web search, not separately configured YouTube handling.
 
@@ -143,6 +147,7 @@ The first command is preview only. The second stores the original bytes in a pri
 Run in a disposable development environment, not with production keys:
 
 ```bash
+python -m pip install --only-binary=:all: "pip>=26.3.1"
 python -m pip install -e '.[test]'
 python -m pytest -q
 python -m compileall -q src tests
@@ -150,11 +155,11 @@ python -m compileall -q src tests
 
 The tests use synthetic settings, mock HTTP responses, temporary SQLite databases and simulated Discord events. If discord.py is installed, a no-network registration test also checks the real command schema. No Discord gateway or paid provider calls are needed. `python -m pytest -q -rs` shows skipped tests.
 
-GitHub is used for source/version management; prefer local verification. Do not enable or invoke GitHub-hosted CI merely to obtain a green check. If an existing workflow has automatic push/PR triggers, disable Actions in repository settings before submitting changes. Actual OS, Docker, provider/model and Discord gateway certification remains separate from these offline tests.
+Use local verification. The repository workflow is manual only. Do not dispatch it for offline acceptance. See the [versioned evidence and limits](READINESS-2026-12-19.md).
 
 With both Message Content Intent switches enabled, the bot also accepts explicit mentions of its own managed role in the current guild. Other roles are not triggers; this does not grant access.
 
 
 ## Persistent API accounting
 
-Owner-only `/COMMAND_GROUP usage_stats` supports numeric 1/7/30 UTC days, a concise summary, `detailed:true` for percentiles and feature groups, and `export:true` for anonymous CSV. Existing quota remains intact; optional retention settings are documented in [Persistent API accounting](USAGE-ACCOUNTING.md).
+Use `/menagerie usage_stats` as owner for 1, 7 or 30 UTC days, with optional `detailed=true` for percentiles and feature groups or `export=true` for aggregate CSV. Replace `menagerie` if you changed `COMMAND_GROUP`. [Accounting and retention](USAGE-ACCOUNTING.md) are separate from the daily quota.

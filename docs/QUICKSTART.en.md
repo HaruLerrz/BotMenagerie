@@ -1,8 +1,8 @@
 # Your first reply with BotMenagerie
 
-Public Preview · 0.2.0.dev12 · [pinned source](https://github.com/HaruLerrz/BotMenagerie/tree/3192b6daca93a7be9c1ac4d258e6481fe2aaaeea) · 2026-12-19
+Public Preview · 0.2.0.dev12 · [pinned source](https://github.com/HaruLerrz/BotMenagerie/tree/3a1c680d6db627a2a52bd946f7fb18439763fc05) · 2026-12-19
 
-Use commit `3192b6daca93a7be9c1ac4d258e6481fe2aaaeea`. Multiple builds share the same version number.
+Use commit `3a1c680d6db627a2a52bd946f7fb18439763fc05`. Multiple builds share the same version number. This revision rejects exported `[set]` masks as credentials. See the [versioned checks](READINESS-2026-12-19.md).
 
 You need a private Discord test server you can manage, a computer that stays awake and online, and an eligible API account. This guide uses one channel and one operator. You can follow this guide without editing Python code, using Git, renting a server or installing Docker. New-account signup and a live first reply on this exact preview still need independent verification.
 
@@ -15,27 +15,29 @@ You need a private Discord test server you can manage, a computer that stays awa
 
 ## 2. Install in an empty folder
 
-On Windows, get [Python](https://www.python.org/downloads/windows/) with Tk. With the current [Python Install Manager](https://docs.python.org/3/using/windows.html), use `py install 3.12` if the runtime is missing. In PowerShell, run `py -3.12 --version` and `py -3.12 -m tkinter`. Check for Python 3.12 and close the Tk demo window. Use a new folder outside version control and cloud sync. Run one line at a time and stop on any error. Keep the full `#sha256=` fragment. If the archive hash changes, stop and check the project instructions.
+On Windows, get [Python](https://www.python.org/downloads/windows/) with Tk. Use a maintained, patched build of Python 3.11 or later before connecting real accounts. The examples show the 3.12 series used offline. Substitute your chosen version throughout, including `py install 3.12` with the [Python Install Manager](https://docs.python.org/3/using/windows.html) if needed. Updating pip does not update Python. In PowerShell, run `py -3.12 --version` and `py -3.12 -m tkinter`. Check for your chosen version and close the Tk demo window. Use a new folder outside version control and cloud sync. Run one line at a time and stop on any error. The first pip command updates older installers inside this virtual environment. Keep the full `#sha256=` fragment. If the archive hash changes, stop and check the project instructions.
 
 ```powershell
 Set-Location -LiteralPath $HOME
 New-Item -ItemType Directory -Path MenaFirst -ErrorAction Stop
 Set-Location -LiteralPath MenaFirst
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install "https://github.com/HaruLerrz/BotMenagerie/archive/3192b6daca93a7be9c1ac4d258e6481fe2aaaeea.zip#sha256=196585b84bd689e9ee9a3dd513a3f149896cd5cd170c00c1902d008b0d2a89dd"
+.\.venv\Scripts\python.exe -m pip install --only-binary=:all: "pip>=26.3.1"
+.\.venv\Scripts\python.exe -m pip install "https://github.com/HaruLerrz/BotMenagerie/archive/3a1c680d6db627a2a52bd946f7fb18439763fc05.zip#sha256=41a4b5fa6fffe514307bce639160cf0929b71617ff496e3d015261d1dd64e56d"
 .\.venv\Scripts\python.exe -m pip show botmenagerie
 .\.venv\Scripts\botmenagerie.exe init --apply
 Get-ChildItem -Force -Name
 .\.venv\Scripts\python.exe -m botmenagerie.setup_wizard gui
 ```
 
-On Linux or macOS with Python 3.11+ and Tk, use the following instead. On a headless terminal replace `gui` with `tui`.
+On Linux or macOS with Python 3.11+ and Tk, use the following instead. Some Linux distributions package venv separately, for example as `python3.12-venv` for Python 3.12. On a headless terminal replace `gui` with `tui`.
 
 ```sh
 mkdir -m 700 "$HOME/MenaFirst"
 cd "$HOME/MenaFirst"
 python3 -m venv .venv
-.venv/bin/python -m pip install "https://github.com/HaruLerrz/BotMenagerie/archive/3192b6daca93a7be9c1ac4d258e6481fe2aaaeea.zip#sha256=196585b84bd689e9ee9a3dd513a3f149896cd5cd170c00c1902d008b0d2a89dd"
+.venv/bin/python -m pip install --only-binary=:all: "pip>=26.3.1"
+.venv/bin/python -m pip install "https://github.com/HaruLerrz/BotMenagerie/archive/3a1c680d6db627a2a52bd946f7fb18439763fc05.zip#sha256=41a4b5fa6fffe514307bce639160cf0929b71617ff496e3d015261d1dd64e56d"
 .venv/bin/python -m pip show botmenagerie
 .venv/bin/botmenagerie init --apply
 .venv/bin/python -m botmenagerie.setup_wizard gui

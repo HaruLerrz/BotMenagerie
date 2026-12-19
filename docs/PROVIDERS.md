@@ -1,10 +1,12 @@
 # Provider adapters / API 供應商
 
-The items below describe **v0.2.0.dev7 development adapter implementations**, not live integration certification. The base protocols were checked against official documentation on 2026-12-14; model-specific restrictions and the actual availability of regions/models remain to be tested by operators. The `onemin` adapter has a mock-tested remote asset/Unified-search path. The four other native API families now have opt-in inline PNG/JPEG/WebP/PDF request encoding and mock-tested format/size checks. Local text/XLSX extraction works across text adapters. 1min.AI additionally supports opt-in text SSE and allowlisted calculator/current-time/model-requested search tools. Other native tool/streaming and audio implementations remain future work.
+**Public Preview 0.2.0.dev12** provides 13 configuration choices across four text API families. The table describes the implemented adapter and offline coverage. See [dated evidence](READINESS-2026-12-19.md) for the exact tested builds. Test account eligibility, model access, authentication and costs separately before use.
+
+13 個選項代表程式可設定的路徑。表中的 mock 使用合成回應。只有下述限定組合有本輪採認的真實網址案例。其餘模型、區域、帳務與進階功能仍需個別驗證。
 
 | Service / 服務 | `PROVIDER` | Transport / 方式 | Configuration / 設定 | Status / 狀態 |
 | --- | --- | --- | --- | --- |
-| 1min.AI | `onemin` | OpenAI-compatible `/chat/completions` | `API_KEY`, `MODEL` | Text plus asset upload / Unified API web / YouTube attempt mock-tested; live upstream and billing pending |
+| 1min.AI | `onemin` | Chat Completions plus optional Unified and asset endpoints | `API_KEY`, `MODEL` | Offline adapters and limited earlier live link cases below. Remote uploads, search, YouTube and billing still need separate checks |
 | OpenAI | `openai` | Chat Completions | `API_KEY`, `MODEL` | Text adapter mock-tested |
 | Azure AI Foundry / Azure OpenAI | `azure` | Foundry/OpenAI v1 Chat Completions | `BASE_URL` to `/openai/v1`, API key, **deployment name** as `MODEL` | Text adapter mock-tested |
 | AWS / Amazon Bedrock | `bedrock` | Boto3 `bedrock-runtime.converse` | `AWS_REGION`, model ID, AWS credential chain, `[bedrock]` extra | Mock client tested; live IAM pending |
@@ -18,16 +20,25 @@ The items below describe **v0.2.0.dev7 development adapter implementations**, no
 | LM Studio | `lmstudio` | Local OpenAI-compatible Chat Completions | Loaded model name and optional `BASE_URL` | HTTP mock-tested; local server must already run |
 | Other compatible services | `openai_compatible` | Custom Chat Completions | HTTPS `BASE_URL`, API key if required, model ID | Operator-specified contract; mock-tested |
 
-**Important limitations:**
+## Public links / 網址讀取
 
-1. The OpenAI-compatible adapters use `/chat/completions`, not OpenAI Responses. Some newer models or special endpoints may require different parameters; this is not automatically handled. `max_completion_tokens` is sent to OpenAI/1min/Azure; `max_tokens` to other compatible gateways.
+- **Explicit / 明示**. With `EXTRA_ENABLED=true` and `URL_READ_ENABLED=true`, all rows can use `ask` with `read_links=true`. Supply URLs in the question. The local reader sends at most one text request when it finds a body and none otherwise. No native tool support is needed.
+- **Automatic / 自動**. Only the built-in `onemin` endpoint with `MODEL=qwen3.7-flash`, `ONEMIN_INTERACTIVE_ENABLED=true` and `TOOL_MAX_ROUNDS>0` can offer selection on a mention or reply. The model can decline or select numbered eligible candidates. A second, tool-free call is allowed only with readable content. An unsupported combination gets a local explicit-read hint. Intent can be misclassified.
+- **Limits / 界線**. Link reading defaults to off. Up to 8 URLs per batch (configurable 1–8), 2 concurrent reads, a 12-second budget including queueing and redirects, 1 MiB per response and 1,800 characters per excerpt. Keep attachments, JSON, forced search and YouTube separate. `web=off` disables search independently. See [link behavior and limitations](PUBLIC-LINKS.md).
+- **Evidence / 實測**. [Six earlier cases on the built-in preset](https://github.com/HaruLerrz/BotMenagerie/pull/15#issuecomment-7858930511) used six successful model HTTP requests in total with simulated Discord. They predate the current article extractor. No current live Gateway, universal intent accuracy or charge verification follows from that result.
+
+本機每次獲准的提問計一次，即使取文無正文或上游失敗。明示讀取用 0 或 1 次模型請求，受限自動選取用 1 或 2 次，若更早被本機拒絕則不發送。實際計價以供應商帳務為準。詳見[用量紀錄](USAGE-ACCOUNTING.md)。
+
+## Adapter boundaries / 能力與錯誤
+
+1. Chat Completions adapters use `/chat/completions`. Some models need other protocols or parameters. OpenAI, 1min.AI and Azure receive `max_completion_tokens`. Other compatible endpoints receive `max_tokens`.
 2. Azure Foundry accepts a resource-specific `/openai/v1` URL; a **deployment name** (not necessarily a base model name) goes into `MODEL`.
-3. AWS Bedrock uses regional IAM credentials, not a generic API key. Vertex AI uses Application Default Credentials. A Docker image does not automatically inherit host cloud credentials.
+3. Bedrock reads regional IAM credentials and Vertex AI uses Application Default Credentials. Leave the generic `API_KEY` empty for these profiles. Containers need their own narrowly scoped identity.
 4. `BASE_URL` requires HTTPS by default. Plain HTTP is allowed on loopback for self-hosted providers. To use a Docker host's local Ollama/LM Studio server at `host.docker.internal`, set `ALLOW_INSECURE_HTTP=true` deliberately and **never** transmit internet API credentials over plaintext HTTP.
-5. `onemin` alone uses its additional `/api/assets` and `/api/chat-with-ai` endpoints for supported remote media, search and YouTube URLs. It never fetches URLs supplied by a model. Enabling web search or uploading remote assets may add cost. Automatic web mode uses freshness-keyword routing by default. Compatible models can opt into `ONEMIN_INTERACTIVE_ENABLED=true` and `AUTO_SEARCH_TOOL_ENABLED=true` to request at most one Unified search from the ordinary text route. `web=off` never exposes the web tool. Native tool calling and SSE are model-dependent, not blanket 1min.AI guarantees.
+5. `onemin` alone uses its additional `/api/assets` and `/api/chat-with-ai` endpoints for supported remote media, search and YouTube URLs. It never fetches URLs supplied by a model. Enabling web search or uploading remote assets may add cost. Automatic web mode uses freshness-keyword routing by default. Compatible models can opt into `ONEMIN_INTERACTIVE_ENABLED=true` and `AUTO_SEARCH_TOOL_ENABLED=true` to request at most one Unified search from the ordinary text route. `web=off` blocks the search tool. Public link selection has its own controls. Native tool calling and SSE are model-dependent, not blanket 1min.AI guarantees.
 6. Native inline media is disabled by default; enable only verified MIME formats for the selected model and endpoint as described below. `json_output=true` rejects invalid/duplicate-key objects. For `onemin` Unified mode only, a valid object is returned as-is; otherwise at most one additional JSON-formatting API call is made. It is not schema enforcement or a full semantic guarantee. Search-source metadata is a separate Discord attachment in JSON mode.
 
-## Native inline media (dev4, explicit model profile)
+## Native inline media / 原生附件
 
 | API family | Request format | Supported encoding in this adapter |
 | --- | --- | --- |
@@ -40,7 +51,7 @@ These are request encoders, **not a claim that every compatible endpoint or mode
 
 The native route sends only explicitly attached bytes to the configured provider, with neutral document names, in a single request. It does not upload reusable remote files, fetch URLs, automatically retry, or switch to a text-only fallback. No media bytes are put in local history; the model answer and question remain under the normal bounded history policy. Native media does not imply search/YouTube or function tools. JSON remains prompt + object validation, with incomplete output rejected. The runtime checks exact MIME and byte policy before reserving quota.
 
-## Official documentation checked
+## Official references / 供應商文件
 
 - [OpenAI Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
 - [OpenAI image inputs](https://developers.openai.com/api/docs/guides/images-vision) and [PDF/file inputs](https://developers.openai.com/api/docs/guides/file-inputs)
@@ -59,10 +70,10 @@ Official documentation for compatible gateways should be rechecked against curre
 
 ## Optional 1min.AI interactive route
 
-`ONEMIN_INTERACTIVE_ENABLED=false` is the backward-compatible default. Explicitly enable it only after checking the selected model's SSE and native function-call support. `LOCAL_TOOLS_ENABLED` controls calculator and configured-timezone access; `AUTO_SEARCH_TOOL_ENABLED` controls model-requested search. `TOOL_MAX_ROUNDS` and `TOOL_MAX_CALLS` bound the loop. Local tools cannot run shell commands, arbitrary Python, filesystem operations or network requests. The web tool accepts an empty object and can only escalate to the fixed Unified adapter; it cannot supply arbitrary URLs. All 1min.AI calls share the configured local rolling rate gate, including text requests, tool rounds, uploads, Unified and JSON formatting. A single local quota attempt can therefore involve several provider requests, each potentially billed by the provider. Tool-loop failure, malformed SSE and incomplete JSON are not silently retried. Real upstream credentials were not used for these tests.
+`ONEMIN_INTERACTIVE_ENABLED=false` is the backward-compatible default. Explicitly enable it only after checking the selected model's SSE and native function-call support. `LOCAL_TOOLS_ENABLED` controls calculator and configured-timezone access. `AUTO_SEARCH_TOOL_ENABLED` controls model-requested search. `TOOL_MAX_ROUNDS` and `TOOL_MAX_CALLS` bound the loop. Local tools cannot run shell commands, arbitrary Python, filesystem operations or network requests. The web tool accepts an empty object and can only escalate to the fixed Unified adapter; it cannot supply arbitrary URLs. All 1min.AI calls share the configured local rolling rate gate, including text requests, tool rounds, uploads, Unified and JSON formatting. A single local quota attempt can therefore involve several provider requests, each potentially billed by the provider. Tool-loop failure, malformed SSE and incomplete JSON are not silently retried. These general tool tests used mocks. The live evidence above is confined to the dedicated link route.
 
 ## Extending the adapter contract
 
-Implement `Provider.complete` and `close` for text, and declare `Capabilities` conservatively. `AdvancedProvider` defines the optional media/search route. `InteractiveProvider` defines an optional interactive text route with a progress callback. Set `interactive_text` only when that route is enabled and implemented; `model_requested_search` additionally declares that it can request search. The runtime selects these routes by capabilities, not service name. The administrator search/extra switches and explicit `web=off` still override model-requested search. Claiming an unimplemented route raises an error before the local generation quota is reserved. The bundled 1min.AI adapter derives its interactive capabilities from its own opt-in settings. The native media adapters advertise a `MediaPolicy` (exact MIME allowlist and byte ceilings), which the runtime enforces before quota. A third-party adapter can supply the same policy without adding vendor checks to the runtime. The framework-created Bedrock client uses `total_max_attempts=1` for generation calls; externally injected clients must configure their own retry policy.
+Implement `Provider.complete` and `close` for text, and declare `Capabilities` conservatively. `AdvancedProvider` defines the optional media/search route. `InteractiveProvider` defines an optional interactive text route with a progress callback. Set `interactive_text` only when that route is enabled and implemented; `model_requested_search` additionally declares that it can request search. The runtime selects these routes by capabilities, not service name. The administrator search/extra switches and explicit `web=off` still override model-requested search. Claiming an unimplemented route raises an error before the local generation quota is reserved. The bundled 1min.AI adapter derives its interactive capabilities from its own opt-in settings. The native media adapters advertise a `MediaPolicy` (exact MIME allowlist and byte ceilings), which the runtime enforces before quota. A third-party adapter can supply the same policy without adding vendor checks to the runtime. Automatic link selection also requires the separate `LinkProvider.complete_links` contract and `link_tool` capability. The framework-created Bedrock client uses `total_max_attempts=1` for generation calls; externally injected clients must configure their own retry policy.
 
 For 1min.AI, `ONEMIN_MODEL_CHECK_ENABLED=true` optionally checks the configured model via the authenticated model list at startup. A completed tool-capable text response can receive one native JSON formatting pass if needed; a native JSON failure or truncated response is rejected. Reported usage sums only counters actually returned by the provider.

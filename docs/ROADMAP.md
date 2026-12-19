@@ -1,44 +1,24 @@
-# Roadmap / 各階段驗收
+# Roadmap / 開發與驗收進度
 
-## v0.1.0 — Cross-provider text kernel (this package)
+**0.2.0.dev12 · Public Preview** · [驗收矩陣、版本與待辦 / Evidence and next checks](READINESS-2026-12-19.md)
 
-- [x] Independent source tree and no original repository history.
-- [x] 13 provider choices, four families of text API adapters.
-- [x] Unified capability contract and conservative unsupported-feature reporting.
-- [x] Configurable persona/name/slash group/permissions/quotas/concurrency.
-- [x] Private/public isolation, bounded history, no self-triggering bot loop.
-- [x] JSON object parse/duplicate-key validation on text response.
-- [x] English + Traditional Chinese setup docs, Docker and cloud-VM instructions.
-- [x] Offline tests with fake provider responses.
-- [ ] Real Discord dependency import/runtime smoke test (unavailable in build sandbox).
-- [ ] Real provider token billing/region/model compatibility verification.
-- [ ] Windows/macOS/Linux/ARM64 hardware smoke tests.
-- [ ] Dependency license and third-party packaging audit.
+勾選表示本列所述工作有證據。真實服務、平台與正式發布各自驗收。Checkmarks apply only to the scope named on each line.
 
-## v0.2 — Advanced capability layer (in progress, preview branch)
+## Available in the preview / 已納入預覽
 
-- [x] Mock-tested 1min.AI asset upload + Unified search / YouTube routing, with source evidence separated from JSON; live account tests remain pending.
-- [x] Bounded local attachment ingestion, format signatures, XLSX/text extraction and 1min.AI remote media route, with explicit unsupported-provider errors.
-- [x] Provider-level image/file/web/YouTube flags and independent administrator switches; per-model refinements and other modalities remain pending.
-- [x] Validated JSON object and at-most-one 1min.AI Unified formatter stage; native per-model JSON Schema still pending.
-- [ ] Better cancellation/error reporting, cost/time budget limits and controlled rate gates.
-- [x] Configurable identity, independent guild routes, zero-AI wrong-channel hints and per-source-channel cooldown, plus same-channel reply-to-bot routing; simulated Discord event tests.
-- [x] Opt-in 1min.AI text SSE, bounded calculator/current-time tools and one model-requested search escalation; mock tests only.
-- [x] Configurable runtime limits, environment template and safe opt-in formatting, long-reply splitting/attachment fallback and text truncation labeling.
-- [x] Vendor-independent optional interactive adapter contract and mock-tested capability routing, secret-redacted diagnostic representations and SDK retry hardening.
-- [x] Opt-in native inline PNG/JPEG/WebP/PDF encoding for Chat Completions, Anthropic Messages, Gemini/Vertex and Bedrock; exact media policies and quota preflight. Real model compatibility remains pending.
-- [x] Configurable child-thread authorization and actual-thread history/reset/hint isolation; simulated Discord permission and delivery checks.
-- [x] Default-open designated channels with explicit role/owner-only modes, and bounded explicit reply context with permission/identity checks, raw quote exclusion from local history and mock tests.
-- [x] Optional local prose normalization and canonical terms, Discord table formatting and fence-safe chunks; per-turn capability context, 1min.AI model-list check and bounded tool-mode JSON composition.
-- [ ] Complete functional-parity acceptance, including actual OpenCC and Discord SDK/Gateway behavior and provider/model compatibility. Prioritize this gate before additional scope.
-- [ ] Integration test matrix with permitted real API keys, minimal spend, logged request metadata not sensitive payloads.
+- [x] 公開原始碼、MIT、[繁中入門](GETTING-STARTED.zh-TW.md)與 [English quickstart](QUICKSTART.en.md)。Public repository and bilingual setup guides.
+- [x] [設定精靈](SETUP-PROMPT.md)涵蓋 80 欄、伺服器權限、角色編輯、備份差異與回復。GUI in Traditional Chinese or English, plus terminal and CLI setup.
+- [x] [13 個設定選項](PROVIDERS.md)、四類文字通訊方式與離線測試。Provider adapters, local text and spreadsheet extraction, optional media, JSON validation, search and bounded tools.
+- [x] 身分、角色、頻道與討論串權限，短期記憶及[用量帳本](USAGE-ACCOUNTING.md)。Per-route access, bounded history and local accounting.
+- [x] [公開網址讀取](PUBLIC-LINKS.md)預設關閉。Explicit reads across text adapters, limited automatic selection and earlier live evidence for one preset.
+- [x] Windows 隔離回歸、安裝、OpenCC、本機 SDK 指令註冊及模擬中斷。Offline verification, package and dependency inventory, advisory and privacy review for the dated snapshot.
 
-## v0.3 — Public-release readiness (planned)
+## Still open / 尚待驗收
 
-- [ ] First-run configurator / interactive wizard with validated defaults and no key disclosure.
-- [ ] Multiple personas/commands with explicit access/feature controls.
-- [ ] Local Python 3.11/3.12 verification across Windows, macOS and Linux; Docker/ARM64 smoke tests. GitHub-hosted CI is not the default execution path.
-- [ ] Full documentation, minimal-permission templates, security policy and release license scan.
-- [ ] Create **new** public GitHub repository only after owner's approval and final privacy/security review.
+- [ ] 一組經核准的[真人驗收](READINESS-2026-12-19.md#owner-uat)涵蓋首次回覆、網址與 Windows 生成後退出。Live first response, link delivery and restart.
+- [ ] 其他平台、容器權限與實際服務相容性。macOS, current Linux, ARM64, Docker, cloud hosts and provider-specific costs and limits.
+- [ ] 正式候選重新核對授權、隱私、封裝與支援範圍，取得正式發布核准。Stable release requires a separate decision.
 
-Do not merge future features into the private reference bot by default; BotMenagerie stays a separate project.
+## Future work / 後續設計
+
+Multiple active personas, a native file picker, additional native tools, schema enforcement, broader cancellation controls and hard spending limits remain separate proposals. 目前每個執行個體使用一份啟用中的角色設定。無須先開通所有供應商即可使用預覽版。
