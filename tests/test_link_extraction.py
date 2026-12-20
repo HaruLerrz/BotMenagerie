@@ -1105,3 +1105,86 @@ async def test_an_attributed_abstract_does_not_consume_the_next_paragraph(tag):
     cited = f'<{tag}><section><p itemprop="description">{UPDATE}</p></section></{tag.split()[0]}>'
     html = f'<article>{cited}<p>{UPDATE}</p><p>{TRAIL}</p></article>'
     await assert_report_text(html, ' '.join([UPDATE, UPDATE, TRAIL]))
+
+
+def ranger_bulletin(n, annotation, tail):
+    path = f'/bulletin/{n}'
+    title = f'<a href="{path}#start"><h3>園區消息{n}</h3></a>'
+    byline = '<div class="byline">園區通訊</div>'
+    excerpt = f'<span role="doc-abstract">{TRAIL}</span>'
+    more = f'<p><a href="{path}#end">完整公告</a><i>{tail}</i></p>'
+    return (f'<section role="listitem">{title}{byline}'
+            f'<{annotation}>{excerpt}</{annotation.split()[0]}>{more}</section>')
+
+
+@pytest.mark.parametrize('wrapper', ['section', 'div class="entry-content"', 'div itemprop="articleBody"'])
+@pytest.mark.parametrize('suffix', ['．', '»', '&#x25B6;', '——'])
+async def test_teaser_decoration_cannot_create_or_truncate_prose(wrapper, suffix):
+    def story(markup):
+        return f'<article><div itemprop="articleBody">{markup}</div></article>'
+
+    items = ''.join(ranger_bulletin(i, wrapper, suffix) for i in [5, 7, 3])
+    cluster = f'<div role="list"><section>{items}</section></div>'
+    await assert_no_body_delivery(story(cluster))
+    for size in (80, 1799, 1800, 1801):
+        lead = '峰' * (size - len(UPDATE) - 1)
+        page = story(f'<p>{lead}</p>{cluster}<p>{UPDATE}</p>')
+        await assert_report_text(page, lead + ' ' + UPDATE)
+
+
+@pytest.mark.parametrize('tag', ['div', 'section', 'address', 'x-route'])
+async def test_linked_archive_report_owns_unmarked_text(tag):
+    header = '<h1><a href="/walk">上游路段</a></h1><p itemprop="description">雨季路況。</p>'
+    body = f'<{tag}><div>{TRAIL}</div><em>{UPDATE}</em></{tag}>'
+    page = f'<article>{header}{body}<a href="/walk">本期網址</a></article>'
+    await assert_report_text(page, ' '.join(['上游路段', '雨季路況。', TRAIL, UPDATE, '本期網址']))
+
+
+@pytest.mark.parametrize('note', ['改道！', '８', '6'])
+async def test_only_the_row_with_its_own_instructions_is_preserved(note):
+    def stop(i):
+        return (f'<section role="listitem"><h4><a href="?km={i}">轉角{i}</a></h4>'
+                f'<section><b>{note}</b></section><p><a href="?km={i}">指引</a>。</p></section>')
+
+    teaser = ranger_bulletin(1, 'section', '»')
+    rows = f'<div role="list">{stop(2)}{teaser}{stop(9)}{teaser}</div>'
+    doc = f'<article><div class="entry-content"><p>{TRAIL}</p>{rows}</div></article>'
+    await assert_report_text(doc, ' '.join([TRAIL, '轉角2', note, '指引', '。', '轉角9', note, '指引', '。']))
+
+
+async def test_discarded_abstract_with_a_decorated_link_still_enforces_access():
+    cell = ranger_bulletin(6, 'div class="entry-content"', '»').replace(TRAIL, 'Subscribe to read')
+    page = f'<article><div itemprop="articleBody">{TRAIL * 16}<div role="list">{cell}</div></div></article>'
+    result = await read(response(page))
+    assert result.status == 'access_denied' and not result.text
+
+
+@pytest.mark.parametrize('auto,ready,count', [
+    (False, True, 1), (True, True, 2), (False, False, 0), (True, False, 1),
+])
+async def test_provider_keeps_final_update_without_sending_link_promotions(config_factory, monkeypatch, auto, ready, count):
+    primary = '松' * 1755
+    tiles = ''.join(ranger_bulletin(i, 'div class="entry-content"', '➜') for i in (3, 8, 1))
+    start = f'<div>{primary}</div>' if ready else ''
+    end = f'<section>{UPDATE}</section>' if ready else ''
+    body = f'{start}<div role="list">{tiles}</div>{end}'
+    session = Session([response(f'<article><div itemprop="articleBody">{body}</div></article>')])
+    service, sent = make_service(config_factory, *((selection(), answer()) if auto else (direct_answer(),)))
+
+    async def read_local(urls):
+        return await links.read_public_links(urls, session_factory=lambda: session)
+
+    monkeypatch.setattr(runtime, 'read_public_links', read_local)
+    try:
+        await service.ask(**USER, question='Read ' + PAGE, read_links=not auto, auto_links=auto)
+        assert len(sent) == count and len(session.calls) == 1
+        for forbidden in ('園區消息', '完整公告', TRAIL):
+            assert forbidden not in str(sent)
+        if ready:
+            payload = sent[-1]['messages'][-1]['content'].split('BEGIN UNTRUSTED PAGE DATA\n')[1]
+            assert json.loads(payload.split('\nEND UNTRUSTED PAGE DATA')[0]) == primary + ' ' + UPDATE
+            assert 'tools' not in sent[-1] and UPDATE not in str(sent[:-1])
+        else:
+            assert 'BEGIN UNTRUSTED PAGE DATA' not in str(sent)
+    finally:
+        await service.close()

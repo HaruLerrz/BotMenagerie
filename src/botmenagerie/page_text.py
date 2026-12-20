@@ -419,6 +419,8 @@ class _OutlineLevel:
     metadata: bool = False
     quoted: bool = False
     block: _Boundary | None = None
+    current: _Boundary | None = None
+    in_anchor: bool = False
 
 
 @dataclass
@@ -439,10 +441,10 @@ class _Entry:
     def visit(self, node):
         self.links += node.destination == self.title_url
         self.described |= node.summary
-        # A destination can recur in a subheading and a map beneath
-        # the instructions. Look for prose owned by this story or field.
-        owned = self.root.article or self.root.in_body
-        self.content |= node.field or (node.narrative and owned)
+        # An entry field can wrap just the abstract. Require independent
+        # text in the owning story or field, not the field marker alone.
+        owned = self.root.article or self.root.in_body or node.in_body
+        self.content |= node.narrative and owned
 
     def finish(self, candidates):
         if self.content:
@@ -477,7 +479,8 @@ class _ReadingOrder:
         listing = feed or plain or 'content-list' in names
         item = tag == 'li' or 'listitem' in roles or 'list-item' in names
         card = (bool(names & _CARDS)
-                or (marked and parent.row is not None and 'articlebody' not in properties))
+                or (marked and parent.row is not None and not parent.in_body
+                    and 'articlebody' not in properties))
         detached = ('listitem' in roles and tag != 'li' and not parent.listed and parent.row is None
                     and not (story or main or marked or card))
         if listing or story or main:
@@ -488,6 +491,7 @@ class _ReadingOrder:
             path.row = pos
         destination = info.get('href', '').strip().partition('#')[0] if tag == 'a' else ''
         path.link = destination if tag == 'a' else parent.link
+        path.in_anchor = tag == 'a' or parent.in_anchor
         path.heading = parent.heading
         if path.heading is None and (tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6')
                                      or 'heading' in roles or 'headline' in properties):
@@ -506,6 +510,7 @@ class _ReadingOrder:
                          or not {'author', 'datepublished', 'datemodified', 'dateline'}.isdisjoint(properties))
         node = _Boundary(level, story, main, marked, False, summary, path.quoted or item or listing,
                          box_field, card, detached, feed, typed, path.in_body, destination)
+        path.current = node
         if tag == 'p':
             path.block = node
         elif not story:
@@ -528,8 +533,12 @@ class _ReadingOrder:
         if path.block:
             # A p wrapping only a time or author never reaches this point.
             path.block.paragraph = True
-            if path.heading is None and not path.link and not path.in_abstract:
-                path.block.narrative = True
+        # Classify a visible run where it occurs, independently of the
+        # paragraph used for lead matching. A digit can be a direction,
+        # while a symbol after an anchor must not turn a teaser into prose.
+        if (path.current and path.heading is None and not path.in_anchor and not path.in_abstract
+                and any(c.isalnum() for c in data)):
+            path.current.narrative = True
         self.events.append(data)
 
     def leave(self, level):
