@@ -826,3 +826,157 @@ async def test_gate_and_json_ld_precedence_with_a_repeated_intro():
     assert selected.source == 'json-ld' and selected.text == BODY
     denied = await read(response(ld + visible.replace(lead, 'Sign in to continue')))
     assert denied.status == 'access_denied' and not denied.text
+
+
+async def assert_no_body_delivery(markup):
+    result = await read(response(markup))
+    data, ok = links.link_report((result,), indices=(1,))
+    assert result.status == 'metadata_only' and not result.text and not result.truncated
+    assert not ok and 'BEGIN UNTRUSTED PAGE DATA' not in data
+
+
+@pytest.mark.parametrize('prop', ['description', 'abstract', 'abstract keywords'])
+@pytest.mark.parametrize('length', [47, 79, 80])
+async def test_opening_copy_cannot_reenter_via_a_short_child(prop, length):
+    intro = '堰' * length
+    page = f'<article><p itemprop="{prop}">{intro}</p><p>{intro}</p></article>'
+    for html in [page, '<main>' + page + '</main>']:
+        if length < 80:
+            await assert_no_body_delivery(html)
+        else:
+            await assert_report_text(html, intro)
+
+
+@pytest.mark.parametrize('n', [1694, 1799, 1800, 1801])
+async def test_structured_abstract_preserves_the_last_update(n):
+    intro = '溪' * 181
+    main = '渡' * (n - len(UPDATE) - len(intro) - 2)
+    html = (f'<article itemscope itemtype="https://schema.org/NewsArticle">'
+            f'<section itemprop="abstract">{intro}</section>'
+            f'<section itemprop="articleBody"><div><p>{intro}</p><p>{main}</p></div>'
+            f'<p>{UPDATE}</p></section></article>')
+    await assert_report_text(html, ' '.join([intro, main, UPDATE]))
+
+
+@pytest.mark.parametrize('prop', ['abstract', 'description'])
+@pytest.mark.parametrize('quote', ['blockquote', 'div role="blockquote"', 'section role="blockquote"'])
+async def test_quotation_roles_protect_a_repeated_lead_and_attribution(prop, quote):
+    intro = TRAIL[:52]
+    markup = (f'<article><div itemprop="{prop}">{intro}</div>'
+              f'<{quote}><p>{intro}</p><cite>巡守員</cite></{quote.split()[0]}>'
+              f'<p>{TRAIL}</p></article>')
+    await assert_report_text(markup, ' '.join((intro, intro, '巡守員', TRAIL)))
+
+
+@pytest.mark.parametrize('parent,element', [
+    ('ul class="content-list"', 'li'), ('ol role="list"', 'li role="listitem"'),
+    ('section role="list"', 'div class="listItem" itemprop="articleBody"'),
+    ('div', 'div class="list-item" itemprop="articleBody"'),
+    ('section class="content__list"', 'div role="listitem"'),
+])
+async def test_styled_directions_can_contain_distinct_map_links(parent, element):
+    steps = [UPDATE, '沿線另有照明。']
+    items = ''.join(f'<{element}><a href="/trail/{n}">{step}</a></{element.split()[0]}>'
+                    for n, step in enumerate(steps))
+    markup = f'<article><p>{TRAIL}</p><{parent}>{items}</{parent.split()[0]}><p>步道處。</p></article>'
+    await assert_report_text(markup, ' '.join([TRAIL, *steps, '步道處。']))
+
+
+@pytest.mark.parametrize('container', ['section role="list"', 'div role="feed"', 'ol class="content-list"'])
+@pytest.mark.parametrize('entry', ['div class="list-item"', 'li', 'section role="listitem"'])
+@pytest.mark.parametrize('depth', [0, 3])
+async def test_a_grid_of_linked_headlines_is_not_a_competing_story(container, entry, depth):
+    rows = []
+    for n in range(11):
+        title = f'東岸第{n}座小橋竣工，橋梁維護紀錄和使用時間。'
+        headline = (f'<h4><a href="/story/{n}">{title}</a></h4>' if n % 2
+                    else f'<a href="/story/{n}"><h2>{title}</h2></a>')
+        rows.append(f'<{entry}>{headline}<p>附地圖與施工摘要。</p></{entry.split()[0]}>')
+    cards = ''.join(rows)
+    for _ in range(depth):
+        cards = f'<div class="tiles">{cards}</div>'
+    grid = f'<{container}>{cards}</{container.split()[0]}>'
+    await assert_no_body_delivery(f'<main>{grid}</main>')
+    single = TRAIL[:104]
+    article = f'<article><p>{single}</p><p>{UPDATE}</p></article>'
+    for content in [article + grid, grid + article]:
+        await assert_report_text(f'<main>{content}</main>', single + ' ' + UPDATE)
+    await assert_report_text(f'<article><p>{single}</p>{grid}<p>{UPDATE}</p></article>', single + ' ' + UPDATE)
+
+
+@pytest.mark.parametrize('marker', ['abstract', 'description'])
+async def test_one_field_can_hold_both_the_abstract_and_the_body(marker):
+    lead = TRAIL[:51]
+    opening = f'<div itemprop="{marker}">{lead}</div>'
+    copy = f'<p>{lead}</p>'
+    body = f'<section itemprop="articleBody">{opening}{copy}</section>'
+    await assert_no_body_delivery('<article>' + body + '</article>')
+    for separator, n in [('', 1), ('<div role="article">另一則。</div>', 2)]:
+        sections = f'<div class="story-body">{opening}{separator}{copy}<p>{TRAIL}</p></div>'
+        await assert_report_text(f'<article>{sections}</article>', ' '.join([lead] * n + [TRAIL]))
+
+
+async def test_preserve_local_directions_among_linked_previews():
+    def news(number):
+        title = f'<a href="/brief/{number}"><h4>氣象簡報第{number}期。</h4></a>'
+        return f'<section><div>{title}</div><p>最新降雨量及趨勢。</p></section>'
+    start = '<div><h3>接駁車在<a href="/east">東門</a></h3></div>'
+    end = '<div><h3>回程改由<a href="/west">西門</a></h3></div>'
+    rows = news(3) + start + news(2) + end + news(1)
+    html = f'<article><p>{TRAIL}</p><section role="list"><div>{rows}</div></section></article>'
+    await assert_report_text(html, TRAIL + ' 接駁車在 東門 回程改由 西門')
+
+
+@pytest.mark.parametrize('style', ['article-list', 'content-list', 'post-list'])
+async def test_a_styled_list_is_not_necessarily_an_index(style):
+    steps = ('<li><span itemprop="articleBody"><a href="/track">轉入木棧道。</a></span></li>'
+             '<li><a href="/station">車站即在左側。</a></li>')
+    doc = f'<article><p>{TRAIL}</p><ul class="{style}">{steps}</ul></article>'
+    await assert_report_text(doc, TRAIL + ' 轉入木棧道。 車站即在左側。')
+
+
+async def test_eligible_story_in_a_feed_is_not_pooled_with_its_neighbours():
+    card = '<article><p>溪水消息。</p></article>'
+    items = f'<div>{card}<article><p>{TRAIL}</p></article>{card}</div>'
+    await assert_report_text(f'<main><section role="feed">{items}</section></main>', TRAIL)
+
+
+async def test_late_access_gate_inside_an_index_is_still_checked():
+    entries = ''.join(f'<section class="list-item"><h2><a href="/report/{i}">詳情{i}。</a></h2>'
+                      f'<div class="entry-body">Please log in</div></section>' for i in range(2))
+    gate = f'<main><article>{TRAIL * 12}</article><div role="list">{entries}</div></main>'
+    result = await read(response(gate))
+    assert result.status == 'access_denied' and not result.text
+
+
+@pytest.mark.parametrize('tool,has_body,count', [
+    (False, True, 1), (False, False, 0), (True, True, 2), (True, False, 1),
+])
+async def test_adapter_receives_one_abstract_and_no_index(config_factory, monkeypatch, tool, has_body, count):
+    intro = '谷' * (183 if has_body else 47)
+    article_body = ('坡' * 1510) if has_body else ''
+    ending = f'<ul class="content-list"><li>{UPDATE}</li></ul>' if has_body else ''
+    story = (f'<article><p itemprop="abstract">{intro}</p><section class="article-body">'
+             f'<p>{intro}</p><p>{article_body}</p>{ending}</section></article>')
+    news = ''.join(f'<div class="list-item"><h3><a href="/brief/{i}">其他公園參訪提示{i}</a></h3>'
+                   f'<p>另頁訊息。</p></div>' for i in range(24))
+    session = Session([response(f'<main>{story}<div role="list">{news}</div></main>')])
+
+    async def fetch_local(urls):
+        assert urls == (PAGE,)
+        return await links.read_public_links(urls, session_factory=lambda: session)
+
+    service, sent = make_service(config_factory, *((selection(), answer()) if tool else (direct_answer(),)))
+    monkeypatch.setattr(runtime, 'read_public_links', fetch_local)
+    try:
+        await service.ask(**USER, question='Read ' + PAGE, read_links=not tool, auto_links=tool)
+        assert len(session.calls) == 1 and len(sent) == count
+        assert '另頁訊息' not in str(sent) and '其他公園' not in str(sent)
+        if has_body:
+            payload = sent[-1]['messages'][-1]['content'].split('BEGIN UNTRUSTED PAGE DATA\n')[1]
+            assert json.loads(payload.split('\nEND UNTRUSTED PAGE DATA')[0]) == ' '.join((intro, article_body, UPDATE))
+            assert 'tools' not in sent[-1] and UPDATE not in str(sent[:-1])
+        else:
+            assert intro not in str(sent) and 'BEGIN UNTRUSTED PAGE DATA' not in str(sent)
+    finally:
+        await service.close()

@@ -38,7 +38,7 @@ _PARTS = frozenset(
     'primary secondary inner outer body holder holders module modules column columns thread threads feed feeds '
     'group groups slider sliders carousel carousels'.split())
 _CARDS = {'card', 'news-card', 'article-card', 'post-card', 'story-card', 'teaser', 'preview-card'}
-_COLLECTIONS = {'feed', 'card-grid', 'cards', 'content-list', 'article-list', 'news-list', 'post-list', 'story-list'}
+_COLLECTIONS = {'feed', 'card-grid', 'cards', 'article-list', 'news-list', 'post-list', 'story-list'}
 _BODY_FIELDS = {'article-body', 'article-content', 'entry-body', 'entry-content',
                 'post-content', 'post-body', 'story-body', 'story-content', 'main-content'}
 _ACCESS_LABELS = {'pay-wall', 'login-required', 'requires-login', 'members-only',
@@ -247,13 +247,13 @@ class _Description:
         self.paragraph = _Buffer()
         self.snapshot = None
 
-    def start(self, tag, depth, marked):
+    def start(self, node):
         if self.snapshot is None:
             return True
-        if tag in ('blockquote', 'q', 'pre', 'figure', 'li'):
+        if node.quoted:
             return False
-        if (marked and not self.depth) or (tag == 'p' and not self.paragraph.value):
-            self.depth = depth
+        if (node.field and not self.depth) or (node.paragraph and not self.paragraph.value):
+            self.depth = node.depth
         return True
 
     def append(self, data):
@@ -265,19 +265,19 @@ class _Description:
             return False  # An intervening passage breaks adjacency.
         return True
 
-    def finish(self, depth, flow):
+    def finish(self, depth, section):
         if self.depth != depth:
             return False
         if self.snapshot is None:
             if not self.summary.value or len(self.summary.value) == _SAMPLE:
                 return True
-            self.snapshot = flow.value
+            self.snapshot = section.text.value, section.plain.value, section.short.value
             self.depth = 0
             return False
         if self.paragraph.value == self.summary.value:
             # Only the immediately adjacent duplicate may be removed. Doing
             # this here leaves the remaining budget available for the tail.
-            flow.value = self.snapshot
+            section.text.value, section.plain.value, section.short.value = self.snapshot
         return True
 
 
@@ -378,6 +378,116 @@ class _Section:
         return self.text.value
 
 
+@dataclass
+class _Boundary:
+    depth: int
+    article: bool
+    main: bool
+    field: bool
+    paragraph: bool
+    summary: bool
+    quoted: bool
+    entry_box: bool
+    card: bool
+    detached: bool
+    feed: bool
+    index: bool = False
+
+
+@dataclass
+class _OutlineLevel:
+    depth: int
+    scope: int
+    listed: bool = False
+    row: int | None = None
+    link: str = ''
+    heading: int | None = None
+
+
+class _ReadingOrder:
+    """Keep a flat sequence of visible boundaries during the one HTML parse.
+
+    A grid might wrap the entire list or just the caption of a single
+    preview. A box enclosing one linked headline can expand that headline's
+    range, but a box shared with another headline cannot.
+    """
+    def __init__(self):
+        self.events = []
+        self.path = [_OutlineLevel(0, -1)]
+        self.headings = {}
+        self.groups = {}
+        self.boxes = {}
+
+    def enter(self, level, tag, info, names, roles, properties, story, main, marked):
+        parent = self.path[-1]
+        pos = len(self.events)
+        plain = tag in ('ol', 'ul', 'dl') or 'list' in roles
+        feed = 'feed' in roles or (not plain and bool(names & _COLLECTIONS))
+        listing = feed or plain or 'content-list' in names
+        item = tag == 'li' or 'listitem' in roles or 'list-item' in names
+        card = (bool(names & _CARDS)
+                or (marked and parent.row is not None and 'articlebody' not in properties))
+        detached = ('listitem' in roles and tag != 'li' and not parent.listed and parent.row is None
+                    and not (story or main or marked or card))
+        if listing or story or main:
+            path = _OutlineLevel(level, pos, listing)
+        else:
+            path = _OutlineLevel(level, parent.scope, parent.listed, parent.row)
+        if item or card:
+            path.row = pos
+        path.link = info.get('href', '').strip().partition('#')[0] if tag == 'a' else parent.link
+        path.heading = parent.heading
+        if path.heading is None and (tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6')
+                                     or 'heading' in roles or 'headline' in properties):
+            path.heading = pos
+        if path.listed and path.row is None and path.heading is None and tag in ('div', 'section'):
+            self.boxes[level] = (pos, len(self.groups.get(path.scope, ())))
+        self.path.append(path)
+        quote = (tag in ('blockquote', 'q', 'pre', 'figure') or 'blockquote' in roles or item or listing)
+        summary = 'abstract' in properties or 'description' in properties or 'doc-abstract' in roles
+        box_field = (tag == 'div' and bool(names & {'entry-content', 'entry-body'})
+                     and 'articlebody' not in properties)
+        self.events.append(_Boundary(level, story, main, marked, tag == 'p', summary,
+                                     quote, box_field, card, detached, feed))
+
+    def text(self, data):
+        if not data.strip():
+            return
+        path = self.path[-1]
+        if path.heading is not None:
+            # Require a link covering the heading, not a reference beside it.
+            previous = self.headings.setdefault(path.heading, path.link)
+            if previous != path.link:
+                self.headings[path.heading] = ''
+        self.events.append(data)
+
+    def leave(self, level):
+        if self.path[-1].depth != level:
+            return
+        path = self.path.pop()
+        if path.heading is not None and self.events[path.heading].depth == level:
+            link = self.headings.pop(path.heading, '')
+            if link:
+                self.groups.setdefault(path.scope, []).append((path.row, link, path.row is not None))
+        if level in self.boxes:
+            start, before = self.boxes.pop(level)
+            titles = self.groups.get(path.scope, ())
+            if len(titles) == before + 1 and not titles[-1][2]:
+                titles[-1] = (start, titles[-1][1], False)
+        self.events.append(level)
+
+    def __iter__(self):
+        for titles in self.groups.values():
+            rows = {}
+            for start, target, _ in titles:
+                if start is not None:
+                    rows.setdefault(start, target)
+            if len(set(rows.values())) > 1:
+                for start in rows:
+                    self.events[start].index = True
+        return iter(self.events)
+
+
 class _Document(HTMLParser):
     def __init__(self, url):
         super().__init__(convert_charrefs=True)
@@ -389,7 +499,7 @@ class _Document(HTMLParser):
         self.best = {'article': '', 'html': '', 'main': ''}
         self.script_gate = self.hidden_primary = False
         self.sections = []
-        self.lists = []
+        self.order = _ReadingOrder()
         self.stack = []
         self.omitted = None
         self.in_title = None
@@ -449,39 +559,66 @@ class _Document(HTMLParser):
         elif tag == 'title':
             self.in_title = level
         elif not root:
-            parent = self._current()
-            # Plain list text may be part of the story. Only split explicit
-            # collection entries or a separate body inside a list item.
-            entry = bool(self.lists and self.lists[-1] == (level - 1, 'feed'))
-            context = self.lists[-1][1] if self.lists else ''
-            detached = ('listitem' in roles and tag != 'li' and not context and not primary
-                        and not names & _CARDS)
-            if names & _COLLECTIONS or 'feed' in roles:
-                self.lists.append((level, 'feed'))
-            elif tag in ('ul', 'ol', 'dl') or 'list' in roles:
-                self.lists.append((level, 'list'))
-            elif tag == 'li' or 'listitem' in roles or 'list-item' in names:
-                self.lists.append((level, 'item'))
-            listed = bool(self.lists and self.lists[-1][0] > parent.depth
-                          and self.lists[-1][1] in ('feed', 'item'))
-            card = entry or detached or bool(names & _CARDS)
-            standalone = marked and (parent is self.page or listed)
-            if story or card or standalone or (main and parent is self.page):
-                kind = 'article' if story else 'main' if main else 'html'
-                self.sections.append(_Section(level, kind, card or listed or parent.card, detached))
-            section = self._current()
-            if section.description:
-                if not section.description.start(tag, level, marked):
-                    section.description = None
-            elif (section.kind == 'article' and not section.fields and not section.field_depth
-                  and not section.prose and 'description' in properties):
-                section.description = _Description(level)
-            if marked:
-                entry_box = (tag == 'div' and bool(names & {'entry-content', 'entry-body'})
-                             and 'articlebody' not in properties)
-                section.start_field(level, entry_box)
-            if tag == 'p' and (section.kind == 'article' or section.field_depth in (0, level)):
-                section.prose = True
+            self.order.enter(level, tag, info, names, roles, properties, story, main, marked)
+
+    def _read_sections(self):
+        for item in self.order:
+            if isinstance(item, str):
+                self._current().append(item)
+            elif isinstance(item, int):
+                self._finish_section(item)
+            else:
+                self._start_section(item)
+
+    def _start_section(self, node):
+        parent = self._current()
+        level = node.depth
+        if node.article and parent.description:
+            parent.description = None
+        if (node.index or node.feed or node.article or node.card or node.detached
+                or ((node.field or node.main) and parent is self.page)):
+            kind = 'article' if node.article else 'main' if node.main else 'html'
+            if node.index or parent.kind == 'index':
+                kind = 'index'
+            elif node.feed or (parent.kind == 'feed' and not node.article):
+                kind = 'feed'
+            secondary = node.card or node.detached or parent.card or parent.kind == 'feed'
+            self.sections.append(_Section(level, kind, secondary, node.detached))
+        section = self._current()
+        if section.description:
+            if not section.description.start(node):
+                section.description = None
+        elif (section.kind == 'article' and not section.fields
+              and not section.prose and node.summary and not node.quoted):
+            section.description = _Description(level)
+        if node.field:
+            section.start_field(level, node.entry_box)
+        if node.paragraph and (section.kind == 'article' or section.field_depth in (0, level)):
+            section.prose = True
+
+    def _finish_section(self, level):
+        section = self._current()
+        if section.description and section.description.finish(level, section):
+            section.description = None
+        if section.field_depth == level:
+            self._check_notice(section.finish_field())
+        if section.depth != level:
+            return
+        self.sections.pop()
+        text = section.excerpt()
+        self._check_notice(text)
+        if section.fields:
+            self._check_notice(section.plain.value)
+        # Never add the feed to a parent's short-child fallback. The normal
+        # access checks above still apply to these discarded regions.
+        if section.kind in ('index', 'feed'):
+            return
+        if section.card:
+            if len(text) > len(self.card):
+                self.card = text
+        elif len(text) > len(self.best[section.kind]):
+            self.best[section.kind] = text
+        self._current().include(section, text)
 
     def _check_notice(self, text):
         # Even a short or displaced field can contain an access restriction.
@@ -501,25 +638,7 @@ class _Document(HTMLParser):
                 self.structured = False
             if self.in_title == level:
                 self.in_title = None
-            if self.lists and self.lists[-1][0] == level:
-                self.lists.pop()
-            section = self._current()
-            if section.description and section.description.finish(level, section.text):
-                section.description = None
-            if section.field_depth == level:
-                self._check_notice(section.finish_field())
-            if section.depth == level:
-                self.sections.pop()
-                text = section.excerpt()
-                self._check_notice(text)
-                if section.fields:
-                    self._check_notice(section.plain.value)
-                if section.card:
-                    if len(text) > len(self.card):
-                        self.card = text
-                elif len(text) > len(self.best[section.kind]):
-                    self.best[section.kind] = text
-                self._current().include(section, text)
+            self.order.leave(level)
             if closed == tag:
                 break
 
@@ -533,9 +652,7 @@ class _Document(HTMLParser):
             self.title.append(data)
         else:
             self.visible.append(data)
-            # Keep a bounded prefix per region. Do not join distinct article
-            # cards into a synthetic body or let a long preamble use this budget.
-            self._current().append(data)
+            self.order.text(data)
             if _PAYWALL.search(data):
                 self.denied = True
 
@@ -556,6 +673,7 @@ class _Document(HTMLParser):
     def result(self):
         while self.stack:
             self.handle_endtag(self.stack[-1])
+        self._read_sections()
         title, visible, articles = self.title.value, self.visible.value, self.articles
         if (self.denied or articles.denied or _LOGIN.search(title) or _PAYWALL.search(title)
                 or _LOGIN.search(visible[:240]) or _PAYWALL.search(visible)):
