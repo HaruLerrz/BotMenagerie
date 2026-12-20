@@ -2,7 +2,7 @@
 
 **[Start with your first private reply](QUICKSTART.en.md)** · [繁中教學](GETTING-STARTED.zh-TW.md)
 
-BotMenagerie 0.2.0.dev12 is a Public Preview. The [quickstart](QUICKSTART.en.md) pins the tested program commit `3a1c680` because the version alone is ambiguous. See [readiness and remaining checks](READINESS-2026-12-19.md) and the [roadmap](ROADMAP.md). Windows offline regression passed. New-account use, additional platforms and a stable release still need approval.
+**0.2.0 is an unpublished release candidate.** The [quickstart](QUICKSTART.en.md) uses the [verified program commit](https://github.com/HaruLerrz/BotMenagerie/tree/82532fe8f84bed8ec131d56ea619717edd8c1513). Already set up? [Upgrade, reinstall or roll back on Windows](WINDOWS-UPDATE.md#english) without initializing your profile again. Open the [wizard](SETUP-PROMPT.md) from your data folder. See [candidate checks](release-0.2.0/README.md), [earlier evidence](READINESS-2026-12-19.md) and the [roadmap](ROADMAP.md). Live first use with new accounts and publication still need approval.
 
 ## Setup
 

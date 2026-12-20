@@ -1,6 +1,6 @@
 # Configuration and local testing / 設定與本機測試
 
-[GUI, TUI and CLI](SETUP-PROMPT.md) share **80 fields** in 0.2.0.dev12, including the Docker build setting and two public link controls. Use the [tested source](QUICKSTART.en.md) for a fresh profile.
+[GUI, TUI and CLI](SETUP-PROMPT.md) share **80 fields** in the 0.2.0 candidate, including the Docker build setting and two public link controls. Use the [tested source](QUICKSTART.en.md) for a fresh profile.
 
 共用精靈有 80 欄。`UI_LOCALE` 控制桌面與 Bot 介面，預設 `zh-TW`，可選 `en`。終端導引使用英文。模型回覆的 OpenCC 轉換由 `OUTPUT_LOCALE` 另行設定，預設 `none`。
 

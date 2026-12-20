@@ -6,13 +6,18 @@
 
 [English quickstart](docs/QUICKSTART.en.md) · [免費方案、資格與備援](docs/FREE-PROVIDERS.zh-TW.md) · [八個 Discord AI Bot 的使用方式](docs/OSS-COMPARISON.zh-TW.md)
 
-**0.2.0 正式版候選，尚未發布。** 既有公開預覽版仍為開發版。安裝前請核對教學指定的完整提交及 SHA-256，避免載入舊版。若看到 `3a1c680`，那是歷史預覽版教學。保留舊虛擬環境、設定與資料庫，更新時勿重新初始化。[設定與角色檔](docs/SETUP-PROMPT.md) · [歷史驗收矩陣](docs/READINESS-2026-12-19.md) · [前期紀錄](docs/PUBLIC-READINESS-2026-12-17.md)
+**0.2.0 正式版候選，尚未發布。** 教學固定使用 [`82532fe`](https://github.com/HaruLerrz/BotMenagerie/tree/82532fe8f84bed8ec131d56ea619717edd8c1513)，含正文萃取修正及桌面精靈的終端備援提示。兩個較早的 `0.2.0.dev12` 版本內容不同。Windows 已完成隔離安裝與升級，真人新帳號及正式發行仍待核准。
 
-**首次從套件安裝**　在空白設定目錄執行 `botmenagerie init --apply`，建立 `.env` 與 `persona.txt`。若已有 `.env` 就停止，既有角色檔也會保留。接著用 `python -m botmenagerie.setup_wizard gui` 或 `tui` 編輯 80 欄設定。桌面介面預設繁中，可切換英文。儲存後執行 `botmenagerie check`。`organize-env` 需要原始碼目錄內的 `.env.example`，套件初始化不會產生它。
+| 你的情況 | 從這裡開始 |
+| --- | --- |
+| 第一次安裝 | 先看[Windows 安裝與啟動精靈](docs/GETTING-STARTED.zh-TW.md#install)。只在空白設定目錄執行一次 `init --apply`，建立 `.env` 和 `persona.txt`。 |
+| 已有設定或需要重裝 | 先停舊程序，照[並存更新與切回](docs/WINDOWS-UPDATE.md)安裝。保留舊環境與用量，不重跑初始化。 |
+| 編輯或救回設定 | 從原設定目錄開啟[精靈、角色與備份](docs/SETUP-PROMPT.md)。GUI 預設繁中，可切英文。TUI 與 CLI 共用 80 欄。儲存後執行 `check`。 |
+| 核對送驗範圍 | [候選來源、雜湊和限制](docs/release-0.2.0/README.md) · [上次驗收](docs/READINESS-2026-12-19.md) · [前期紀錄](docs/PUBLIC-READINESS-2026-12-17.md) |
 
 進階設定與開發文件 · [English overview](docs/README.en.md) | [Provider matrix](docs/PROVIDERS.md) | [Architecture](docs/ARCHITECTURE.md) | [Deployment](docs/DEPLOY.md) | [Roadmap](docs/ROADMAP.md)
 
-> **0.2.0 release candidate, not yet published.** Multiple text providers, opt-in native image/PDF inputs, optional 1min.AI tools and configurable Discord routing are available. Adapter coverage includes mock tests. Live availability, pricing and model support depend on your account and region. The earlier `3a1c680` tutorial targets a development build. Use a separate virtual environment and keep existing data when updating. A full first run with new accounts still needs verification.
+> **0.2.0 release candidate, not yet published.** Start with the [pinned installation](docs/QUICKSTART.en.md#2-install-in-an-empty-folder) or [upgrade an existing Windows profile](docs/WINDOWS-UPDATE.md#english). Provider, optional media and tool availability depend on your account, model and region. See the [offline results and remaining checks](docs/release-0.2.0/README.md).
 
 ## 設計目的
 
