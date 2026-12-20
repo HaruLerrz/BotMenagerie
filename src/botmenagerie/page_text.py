@@ -283,11 +283,12 @@ class _Description:
 
 class _Section:
     """One story or region. A field inside it marks text, not another story."""
-    def __init__(self, depth, kind, card=False, detached=False):
+    def __init__(self, depth, kind, card=False, detached=False, typed=False):
         self.depth = depth
         self.kind = kind
         self.card = card
         self.detached = detached
+        self.typed = typed
         self.pending_item = None
         self.text = _Buffer()
         self.plain = _Buffer()
@@ -321,10 +322,10 @@ class _Section:
     def finish_field(self):
         value = self.field.value
         if value:
-            # Only a series of otherwise identical, consecutively numbered
-            # entry previews is index evidence. Never discard matching prose.
+            # A sequence number alone cannot split a declared story into
+            # previews. Reserve that hint for ambiguous, untyped entry boxes.
             key = None
-            if self.entry_box and len(value) < _MIN_BODY:
+            if self.entry_box and not self.typed and len(value) < _MIN_BODY:
                 match = re.fullmatch(r'(\d+)(\D.*)', value)
                 if match:
                     n, rest = int(match[1]), match[2]
@@ -338,17 +339,24 @@ class _Section:
         self.entry_box = False
         return value
 
-    def append(self, data):
+    def append(self, data, metadata=False):
         if self.pending_item is not None and data.strip():
             self.flush_item()
         self.text.append(data)
-        if self.description and not self.description.append(data):
-            self.description = None
         if self.field is not None:
             self.field.append(data)
         else:
             self.plain.append(data)
             self.short.append(data)
+        lead = self.description
+        if not lead:
+            return
+        if metadata and lead.snapshot is not None and not lead.paragraph.value:
+            # If the first paragraph duplicates the abstract, keep the date
+            # or byline which appeared between the two.
+            lead.snapshot = self.text.value, self.plain.value, self.short.value
+        elif not lead.append(data):
+            self.description = None
 
     def include(self, child, value):
         # Preserve the one-short-child fallback for a heading or a lead.
@@ -391,6 +399,10 @@ class _Boundary:
     card: bool
     detached: bool
     feed: bool
+    typed: bool
+    in_body: bool
+    destination: str
+    narrative: bool = False
     index: bool = False
 
 
@@ -402,6 +414,45 @@ class _OutlineLevel:
     row: int | None = None
     link: str = ''
     heading: int | None = None
+    in_body: bool = False
+    in_abstract: bool = False
+    metadata: bool = False
+    quoted: bool = False
+    block: _Boundary | None = None
+
+
+@dataclass
+class _Attribution:
+    text: str
+    block: _Boundary | None
+
+
+@dataclass
+class _Entry:
+    root: _Boundary
+    scope: int
+    title_url: str
+    links: int = 0
+    described: bool = False
+    content: bool = False
+
+    def visit(self, node):
+        self.links += node.destination == self.title_url
+        self.described |= node.summary
+        # A destination can recur in a subheading and a map beneath
+        # the instructions. Look for prose owned by this story or field.
+        owned = self.root.article or self.root.in_body
+        self.content |= node.field or (node.narrative and owned)
+
+    def finish(self, candidates):
+        if self.content:
+            return
+        if self.described and self.links > 1:
+            # The headline and continuation point to one other document.
+            # This works even if the entry itself uses an article root.
+            self.root.index = True
+        elif self.described or self.links > 1 or not self.root.in_body:
+            candidates.setdefault(self.scope, []).append(self)
 
 
 class _ReadingOrder:
@@ -418,7 +469,7 @@ class _ReadingOrder:
         self.groups = {}
         self.boxes = {}
 
-    def enter(self, level, tag, info, names, roles, properties, story, main, marked):
+    def enter(self, level, tag, info, names, roles, properties, story, main, marked, typed):
         parent = self.path[-1]
         pos = len(self.events)
         plain = tag in ('ol', 'ul', 'dl') or 'list' in roles
@@ -435,20 +486,32 @@ class _ReadingOrder:
             path = _OutlineLevel(level, parent.scope, parent.listed, parent.row)
         if item or card:
             path.row = pos
-        path.link = info.get('href', '').strip().partition('#')[0] if tag == 'a' else parent.link
+        destination = info.get('href', '').strip().partition('#')[0] if tag == 'a' else ''
+        path.link = destination if tag == 'a' else parent.link
         path.heading = parent.heading
         if path.heading is None and (tag in ('h1', 'h2', 'h3', 'h4', 'h5', 'h6')
                                      or 'heading' in roles or 'headline' in properties):
             path.heading = pos
         if path.listed and path.row is None and path.heading is None and tag in ('div', 'section'):
             self.boxes[level] = (pos, len(self.groups.get(path.scope, ())))
-        self.path.append(path)
-        quote = (tag in ('blockquote', 'q', 'pre', 'figure') or 'blockquote' in roles or item or listing)
+        path.quoted = (tag in ('blockquote', 'q', 'pre', 'figure') or 'blockquote' in roles
+                       or (parent.quoted and not story))
         summary = 'abstract' in properties or 'description' in properties or 'doc-abstract' in roles
         box_field = (tag == 'div' and bool(names & {'entry-content', 'entry-body'})
                      and 'articlebody' not in properties)
-        self.events.append(_Boundary(level, story, main, marked, tag == 'p', summary,
-                                     quote, box_field, card, detached, feed))
+        path.in_body = marked or (parent.in_body and not (story or main or feed or names & _COLLECTIONS))
+        path.in_abstract = summary or (parent.in_abstract and not story)
+        path.metadata = (tag == 'time' or (parent.metadata and not story)
+                         or bool(names & {'byline', 'dateline', 'post-date', 'published-date'})
+                         or not {'author', 'datepublished', 'datemodified', 'dateline'}.isdisjoint(properties))
+        node = _Boundary(level, story, main, marked, False, summary, path.quoted or item or listing,
+                         box_field, card, detached, feed, typed, path.in_body, destination)
+        if tag == 'p':
+            path.block = node
+        elif not story:
+            path.block = parent.block
+        self.events.append(node)
+        self.path.append(path)
 
     def text(self, data):
         if not data.strip():
@@ -459,6 +522,14 @@ class _ReadingOrder:
             previous = self.headings.setdefault(path.heading, path.link)
             if previous != path.link:
                 self.headings[path.heading] = ''
+        if path.metadata:
+            self.events.append(_Attribution(data, path.block))
+            return
+        if path.block:
+            # A p wrapping only a time or author never reaches this point.
+            path.block.paragraph = True
+            if path.heading is None and not path.link and not path.in_abstract:
+                path.block.narrative = True
         self.events.append(data)
 
     def leave(self, level):
@@ -468,7 +539,10 @@ class _ReadingOrder:
         if path.heading is not None and self.events[path.heading].depth == level:
             link = self.headings.pop(path.heading, '')
             if link:
-                self.groups.setdefault(path.scope, []).append((path.row, link, path.row is not None))
+                row = path.row
+                if row is None and path.scope >= 0 and self.events[path.scope].article:
+                    row = path.scope
+                self.groups.setdefault(path.scope, []).append((row, link, row is not None))
         if level in self.boxes:
             start, before = self.boxes.pop(level)
             titles = self.groups.get(path.scope, ())
@@ -477,14 +551,30 @@ class _ReadingOrder:
         self.events.append(level)
 
     def __iter__(self):
-        for titles in self.groups.values():
-            rows = {}
+        entries = {}
+        for scope, titles in self.groups.items():
             for start, target, _ in titles:
-                if start is not None:
-                    rows.setdefault(start, target)
-            if len(set(rows.values())) > 1:
-                for start in rows:
-                    self.events[start].index = True
+                if start is not None and start not in entries:
+                    entries[start] = _Entry(self.events[start], scope, target)
+        if not entries:
+            return iter(self.events)
+
+        # The owning row can be inferred only after its neighbours close.
+        # Inspect its own evidence without borrowing nested rows' links.
+        opened, candidates = [], {}
+        for pos, event in enumerate(self.events):
+            if pos in entries:
+                opened.append(entries[pos])
+            if not opened:
+                continue
+            if isinstance(event, _Boundary):
+                opened[-1].visit(event)
+            elif isinstance(event, int) and event == opened[-1].root.depth:
+                opened.pop().finish(candidates)
+        for group in candidates.values():
+            if len({entry.title_url for entry in group}) > 1:
+                for entry in group:
+                    entry.root.index = True
         return iter(self.events)
 
 
@@ -537,7 +627,8 @@ class _Document(HTMLParser):
         properties = info.get('itemprop', '').lower().split()
         marked = bool(names & _BODY_FIELDS) or 'articlebody' in properties
         types = {_SCHEMA.sub('', t) for t in info.get('itemtype', '').split()}
-        story = tag == 'article' or 'article' in roles or not types.isdisjoint(_ARTICLE_TYPES)
+        typed = not types.isdisjoint(_ARTICLE_TYPES)
+        story = tag == 'article' or 'article' in roles or typed
         main = tag == 'main' or 'main' in roles
         root = tag in ('html', 'body')
         primary = root or story or main or marked
@@ -559,12 +650,14 @@ class _Document(HTMLParser):
         elif tag == 'title':
             self.in_title = level
         elif not root:
-            self.order.enter(level, tag, info, names, roles, properties, story, main, marked)
+            self.order.enter(level, tag, info, names, roles, properties, story, main, marked, typed)
 
     def _read_sections(self):
         for item in self.order:
             if isinstance(item, str):
                 self._current().append(item)
+            elif isinstance(item, _Attribution):
+                self._current().append(item.text, metadata=not (item.block and item.block.paragraph))
             elif isinstance(item, int):
                 self._finish_section(item)
             else:
@@ -583,7 +676,7 @@ class _Document(HTMLParser):
             elif node.feed or (parent.kind == 'feed' and not node.article):
                 kind = 'feed'
             secondary = node.card or node.detached or parent.card or parent.kind == 'feed'
-            self.sections.append(_Section(level, kind, secondary, node.detached))
+            self.sections.append(_Section(level, kind, secondary, node.detached, node.typed))
         section = self._current()
         if section.description:
             if not section.description.start(node):

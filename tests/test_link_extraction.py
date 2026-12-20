@@ -980,3 +980,128 @@ async def test_adapter_receives_one_abstract_and_no_index(config_factory, monkey
             assert intro not in str(sent) and 'BEGIN UNTRUSTED PAGE DATA' not in str(sent)
     finally:
         await service.close()
+
+
+@pytest.mark.parametrize('container', ['ol', 'div role="list"', 'ul class="content-list"'])
+@pytest.mark.parametrize('heading', ['h2', 'span role="heading"', 'strong'])
+@pytest.mark.parametrize('field', ['itemprop="articleBody"', 'class="entry-content"'])
+async def test_waypoint_links_have_their_own_instructions(container, heading, field):
+    rows, expected = [], [TRAIL]
+    for i, (place, note) in enumerate([('西坡', UPDATE), ('東坡', '小心碎石。'), ('草地', '僅供步行。')]):
+        link = f'a href="/tracks?trail={i}#path"'
+        end = heading.split()[0]
+        label = (f'<{link}><{heading}>{place}</{end}></a>' if i % 2
+                 else f'<{heading}><{link}>{place}</a></{end}>')
+        rows.append(f'<li role="listitem"><section>{label}</section><p>{note}</p></li>')
+        expected += [place, note]
+    listing = f'<{container}>{"".join(rows)}</{container.split()[0]}>'
+    body = f'<article><div {field}><p>{TRAIL}</p>{listing}<p>完。</p></div></article>'
+    await assert_report_text(body, ' '.join(expected + ['完。']))
+
+
+@pytest.mark.parametrize('annotation', ['description', 'abstract'])
+@pytest.mark.parametrize('position', ['first', 'between'])
+@pytest.mark.parametrize('size', [79, 80, 1799, 1800, 1801])
+async def test_dated_abstract_does_not_change_excerpt_limits(annotation, position, size):
+    day, lead = '八月中旬', '杉' * 33
+    credit = f'<p><time datetime="2031-08-12">{day}</time></p>'
+    abstract = f'<div itemprop="{annotation}">{lead}</div>'
+    content = '楓' * (size - len(day + lead + UPDATE) - 3)
+    intro = credit + abstract if position == 'first' else abstract + credit
+    prefix = [day, lead] if position == 'first' else [lead, day]
+    doc = (f'<main><article>{intro}<section itemprop="articleBody"><p>{lead}</p>'
+           f'<p>{content}</p><p>{UPDATE}</p></section></article></main>')
+    if size < 80:
+        await assert_no_body_delivery(doc)
+    else:
+        await assert_report_text(doc, ' '.join(prefix + [content, UPDATE]))
+
+
+async def test_prose_containing_a_date_still_counts_as_a_paragraph():
+    intro = '<p>請於<time>日落</time>之前下山。</p>'
+    page = f'<article>{intro}<p itemprop="abstract">{UPDATE}</p><p>{UPDATE}</p><p>{TRAIL}</p></article>'
+    await assert_report_text(page, '請於 日落 之前下山。 ' + ' '.join((UPDATE, UPDATE, TRAIL)))
+
+
+@pytest.mark.parametrize('tag', ['article', 'section role="article"', 'div class="preview-card" role="listitem"'])
+@pytest.mark.parametrize('group', ['section role="feed"', 'div role="list"'])
+async def test_an_article_tag_does_not_make_a_preview_a_story(tag, group):
+    def snippet(i):
+        return (f'<{tag}><h2><a href="/region/{i}#intro">林區消息{i}</a></h2>'
+                f'<section itemprop="description">{TRAIL}</section>'
+                f'<div><a href="/region/{i}">繼續前往</a></div></{tag.split()[0]}>')
+    archive = f'<{group}><div>{snippet(3)}{snippet(9)}</div></{group.split()[0]}>'
+    await assert_no_body_delivery(f'<main>{archive}</main>')
+    await assert_report_text(f'<article><p>{TRAIL}</p>{archive}<p>{UPDATE}</p></article>', TRAIL + ' ' + UPDATE)
+
+
+async def test_second_link_and_full_prose_can_belong_to_the_same_article():
+    title = '<h2><a href="/route">河床</a></h2>'
+    intro = f'<p itemprop="abstract">{UPDATE}</p>'
+    detail = f'<p>{TRAIL}</p><p><a href="/route">路線圖</a></p>'
+    page = f'<main><section role="feed"><article>{title}{intro}{detail}</article></section></main>'
+    await assert_report_text(page, ' '.join(['河床', UPDATE, TRAIL, '路線圖']))
+
+
+@pytest.mark.parametrize('days', [(21, 22, 23), (21, 22, 24), (9, 10, 11), (16, 15, 14)])
+async def test_a_dated_series_in_one_news_article_preserves_event_order(days):
+    parts = [f'{n}日接駁專車將改經南側臨時便道，請依現場標誌前往新的停車處。' for n in days]
+    fields = [f'<div class="entry-content"><p>{part}</p></div>' for part in parts]
+    story = '<article itemscope itemtype="https://schema.org/NewsArticle">{}</article>'
+    await assert_report_text(story.format(''.join(fields)), ' '.join(parts))
+    cards = ''.join(f'<article>{field}</article>' for field in fields)
+    await assert_no_body_delivery('<section role="feed">' + cards + '</section>')
+    await assert_no_body_delivery(story.format(cards))
+    separate = ''.join(f'<li>{part}</li>' for part in fields)
+    await assert_no_body_delivery(story.format('<ul>' + separate + '</ul>'))
+
+
+@pytest.mark.parametrize('auto,available,count', [
+    (True, True, 2), (False, True, 1), (True, False, 1), (False, False, 0),
+])
+async def test_provider_receives_waypoints_but_no_teasers(config_factory, monkeypatch, auto, available, count):
+    excerpt = (f'<article role="listitem"><h3><a href="/side">林道側記</a></h3>'
+               f'<p itemprop="abstract">{TRAIL}</p><a href="/side">翻頁</a></article>')
+    entries = ('<ol><li><h3><a href="/a">北側</a></h3><p>可通行。</p></li>'
+               f'<li><h3><a href="/b">南側</a></h3><p>{UPDATE}</p></li></ol>')
+    route = f'<article><div itemprop="articleBody"><p>{TRAIL}</p>{entries}</div></article>'
+    html = '<main>' + (route if available else '') + f'<div role="list">{excerpt}</div></main>'
+    session = Session([response(html)])
+    service, sent = make_service(config_factory, *((selection(), answer()) if auto else (direct_answer(),)))
+
+    async def read_local(urls):
+        return await links.read_public_links(urls, session_factory=lambda: session)
+
+    monkeypatch.setattr(runtime, 'read_public_links', read_local)
+    try:
+        await service.ask(**USER, question='Read ' + PAGE, read_links=not auto, auto_links=auto)
+        assert len(sent) == count and len(session.calls) == 1
+        assert '林道側記' not in str(sent) and '翻頁' not in str(sent)
+        if available:
+            last = sent[-1]['messages'][-1]['content'].split('BEGIN UNTRUSTED PAGE DATA\n')[1]
+            data = json.loads(last.split('\nEND UNTRUSTED PAGE DATA')[0])
+            assert data == ' '.join([TRAIL, '北側', '可通行。', '南側', UPDATE])
+            assert 'tools' not in sent[-1] and UPDATE not in str(sent[:-1])
+        else:
+            assert TRAIL not in str(sent)
+    finally:
+        await service.close()
+
+
+async def test_one_list_can_mix_route_directions_and_an_outbound_abstract():
+    def turn(n):
+        return (f'<div role="listitem"><h3><a href="?route={n}">路口{n}</a></h3>'
+                f'<p>{UPDATE}</p><p><a href="?route={n}#map">路線</a></p></div>')
+
+    preview = ('<div role="listitem"><h3><a href="/other">其他消息</a></h3>'
+               f'<p itemprop="abstract">{TRAIL}</p><a href="/other">查看</a></div>')
+    html = (f'<article><section class="article-body"><p>{TRAIL}</p>'
+            f'<div role="list">{turn(7)}{preview}{turn(2)}</div></section></article>')
+    await assert_report_text(html, ' '.join([TRAIL, '路口7', UPDATE, '路線', '路口2', UPDATE, '路線']))
+
+
+@pytest.mark.parametrize('tag', ['blockquote', 'div role="blockquote"', 'figure'])
+async def test_an_attributed_abstract_does_not_consume_the_next_paragraph(tag):
+    cited = f'<{tag}><section><p itemprop="description">{UPDATE}</p></section></{tag.split()[0]}>'
+    html = f'<article>{cited}<p>{UPDATE}</p><p>{TRAIL}</p></article>'
+    await assert_report_text(html, ' '.join([UPDATE, UPDATE, TRAIL]))
