@@ -771,8 +771,10 @@ async def test_generic_entries_inside_an_article_need_prose_evidence():
     await assert_report_text(f'<article>{entries(prose)}</article>', ' '.join(prose))
     repeated = [TRAIL[:48]] * 2
     await assert_report_text(f'<article>{entries(repeated)}</article>', ' '.join(repeated))
-    teasers = [str(i) + TRAIL[:33] for i in range(4)]
-    assert (await read(response(f'<article>{entries(teasers)}</article>'))).status == 'metadata_only'
+    numbered = [str(i) + TRAIL[:33] for i in range(4)]
+    await assert_report_text(f'<article>{entries(numbered)}</article>', ' '.join(numbered))
+    separate = ''.join(f'<article>{entries([part])}</article>' for part in numbered)
+    await assert_no_body_delivery(f'<main>{separate}</main>')
 
 
 @pytest.mark.parametrize('auto,complete,calls', [
@@ -1186,5 +1188,64 @@ async def test_provider_keeps_final_update_without_sending_link_promotions(confi
             assert 'tools' not in sent[-1] and UPDATE not in str(sent[:-1])
         else:
             assert 'BEGIN UNTRUSTED PAGE DATA' not in str(sent)
+    finally:
+        await service.close()
+
+
+@pytest.mark.parametrize('numbers, suffix', [
+    (('009', '010', '011'), '號月台因軌道維修暫停使用，請循站內指標前往替代候車區。'),
+    (('12', '11', '11', '10'), ' mm of rain recorded at the north gauge.'),
+    (('３', '４', '５'), '番の窓口は改修のため、本日の受付を東館一階に変更いたします。'),
+    (('١', '٢', '٣'), ' km from the junction, use the marked detour.'),
+])
+@pytest.mark.parametrize('owner, field', [('article', 'entry-content'), ('section role="article"', 'entry-body')])
+async def test_measurements_keep_source_order_and_only_share_an_article(numbers, suffix, owner, field):
+    parts = [n + suffix for n in numbers]
+    boxes = [f'<div class="{field}"><p>{part}</p></div>' for part in parts]
+    story = f'<{owner}>{{}}</{owner.split()[0]}>'
+    await assert_report_text(story.format(''.join(boxes) + f'<p>{UPDATE}</p>'), ' '.join([*parts, UPDATE]))
+    cards = ''.join(f'<div class="post-card">{box}</div>' for box in boxes)
+    await assert_no_body_delivery(f'<main>{cards}</main>')
+    await assert_report_text(story.format(f'<p>{TRAIL}</p>{cards}<p>{UPDATE}</p>'), TRAIL + ' ' + UPDATE)
+
+
+@pytest.mark.parametrize('owner', ['article', 'div role="article"'])
+async def test_entry_field_alias_does_not_make_an_index(owner):
+    lines = [str(i) + '資料附錄。' * 7 for i in range(4)]
+    fields = ''.join(f'<div class="entry__content"><p>{line}</p></div>' for line in lines)
+    await assert_report_text(f'<{owner}>{fields}</{owner.split()[0]}>', ' '.join(lines))
+    await assert_no_body_delivery(f'<main>{fields}</main>')
+    await assert_no_body_delivery(f'<section role="feed">{fields}</section>')
+
+
+@pytest.mark.parametrize('auto, split, count', [
+    (False, False, 1), (True, False, 2), (False, True, 0), (True, True, 1),
+])
+async def test_provider_only_receives_lines_belonging_to_one_notice(config_factory, monkeypatch, auto, split, count):
+    parts = [f'{n}號渡輪因碼頭維修，自即日起改由東岸旅運中心登船，請提早報到。' for n in (7, 8, 9)]
+    fields = [f'<div class="entry-content"><p>{part}</p></div>' for part in parts]
+    if split:
+        articles = ''.join(f'<article>{field}</article>' for field in fields)
+        html = f'<main>{articles}</main>'
+    else:
+        html = '<article>' + ''.join(fields) + f'<p>{UPDATE}</p></article>'
+    session = Session([response(html)])
+    service, sent = make_service(config_factory, *((selection(), answer()) if auto else (direct_answer(),)))
+
+    async def read_local(urls):
+        assert urls == (PAGE,)
+        return await links.read_public_links(urls, session_factory=lambda: session)
+
+    monkeypatch.setattr(runtime, 'read_public_links', read_local)
+    try:
+        await service.ask(**USER, question='Read ' + PAGE, read_links=not auto, auto_links=auto)
+        assert len(sent) == count and len(session.calls) == 1
+        if split:
+            assert 'BEGIN UNTRUSTED PAGE DATA' not in str(sent)
+            assert all(part not in str(sent) for part in parts)
+        else:
+            assert 'tools' not in sent[-1] and parts[0] not in str(sent[:-1])
+            payload = sent[-1]['messages'][-1]['content'].split('BEGIN UNTRUSTED PAGE DATA\n')[1]
+            assert json.loads(payload.split('\nEND UNTRUSTED PAGE DATA')[0]) == ' '.join([*parts, UPDATE])
     finally:
         await service.close()

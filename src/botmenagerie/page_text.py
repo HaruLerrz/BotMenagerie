@@ -283,18 +283,15 @@ class _Description:
 
 class _Section:
     """One story or region. A field inside it marks text, not another story."""
-    def __init__(self, depth, kind, card=False, detached=False, typed=False):
+    def __init__(self, depth, kind, card=False, detached=False):
         self.depth = depth
         self.kind = kind
         self.card = card
         self.detached = detached
-        self.typed = typed
         self.pending_item = None
         self.text = _Buffer()
         self.plain = _Buffer()
         self.field = None
-        self.entry_box = False
-        self.numbered_entry = None
         self.field_depth = 0
         self.description = None
         self.fields = 0
@@ -307,7 +304,7 @@ class _Section:
         if pending:
             self.append(pending)
 
-    def start_field(self, level, entry_box):
+    def start_field(self, level):
         self.flush_item()
         if self.field is not None:
             return  # Nested hints describe the same text.
@@ -316,27 +313,15 @@ class _Section:
             # first body sample independent, without resetting real prose.
             self.text = _Buffer()
         self.field_depth = level
-        self.entry_box = entry_box
         self.field = _Buffer()
 
     def finish_field(self):
         value = self.field.value
         if value:
-            # A sequence number alone cannot split a declared story into
-            # previews. Reserve that hint for ambiguous, untyped entry boxes.
-            key = None
-            if self.entry_box and not self.typed and len(value) < _MIN_BODY:
-                match = re.fullmatch(r'(\d+)(\D.*)', value)
-                if match:
-                    n, rest = int(match[1]), match[2]
-                    if not self.fields or self.numbered_entry == (n - 1, rest):
-                        key = (n, rest)
-            self.numbered_entry = key
             self.fields += 1
             self.has_body |= len(value) >= _MIN_BODY
         self.field = None
         self.field_depth = 0
-        self.entry_box = False
         return value
 
     def append(self, data, metadata=False):
@@ -377,10 +362,9 @@ class _Section:
         # A short note at the end cannot replace a full unmarked prefix.
         if len(self.text.value) < _MIN_BODY <= len(self.plain.value):
             return self.plain.value
-        # Repeated short boxes alone provide no evidence of a full article.
-        # Two differences establish a run. A pair alone might just be two measurements.
-        numbered = self.fields >= 3 and self.numbered_entry is not None
-        if (self.fields > 1 and not self.has_body and (not self.prose or numbered)
+        # Paragraphs in one article may repeat the same instruction.
+        # Without prose, standalone short fields cannot pool their lengths.
+        if (self.fields > 1 and not self.has_body and not self.prose
                 and len(self.plain.value) < _MIN_BODY):
             return self.plain.value
         return self.text.value
@@ -395,11 +379,9 @@ class _Boundary:
     paragraph: bool
     summary: bool
     quoted: bool
-    entry_box: bool
     card: bool
     detached: bool
     feed: bool
-    typed: bool
     in_body: bool
     destination: str
     narrative: bool = False
@@ -471,7 +453,7 @@ class _ReadingOrder:
         self.groups = {}
         self.boxes = {}
 
-    def enter(self, level, tag, info, names, roles, properties, story, main, marked, typed):
+    def enter(self, level, tag, info, names, roles, properties, story, main, marked):
         parent = self.path[-1]
         pos = len(self.events)
         plain = tag in ('ol', 'ul', 'dl') or 'list' in roles
@@ -501,15 +483,13 @@ class _ReadingOrder:
         path.quoted = (tag in ('blockquote', 'q', 'pre', 'figure') or 'blockquote' in roles
                        or (parent.quoted and not story))
         summary = 'abstract' in properties or 'description' in properties or 'doc-abstract' in roles
-        box_field = (tag == 'div' and bool(names & {'entry-content', 'entry-body'})
-                     and 'articlebody' not in properties)
         path.in_body = marked or (parent.in_body and not (story or main or feed or names & _COLLECTIONS))
         path.in_abstract = summary or (parent.in_abstract and not story)
         path.metadata = (tag == 'time' or (parent.metadata and not story)
                          or bool(names & {'byline', 'dateline', 'post-date', 'published-date'})
                          or not {'author', 'datepublished', 'datemodified', 'dateline'}.isdisjoint(properties))
         node = _Boundary(level, story, main, marked, False, summary, path.quoted or item or listing,
-                         box_field, card, detached, feed, typed, path.in_body, destination)
+                         card, detached, feed, path.in_body, destination)
         path.current = node
         if tag == 'p':
             path.block = node
@@ -636,8 +616,7 @@ class _Document(HTMLParser):
         properties = info.get('itemprop', '').lower().split()
         marked = bool(names & _BODY_FIELDS) or 'articlebody' in properties
         types = {_SCHEMA.sub('', t) for t in info.get('itemtype', '').split()}
-        typed = not types.isdisjoint(_ARTICLE_TYPES)
-        story = tag == 'article' or 'article' in roles or typed
+        story = tag == 'article' or 'article' in roles or not types.isdisjoint(_ARTICLE_TYPES)
         main = tag == 'main' or 'main' in roles
         root = tag in ('html', 'body')
         primary = root or story or main or marked
@@ -659,7 +638,7 @@ class _Document(HTMLParser):
         elif tag == 'title':
             self.in_title = level
         elif not root:
-            self.order.enter(level, tag, info, names, roles, properties, story, main, marked, typed)
+            self.order.enter(level, tag, info, names, roles, properties, story, main, marked)
 
     def _read_sections(self):
         for item in self.order:
@@ -685,7 +664,7 @@ class _Document(HTMLParser):
             elif node.feed or (parent.kind == 'feed' and not node.article):
                 kind = 'feed'
             secondary = node.card or node.detached or parent.card or parent.kind == 'feed'
-            self.sections.append(_Section(level, kind, secondary, node.detached, node.typed))
+            self.sections.append(_Section(level, kind, secondary, node.detached))
         section = self._current()
         if section.description:
             if not section.description.start(node):
@@ -694,7 +673,7 @@ class _Document(HTMLParser):
               and not section.prose and node.summary and not node.quoted):
             section.description = _Description(level)
         if node.field:
-            section.start_field(level, node.entry_box)
+            section.start_field(level)
         if node.paragraph and (section.kind == 'article' or section.field_depth in (0, level)):
             section.prose = True
 
