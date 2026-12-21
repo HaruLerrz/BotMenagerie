@@ -100,6 +100,10 @@ def test_search_policy_and_evidence():
     assert urls == ('https://example.com/1', 'https://example.net/ok')
     assert status == 'urls_present' and count == 6
     assert search_evidence({}) == ((), 'missing', 0)
+    assert search_evidence({'promptObject': []}) == ((), 'unexpected_type', 0)
+    assert search_evidence({'promptObject': {'searchContentList': [
+        'https://@example.org', 'https://example.org:not-a-port', 'https://example.org/\x01',
+    ]}}) == ((), 'entries_without_urls', 3)
     assert search_evidence({'promptObject': {'searchContentList': []}}) == ((), 'empty', 0)
     assert search_evidence({'promptObject': {'searchContentList': 'bad'}}) == ((), 'unexpected_type', 0)
 

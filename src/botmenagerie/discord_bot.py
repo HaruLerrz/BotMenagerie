@@ -18,7 +18,7 @@ from .routing import (ChannelScope, HintCooldown, hint_destination, resolve_chan
                       managed_bot_role_mentions, directly_mentioned, is_own_message)
 from .web_evidence import evidence_json
 from .output import discord_tables, split_discord
-from .ui import ui, provider_failure, provider_error_text, validation_text
+from .ui import ui, search_note, provider_failure, provider_error_text, validation_text
 from .config import DEFAULT_HINT
 
 log = logging.getLogger("botmenagerie")
@@ -62,6 +62,7 @@ def render_reply(cfg: Config, reply: Reply, *, json_output: bool = False) -> tup
         header += tr('\n(Output limit reached; ask to continue.)', '\n（已達輸出上限，可追問繼續。）')
     # Header length (including astral characters/escaping) is measured in UTF-16.
     limit = min(cfg.reply_chunk_units, 2000 - _utf16units(header) - 24)
+    evidence = search_note(cfg.ui_locale, reply.search_status)
     if json_output:
         if reply.truncated:
             raise ProviderError('Incomplete JSON response')
@@ -70,13 +71,20 @@ def render_reply(cfg: Config, reply: Reply, *, json_output: bool = False) -> tup
         sidecar = search_attachment(reply)
         if sidecar:
             files.append(sidecar)
+            content += '\n' + evidence + ' · search-sources.json'
     else:
         display = discord_tables(reply.text, locale=cfg.output_locale) if cfg.discord_table_format else reply.text
-        chunks = _split_text(display, limit, cfg.reply_max_parts) if limit > 0 else None
+        suffix = '\n\n' + evidence if evidence else ''
+        if reply.sources and evidence:
+            suffix += '\n' + '\n'.join(f'<{url}>' for url in reply.sources)
+        chunks = _split_text(display + suffix, limit, cfg.reply_max_parts) if limit > 0 else None
         if chunks:
             return ([f'{header}\n{chunk}' if len(chunks) == 1 else
                      f'{header} · {n}/{len(chunks)}\n{chunk}' for n, chunk in enumerate(chunks, 1)], [])
-        content, files = tr('Full reply attached.', '完整回覆見附件。'), [('answer.txt', reply.text.encode('utf-8'))]
+        content = tr('Full reply attached.', '完整回覆見附件。')
+        if evidence:
+            content += '\n' + evidence
+        files = [('answer.txt', (reply.text + suffix).encode('utf-8'))]
     if any(len(data) > cfg.reply_file_max_bytes for _, data in files):
         raise RequestError('Reply exceeds the configured attachment limit; ask for a smaller output.')
     return [header + '\n' + content], files

@@ -15,6 +15,22 @@ def ui(locale, en, zh):
     return zh if locale == 'zh-TW' else en
 
 
+def search_note(locale, status):
+    """Describe only returned metadata, even when the answer is a JSON file."""
+    if status is None:
+        return ''
+    if status == 'urls_present':
+        return ui(locale, 'Provider search sources', '供應商搜尋來源')
+    explanations = {
+        'empty': ('The provider returned no results.', '供應商查無結果。'),
+        'missing': ('The provider search list is missing.', '供應商缺少搜尋清單。'),
+        'unexpected_type': ('The search list has an unexpected type.', '搜尋清單格式異常。'),
+        'entries_without_urls': ('Search entries contain no usable URLs.', '搜尋項目沒有可用網址。'),
+    }
+    return (ui(locale, *explanations.get(status, explanations['unexpected_type']))
+            + ui(locale, ' Time-sensitive information remains unverified.', '時效資訊待確認。'))
+
+
 # Controlled validation messages only. Never reflect arbitrary provider/body text.
 VALIDATION_ZH = {
     'Wait for the current answer before resetting context.': '請等目前的回答結束後再清除對話。',

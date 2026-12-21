@@ -200,11 +200,6 @@ class OneminAdapter(OpenAICompatible):
                 formatted = await self._format_json(system, question, answer,
                                                     sources=sources, search_status=status)
                 answer = formatted.text
-        elif web:
-            if sources:
-                answer += '\n\nProvider search sources:\n' + '\n'.join('<' + u + '>' for u in sources)
-            elif status == 'empty':
-                answer += '\n\n(The provider returned an empty search result list; live facts remain unverified.)'
         return replace(formatted or Reply(answer), sources=sources, search_status=status, search_entries=entries)
 
     async def _link_round(self, messages, count):
