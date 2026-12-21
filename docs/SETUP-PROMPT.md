@@ -1,6 +1,20 @@
 # Setup wizard and current Prompt / 共用設定精靈與角色設定
 
-BotMenagerie uses a common local editor for the desktop GUI, terminal TUI and scriptable CLI. It covers 80 settings in Public Preview 0.2.0.dev12, with runtime validation and 13 provider choices. Editing settings does not start the bot or contact a model.
+BotMenagerie uses a common local editor for the desktop GUI, terminal TUI and scriptable CLI. It covers 80 settings in 0.2.0, with runtime validation and 13 provider choices. Editing settings does not start the bot or contact a model.
+
+**從原設定目錄開啟 / Open from your profile folder**　[首次安裝](GETTING-STARTED.zh-TW.md#install) · [First install](QUICKSTART.en.md#2-install-in-an-empty-folder) · [更新、重裝與切回 / Update and rollback](WINDOWS-UPDATE.md)。
+
+[v0.2.0](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0) · [Windows ZIP](WINDOWS-UPDATE.md#kit) · [Verify the download](WINDOWS-UPDATE.md#kit-en). Use the same virtual environment for GUI and TUI. After `install.py new`, skip `init`.
+
+Windows 依教學安裝後，每次只開一個編輯器。以下三行分別開啟視窗、打開英文終端選單、列出 80 個欄位的設定狀態。請選一行。重裝至第二個環境時改用 `.venv-0.2.0-b`。
+
+```powershell
+.\.venv-0.2.0\Scripts\python.exe -m botmenagerie.setup_wizard gui
+.\.venv-0.2.0\Scripts\python.exe -m botmenagerie.setup_wizard tui
+.\.venv-0.2.0\Scripts\python.exe -m botmenagerie.setup_wizard list
+```
+
+If Tk is unavailable, run the second command. The package registers one console command, `botmenagerie`. The wizard is a Python module. In the examples below substitute the Python and console executables from your active environment. Use `init --apply` only when creating a new profile. Stop the service before a restore and run `check` before restarting.
 
 ## Desktop language / 桌面介面語言
 
@@ -62,7 +76,7 @@ Existing legacy Discord route policies require equivalent migration before chang
 
 ## Security and acceptance status
 
-This is a Public Preview. The [verification matrix](READINESS-2026-12-19.md) distinguishes native Windows regression, earlier Linux checks, live evidence and open platform work. Use disposable profiles with synthetic credentials. Hosted tests require separate owner approval.
+The [candidate review](release-0.2.0/README.md) and [earlier matrix](READINESS-2026-12-19.md) separate Windows offline tests, Linux history, live evidence and open platform work. Use disposable profiles with synthetic credentials. Hosted tests require separate owner approval.
 
 ## Configuration backup, restore and scriptable import
 

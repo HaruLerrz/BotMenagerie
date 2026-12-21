@@ -79,3 +79,21 @@ def test_cli_prompt_activation_requires_explicit_apply(tmp_path, monkeypatch, ca
     assert main(['prompt-draft', '--root', str(tmp_path), '--apply', '--activate'], profile=profile()) == 0
     assert Session(tmp_path, profile()).read_prompt() == 'local prompt'
     assert 'local prompt' not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('failure', [ImportError, RuntimeError, OSError])
+def test_gui_failure_points_to_installable_tui(tmp_path, monkeypatch, capsys, failure):
+    import sys
+    from types import SimpleNamespace
+
+    def unavailable():
+        raise failure('private display details')
+
+    fake = None if failure is ImportError else SimpleNamespace(Tk=unavailable, ttk=object())
+    monkeypatch.setitem(sys.modules, 'tkinter', fake)
+    assert main(['gui', '--root', str(tmp_path)], profile=profile()) == 2
+    out, err = capsys.readouterr()
+    assert not out and 'private display details' not in err
+    assert 'setup-tui' not in err
+    assert err.strip().endswith('python -m botmenagerie.setup_wizard tui')
+    assert not list(tmp_path.iterdir())

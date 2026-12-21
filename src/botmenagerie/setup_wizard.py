@@ -954,9 +954,9 @@ def desktop(session):
         from tkinter import ttk
         root = tk.Tk()
     except (ImportError, RuntimeError):
-        raise SetupError('Desktop UI unavailable; use setup-tui') from None
+        raise SetupError('Desktop UI unavailable. Run python -m botmenagerie.setup_wizard tui') from None
     except Exception:
-        raise SetupError('Unable to open desktop UI; use setup-tui') from None
+        raise SetupError('Unable to open desktop UI. Run python -m botmenagerie.setup_wizard tui') from None
     locale = 'en' if session.value('UI_LOCALE') == 'en' else 'zh-TW'
     t = lambda key, **v: text(key, locale, **v)
     root.geometry('780x660')

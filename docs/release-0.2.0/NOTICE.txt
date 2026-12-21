@@ -1,0 +1,13 @@
+BotMenagerie 0.2.0
+See LICENSE for the MIT terms and copyright notice.
+
+This distribution contains BotMenagerie, its own setup resources and
+release instructions. Python, Tcl/Tk, pip and third-party Python packages
+are separate installations, not bundled here. The application declares
+its dependencies in pyproject.toml and wheel METADATA. The installer
+uses the default runtime set, without optional cloud or test extras.
+
+Retain applicable license, copyright and NOTICE files if you separately
+redistribute an environment or image. Review dependencies against the
+versions actually installed. Do not publish configuration, credentials,
+prompts, backups or usage databases with the distribution.

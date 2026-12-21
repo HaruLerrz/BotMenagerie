@@ -6,13 +6,18 @@
 
 [English quickstart](docs/QUICKSTART.en.md) · [免費方案、資格與備援](docs/FREE-PROVIDERS.zh-TW.md) · [八個 Discord AI Bot 的使用方式](docs/OSS-COMPARISON.zh-TW.md)
 
-目前為 **Public Preview 0.2.0.dev12**。新手教學固定在已驗證的 `3a1c680`，同版號可能有不同內容。Windows 已完成隔離安裝與離線回歸，新帳號首次真人回覆與穩定版發布仍待核准。[驗收矩陣與後續實測](docs/READINESS-2026-12-19.md) · [設定與角色檔](docs/SETUP-PROMPT.md) · [前期紀錄](docs/PUBLIC-READINESS-2026-12-17.md)
+**[v0.2.0 發行頁](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0)** · [Windows ZIP 的校驗與安裝](docs/WINDOWS-UPDATE.md#kit)。若頁面或附件尚未開放，請走原始碼安裝。原始碼教學固定使用 [`82532fe`](https://github.com/HaruLerrz/BotMenagerie/tree/82532fe8f84bed8ec131d56ea619717edd8c1513)，含正文萃取修正及桌面精靈的終端備援提示。兩個較早的 `0.2.0.dev12` 版本內容不同。Windows 已完成隔離安裝與升級，新帳號首次使用與免費資格仍須另外確認。
 
-**首次從套件安裝**　在空白設定目錄執行 `botmenagerie init --apply`，建立 `.env` 與 `persona.txt`。若已有 `.env` 就停止，既有角色檔也會保留。接著用 `python -m botmenagerie.setup_wizard gui` 或 `tui` 編輯 80 欄設定。桌面介面預設繁中，可切換英文。儲存後執行 `botmenagerie check`。`organize-env` 需要原始碼目錄內的 `.env.example`，套件初始化不會產生它。
+| 你的情況 | 從這裡開始 |
+| --- | --- |
+| 第一次安裝 | 先看[Windows 安裝與啟動精靈](docs/GETTING-STARTED.zh-TW.md#install)。Windows 安裝包的 `new` 會自動初始化。原始碼安裝才需在空白設定目錄執行一次 `init --apply`。 |
+| 已有設定或需要重裝 | 先停舊程序，照[並存更新與切回](docs/WINDOWS-UPDATE.md)安裝。保留舊環境與用量，不重跑初始化。 |
+| 編輯或救回設定 | 從原設定目錄開啟[精靈、角色與備份](docs/SETUP-PROMPT.md)。GUI 預設繁中，可切英文。TUI 與 CLI 共用 80 欄。儲存後執行 `check`。 |
+| 核對送驗範圍 | [候選來源、雜湊和限制](docs/release-0.2.0/README.md) · [上次驗收](docs/READINESS-2026-12-19.md) · [前期紀錄](docs/PUBLIC-READINESS-2026-12-17.md) |
 
 進階設定與開發文件 · [English overview](docs/README.en.md) | [Provider matrix](docs/PROVIDERS.md) | [Architecture](docs/ARCHITECTURE.md) | [Deployment](docs/DEPLOY.md) | [Roadmap](docs/ROADMAP.md)
 
-> **Public Preview v0.2.0.dev12** supports multiple text providers, opt-in native image/PDF inputs, optional 1min.AI tools and configurable Discord routing. Adapter coverage includes mock tests. Live availability, pricing and model support depend on your account and region. Use the [pinned source archive](docs/QUICKSTART.en.md#2-install-in-an-empty-folder) for this walkthrough. A full first run with new accounts still needs verification.
+> **[v0.2.0](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0)** · [Windows ZIP and checksums](docs/WINDOWS-UPDATE.md#kit-en). Start with the [pinned installation](docs/QUICKSTART.en.md#2-install-in-an-empty-folder) or [upgrade an existing Windows profile](docs/WINDOWS-UPDATE.md#english). Provider, optional media and tool availability depend on your account, model and region. See the [offline results and remaining checks](docs/release-0.2.0/README.md).
 
 ## 設計目的
 

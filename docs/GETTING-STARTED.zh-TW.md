@@ -2,9 +2,9 @@
 
 想像你在自己的 **#mena-test** 頻道選了 `/menagerie ask`，問「請幫一隻綠色的貓取一個名字」。畫面先出現思考提示，接著只有你看見一句回答。**收到與問題有關的文字，才算完成第一次 AI 回覆。** 這是一個練習情境，答案每次都可能不同。
 
-適用 [BotMenagerie 0.2.0.dev12](https://github.com/HaruLerrz/BotMenagerie/tree/3a1c680d6db627a2a52bd946f7fb18439763fc05) 公開預覽版，以下簡稱 Mena。2026-12-19 已核對安裝檔與 Windows 隔離測試。[驗收紀錄](READINESS-2026-12-19.md)分列教學走查與新版測試。新帳號、所在地免費資格與真人首次回覆仍待驗證。[English quickstart](QUICKSTART.en.md)
+適用 [BotMenagerie 0.2.0](https://github.com/HaruLerrz/BotMenagerie/tree/82532fe8f84bed8ec131d56ea619717edd8c1513)，以下簡稱 Mena。[v0.2.0 發行頁](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0) · [Windows ZIP 校驗](WINDOWS-UPDATE.md#kit)。本篇的 Windows 安裝與設定精靈已用合成資料走查。真人新帳號、免費資格與第一次實際回覆仍待驗證。[英文起步](QUICKSTART.en.md) · [候選驗收紀錄](release-0.2.0/README.md)
 
-**本篇安裝的程式提交**　`3a1c680d6db627a2a52bd946f7fb18439763fc05`。同版號有不同程式內容，請用本文完整安裝指令。 這版會阻擋把匯出的 `[set]` 遮罩存成憑證。
+**這台電腦已有 Mena？** 請先看[更新、同版重裝與切回](WINDOWS-UPDATE.md)，保留原本的 `.env`、角色、用量資料和 Python 環境。已有帳號不用重新申請。**第一次安裝**才跟著下方從頭做。本文固定的程式提交為 `82532fe8f84bed8ec131d56ea619717edd8c1513`。
 
 **先準備**　一部可上網、能保持開機的電腦，以及可收驗證信的電子郵件信箱。本文採成年人自用、僅限自己、一個文字頻道的設定。沒有伺服器也可以從下方建立。無須會寫程式、使用 Git 或租主機。
 
@@ -139,9 +139,11 @@ Mena 行為依據為 [Discord 連線、指令與訊息處理](../src/botmenageri
 
 ## 在電腦上安裝 Mena
 
-以下只選一種作業系統。每個指令區塊都可以複製，**逐行執行，上一行成功才往下**。不要連終端機的提示字一起貼上。遇到紅字或錯誤就先看[排錯](#trouble)。安裝時不需要貼上任何金鑰。
+以下只選一種作業系統，在**空白資料夾**安裝。每次貼一行，確認成功再貼下一行。若終端機顯示錯誤就停下來看[排錯](#trouble)。安裝時不需要貼上任何金鑰。
 
 ### Windows 主線
+
+**只選一條路。** 若已在[發行頁](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0)看到 `BotMenagerie-0.2.0-Windows.zip` 和校驗值，可依[安裝包步驟](WINDOWS-UPDATE.md#kit)執行 `new`。成功後直接到下方[步驟 5](#open-wizard)，不再建立環境或初始化。若尚無附件，請使用以下固定原始碼。
 
 本文的 `3.12` 是離線走查使用的版本系列。連線前請選用仍獲安全更新的 Python 3.11 以上版本，並確認包含 Tk。若採用其他版本，請把下文 `py` 指令中的 `3.12` 一起換成所選版本。更新 pip 不會更新 Python 本身。詳見[主機版本注意事項](READINESS-2026-12-19.md)。
 
@@ -153,33 +155,50 @@ py -3.12 --version
 py -3.12 -m tkinter
 ```
 
-3. 在個人資料夾中選一個不會同步到雲端或其他電腦的位置，以下以 `$HOME` 為例。建立名為 `MenaFirst` 的空資料夾。若同名資料夾已存在，先停下確認，請勿覆蓋或刪除。`.venv` 是這套程式專用的 Python 環境，直接呼叫它即可，不必修改 PowerShell 執行原則。
+3. 在個人資料夾中選一個不會同步到雲端或其他電腦的位置，以下以 `$HOME` 為例。建立名為 `MenaFirst` 的空資料夾。若同名資料夾已存在，先停下確認，請勿覆蓋或刪除。`.venv-0.2.0` 是這套程式專用的 Python 環境，直接呼叫它即可，不必修改 PowerShell 執行原則。
 
 ```powershell
 Set-Location -LiteralPath $HOME
 New-Item -ItemType Directory -Path MenaFirst -ErrorAction Stop
 Set-Location -LiteralPath MenaFirst
-py -3.12 -m venv .venv
+py -3.12 -m venv .venv-0.2.0
 ```
 
 4. 先在新虛擬環境更新過舊的安裝工具，再從固定版本的 GitHub 原始碼安裝。請保留完整網址與引號，包含 `#sha256=` 後的校驗值。pip 會核對 Mena 下載檔，另從套件索引取得相依套件。安裝成功才檢查版本及初始化。
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install --only-binary=:all: "pip>=26.3.1"
-.\.venv\Scripts\python.exe -m pip install "https://github.com/HaruLerrz/BotMenagerie/archive/3a1c680d6db627a2a52bd946f7fb18439763fc05.zip#sha256=41a4b5fa6fffe514307bce639160cf0929b71617ff496e3d015261d1dd64e56d"
-.\.venv\Scripts\python.exe -m pip show botmenagerie
-.\.venv\Scripts\botmenagerie.exe init --apply
+.\.venv-0.2.0\Scripts\python.exe -m pip install --only-binary=:all: "pip>=26.3.1"
+.\.venv-0.2.0\Scripts\python.exe -m pip install "https://github.com/HaruLerrz/BotMenagerie/archive/82532fe8f84bed8ec131d56ea619717edd8c1513.zip#sha256=c3625e4a06582f4526fc8c4f2059df97fe79b57cf5345d05d8aa370b000443cd"
+.\.venv-0.2.0\Scripts\python.exe -m pip check
+.\.venv-0.2.0\Scripts\python.exe -m pip show botmenagerie
+.\.venv-0.2.0\Scripts\python.exe -I -B -c "import botmenagerie as b; from pathlib import Path; from importlib.metadata import version; from hashlib import sha256; from botmenagerie import page_text as p, setup_wizard as w; print(version('botmenagerie'), b.__version__, p.__file__); print(*(sha256(Path(m.__file__).read_bytes()).hexdigest() for m in (p,w)), sep=chr(10))"
+```
+
+應看到 `No broken requirements found`、兩個 `0.2.0`，以及含有 `MenaFirst\.venv-0.2.0\Lib\site-packages\botmenagerie\page_text.py` 的本機路徑。接著兩行分別是正文與精靈的檔案雜湊。[逐字比對這兩個值](WINDOWS-UPDATE.md#identity)，不符就先停。完整路徑含個人資訊，請留在自己電腦。
+
+第一次使用才建立本機設定。先確認目前在剛建立的空白資料夾，裡面只有專用環境。
+
+```powershell
+.\.venv-0.2.0\Scripts\botmenagerie.exe init --apply
 Get-ChildItem -Force -Name
 ```
 
-**檢查點**　版本應為 `0.2.0.dev12`，目錄內應有 `.venv`、`.env` 與 `persona.txt`。`init --apply` 只做一次。此路徑沒有 `.env.example`，不用執行 `organize-env`。此時 Bot 仍離線。
+**檢查點**　目錄應有 `.venv-0.2.0`、`.env` 與 `persona.txt`。`init --apply` 只做一次。此路徑沒有 `.env.example`，不用執行 `organize-env`。此時 Bot 仍離線。
 
 > 若顯示雜湊不符，請停止安裝並回到專案確認最新教學。[GitHub 封存檔的壓縮方式可能改變](https://docs.github.com/en/repositories/working-with-files/using-files/downloading-source-code-archives)，也可能是取得了不同檔案。不要刪掉校驗值或直接信任錯誤畫面上的新值。
+
+<a name="open-wizard"></a>
 
 5. 在同一個 PowerShell 視窗啟動精靈。視窗開著時終端機會等待，這是正常現象。
 
 ```powershell
-.\.venv\Scripts\python.exe -m botmenagerie.setup_wizard gui
+.\.venv-0.2.0\Scripts\python.exe -m botmenagerie.setup_wizard gui
+```
+
+若無法開啟 GUI，先關閉任何仍在執行的精靈，再從同一個資料夾啟動英文 TUI。操作方式見本節下方「沒有桌面」的選單說明。
+
+```powershell
+.\.venv-0.2.0\Scripts\python.exe -m botmenagerie.setup_wizard tui
 ```
 
 <details>
@@ -190,15 +209,17 @@ Get-ChildItem -Force -Name
 ```sh
 mkdir -m 700 "$HOME/MenaFirst"
 cd "$HOME/MenaFirst"
-python3 -m venv .venv
-.venv/bin/python -m pip install --only-binary=:all: "pip>=26.3.1"
-.venv/bin/python -m pip install "https://github.com/HaruLerrz/BotMenagerie/archive/3a1c680d6db627a2a52bd946f7fb18439763fc05.zip#sha256=41a4b5fa6fffe514307bce639160cf0929b71617ff496e3d015261d1dd64e56d"
-.venv/bin/python -m pip show botmenagerie
-.venv/bin/botmenagerie init --apply
-.venv/bin/python -m botmenagerie.setup_wizard gui
+python3 -m venv .venv-0.2.0
+.venv-0.2.0/bin/python -m pip install --only-binary=:all: "pip>=26.3.1"
+.venv-0.2.0/bin/python -m pip install "https://github.com/HaruLerrz/BotMenagerie/archive/82532fe8f84bed8ec131d56ea619717edd8c1513.zip#sha256=c3625e4a06582f4526fc8c4f2059df97fe79b57cf5345d05d8aa370b000443cd"
+.venv-0.2.0/bin/python -m pip check
+.venv-0.2.0/bin/python -m pip show botmenagerie
+.venv-0.2.0/bin/python -I -B -c "import botmenagerie as b; from pathlib import Path; from importlib.metadata import version; from hashlib import sha256; from botmenagerie import page_text as p, setup_wizard as w; print(version('botmenagerie'), b.__version__, p.__file__); print(*(sha256(Path(m.__file__).read_bytes()).hexdigest() for m in (p,w)), sep=chr(10))"
+.venv-0.2.0/bin/botmenagerie init --apply
+.venv-0.2.0/bin/python -m botmenagerie.setup_wizard gui
 ```
 
-後續把 `.\.venv\Scripts\botmenagerie.exe` 換成 `.venv/bin/botmenagerie`。不需要 sudo 啟動 Bot。
+後續把 `.\.venv-0.2.0\Scripts\botmenagerie.exe` 換成 `.venv-0.2.0/bin/botmenagerie`。不需要 sudo 啟動 Bot。
 
 </details>
 
@@ -208,7 +229,7 @@ python3 -m venv .venv
 沿用 Linux 步驟，略過 Tk 視窗和最後一行 GUI。使用自己信任的互動終端，在同一個設定目錄執行這行指令。
 
 ```sh
-.venv/bin/python -m botmenagerie.setup_wizard tui
+.venv-0.2.0/bin/python -m botmenagerie.setup_wizard tui
 ```
 
 看下一節的欄位表，輸入欄位前的號碼來編輯。金鑰欄使用隱藏輸入。若出現無法隱藏輸入的警告就停止。其他欄位可能含帳戶網址或 ID，請勿分享終端畫面。
@@ -220,12 +241,12 @@ python3 -m venv .venv
 要編輯角色可用 `p → e`，輸入完整替換文字，另起一行輸入 `.save` 再確認。離開 TUI 後可以用下列 CLI 查本機狀態。`list` 顯示哪些欄位已有值，不代表值有效。請勿將輸出整份貼到公眾頻道。
 
 ```sh
-.venv/bin/python -m botmenagerie.setup_wizard list
-.venv/bin/python -m botmenagerie.setup_wizard check
-.venv/bin/botmenagerie check
+.venv-0.2.0/bin/python -m botmenagerie.setup_wizard list
+.venv-0.2.0/bin/python -m botmenagerie.setup_wizard check
+.venv-0.2.0/bin/botmenagerie check
 ```
 
-完成下節設定，確認金鑰、額度及權限後，才用 `.venv/bin/botmenagerie run` 連線。關閉終端或中斷 SSH 可能讓程式停止。
+完成下節設定，確認金鑰、額度及權限後，才用 `.venv-0.2.0/bin/botmenagerie run` 連線。關閉終端或中斷 SSH 可能讓程式停止。
 
 </details>
 
@@ -233,7 +254,7 @@ python3 -m venv .venv
 
 ## 用設定精靈填好第一個角色
 
-本版精靈共 **80 欄**，第一次只填以下各項。預設使用繁體中文。從上方「設定類別」（Category）換頁，在右邊捲動就能看到下方欄位。`true` 表示開，`false` 表示關。剛開始先用內建角色，讓你本人在 **#mena-test** 成功問一句。
+本版精靈有 **80 欄**，第一次只填以下各項。主視窗標題為「BotMenagerie｜機器人設定」，預設繁體中文。用「語言 / Language」可切換 English，儲存後下次生效。從上方「設定類別」（Category）換頁，在右邊捲動就能看到下方欄位。`true` 表示開，`false` 表示關。剛開始先用內建角色，讓自己在 **#mena-test** 成功問一句。
 
 ### 登入與識別
 
@@ -317,30 +338,30 @@ Cloudflare 請把 `<ACCOUNT_ID>` 整段連同尖括號替換，主機一定是 `
 關閉已儲存的精靈，回到原本的 PowerShell。若另開視窗，先執行 `Set-Location -LiteralPath "$HOME\MenaFirst"`。
 
 ```powershell
-.\.venv\Scripts\botmenagerie.exe check
+.\.venv-0.2.0\Scripts\botmenagerie.exe check
 ```
 
 看到 `Configuration OK` 才繼續。這一步只驗證本機設定格式、檔案和文字處理。相容端點也支援無金鑰的本地服務，所以即使通過，仍要確認 Cloudflare 的 `API_KEY` 真的填好。
 
 ### 再連線
 
-以下是 Windows 指令。若使用 macOS 或 Linux，請改用 `.venv/bin/botmenagerie run`。
+以下是 Windows 指令。若使用 macOS 或 Linux，請改用 `.venv-0.2.0/bin/botmenagerie run`。
 
 ```powershell
-.\.venv\Scripts\botmenagerie.exe run
+.\.venv-0.2.0\Scripts\botmenagerie.exe run
 ```
 
-保持視窗開著。看到 `Bot connected` 後回 Discord。不要同時開兩個 `run`。
+保持視窗開著。看到 `Bot connected` 後回 Discord。不要同時開兩個 `run`。若變更過指令群組，將以下 `menagerie` 換成自己的 `COMMAND_GROUP`。
 
 | 順序 | 在 **#mena-test** 的輸入框怎麼做 | 成功時看到什麼 |
 | --- | --- | --- |
-| 1 | 打 `/`，在選單選自己的 Bot 和 `/menagerie help` | 顯示使用說明，這步不請 AI 生成。 |
+| 1 | 打 `/`，選自己的 Bot，依序用 `/menagerie help` 和 `/menagerie about` | 前者顯示說明，後者的「明示讀取網址」應為「停用」。兩步都不請 AI 生成。 |
 | 2 | 選 `/menagerie usage` | 顯示本機今日提問計數，記下目前數字。 |
 | 3 | 確認供應商仍有免費額度，選 `/menagerie ask` | 看到必填的 `question` 及其他選項。 |
 | 4 | `question` 填「請幫一隻綠色的貓取一個名字，只回兩個字。」`private` 選 `True`，`web` 選「不搜尋」（`off`）。`read_links` 留空或選 `False`，不附檔，按 Enter 一次 | 思考提示後出現回答。只看到提示、錯誤或用量增加，都還不算收到答案。 |
 | 5 | 再查 `/menagerie usage`，擁有者可查 `/menagerie usage_stats`。另開[服務商用量頁](FREE-PROVIDERS.zh-TW.md#送出第一句之前) | 全新設定成功問一次通常從 `0/3` 變 `1/3`。本機次數、API 統計和實際額度要分開看。未提供的 token 數不能當成零。 |
 
-若曾改過 `COMMAND_GROUP`，請在選單使用新名稱。`private` 只控制 Discord 回覆可見性，Discord 與供應商仍會依各自政策處理內容。
+`ask` 裡看見 `read_links` 選項代表指令已登錄。實際開關看 `about`。明示取文需要 `EXTRA_ENABLED=true`、`URL_READ_ENABLED=true` 且服務支援文字。模型自行選擇網址還要支援指定工具。第一次回覆維持關閉，日後再看[網址讀取與限制](PUBLIC-LINKS.md)。`private` 只控制 Discord 回覆可見性，Discord 與供應商仍會依各自政策處理內容。
 
 ### 停止、重開與練習
 
@@ -360,8 +381,8 @@ Cloudflare 請把 `<ACCOUNT_ID>` 整段連同尖括號替換，主機一定是 `
 | 看到什麼 | 先做哪一件事 |
 | --- | --- |
 | PowerShell 找不到 `py` 或版本不符 | 重開 PowerShell，檢查 `py -3.12 --version`。舊版啟動器若不認得 `py install`，從[官方入口](https://www.python.org/downloads/windows/)確認安裝管理器及執行環境。 |
-| 找不到 `.venv`、`botmenagerie` 或啟動指令被擋 | 回到 `Set-Location -LiteralPath "$HOME\MenaFirst"`，用 `Get-ChildItem -Force -Name` 找 `.venv`。直接使用上方 `.exe` 完整相對路徑，免執行 `Activate.ps1`。若缺套件，重新做 pip 安裝那一行。 |
-| 找不到 Tk 或沒顯示畫面 | 用 `py -3.12 -m tkinter` 檢查 Tk。確認安裝包含 Tcl/Tk。Linux 無桌面環境請用 TUI。 |
+| 找不到專用環境或 `botmenagerie` | 用 `Set-Location -LiteralPath "$HOME\MenaFirst"` 回到原資料夾。執行 `Get-ChildItem -Force -Name` 核對路徑，用上方完整的相對路徑。免啟用 `Activate.ps1`。若曾切版，依[版本核對](WINDOWS-UPDATE.md#identity)辨識啟動檔。 |
+| 找不到 Tk 或沒顯示畫面 | 用 `py -3.12 -m tkinter` 檢查 Tcl/Tk。精靈的錯誤提示提供 `python -m botmenagerie.setup_wizard tui`，Windows 請用[安裝段落](#install)那行帶完整專用路徑的指令。 |
 | 找不到 Prompt，或 `Existing .env` | 確認在原設定目錄，`PROMPT_FILE` 指向存在的普通 UTF-8 文字檔，內容非空、最多 64 KiB。若已有 `.env`，先保護備份並找回原角色檔，不刪設定硬闖初始化。 |
 | `MODEL`、`OWNER_USER_ID` 或 `GUILDS_JSON` 錯誤 | 取代所有佔位文字與 `0` 的 Owner 值。開「編輯伺服器」，核對兩個 ID 沒填反、`single` 只有一個頻道，先暫存再回主視窗儲存。 |
 | 精靈儲存正確，`check` 或上線後仍使用舊值 | 先確認只開了一個 Bot、使用同一個工作目錄。啟動時同名環境變數優先於 `.env`。用乾淨的終端查明變數來源，不要把變數值列印出來。 |
@@ -369,7 +390,7 @@ Cloudflare 請把 `<ACCOUNT_ID>` 整段連同尖括號替換，主機一定是 `
 ### 第二關　`check` 成功，Discord 卻沒反應
 
 1. **Bot 離線** → 確認 `run` 的視窗還在、電腦沒睡眠，查看是否有 `Bot connected`。若登入失敗，重新核對 Discord 的 Bot Token。若提示不允許的 Intent，先把 `MESSAGE_CONTENT_INTENT` 改回 `false`。不必為第一句開管理員權限。
-2. **已上線但找不到指令** → 在測試伺服器的文字頻道輸入 `/`，核對 `COMMAND_GROUP`。確認用的是安裝到伺服器的邀請連結、同一個 Application，以及正確的伺服器 ID。檢查「整合」中的指令存取、成員的使用應用程式指令權限，再重新開啟 Discord。同步失敗時先修正權限再重啟。
+2. **已上線但找不到指令** → 在正確的伺服器與測試頻道輸入 `/`，核對 `COMMAND_GROUP`、Application、邀請範圍及伺服器 ID。查「整合」權限與「使用應用程式指令」。Mena 逐伺服器同步，第一個失敗會中止啟動，後續伺服器失敗會提示 `Additional guild command sync failed` 並繼續。提示只列狀態碼，逐一核對各伺服器，修好授權後重啟。
 3. **指令出現，提示頻道或權限不符** → 查 Bot 和你在該頻道的檢視、傳送權限。確認發問者的帳號就是 `OWNER_USER_ID`，測試頻道的 ID 與暫存後儲存的那一個相同。先回原文字頻道，不用私訊或討論串。
 4. **`help` 正常，`ask` 才失敗** → 先查 `usage`、`usage_stats` 與服務商控制台，進入第三關。不要重設已能登入的 Discord Token。
 
@@ -404,6 +425,6 @@ Cloudflare 請把 `<ACCOUNT_ID>` 整段連同尖括號替換，主機一定是 `
 
 - 2026-12-19 按 [Python 虛擬環境](https://docs.python.org/3/library/venv.html)、[Tk](https://docs.python.org/3/library/tkinter.html)、[pip 封存檔安裝](https://pip.pypa.io/en/stable/cli/pip_install/) 與本版 [CLI](../src/botmenagerie/cli.py)、[設定精靈](../src/botmenagerie/setup_wizard.py)、[設定模板](../src/botmenagerie/setup_template.env)、[用量說明](USAGE-ACCOUNTING.md) 核對。Python 與 pip 的版本化頁面按本次查閱版本記錄，未逐頁確認更新日期。
 - 三張定位圖來自 2026-12-17 的 Windows 隔離驗收，使用虛構資料。與本版精靈核對過位置，畫面中的輸入值只作示意。另見 [Linux/Xvfb 與封裝驗收](https://github.com/HaruLerrz/BotMenagerie/pull/12#issuecomment-7831531631)。
-- **實測範圍**　前次走查用 `3192b6d` 在 Windows 測試安裝、繁中與英文 GUI、TUI、CLI、模擬私人回覆與重開。本篇更新到 `3a1c680`，已比對公開 ZIP，在新虛擬環境離線安裝、初始化與回歸。兩次均未使用真人 Discord 連線。
+- **歷史走查**　`3192b6d`、`3a1c680` 的結果留在[原始紀錄](READINESS-2026-12-19.md)。2026-12-20 候選使用上面的固定 ZIP 及雜湊，測試了 Windows 新裝、舊設定升級及切回。供應商與 Discord 互動皆由模擬傳輸驗證。
 - **仍需真人驗證**　Python 從未安裝到安裝完成的畫面、Discord 與供應商新帳號、實際免費資格、收費狀態、登入後介面、真實伺服器的首次回答與停止重連。macOS、Linux、SSH 變體本輪依文件和程式核對，未在該平台實跑。
 - [回到 README](../README.md) · [設定與備份細節](SETUP-PROMPT.md) · [英文起步](QUICKSTART.en.md)

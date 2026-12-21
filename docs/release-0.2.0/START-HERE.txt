@@ -1,0 +1,57 @@
+BotMenagerie 0.2.0 • Windows（繁中／English）
+
+先用官方發行資料核對整個 ZIP 的 SHA-256，再解壓縮。請勿將驗收用的本機建置當成正式發行。
+本包需要另裝有安全維護的 Python 3.11 以上、py 啟動器及 venv。圖形介面需要 Tcl/Tk。
+範例用 Windows PowerShell 5.1 與 Python 3.12。安裝時會從套件索引取得 pip 和執行相依。
+沒有內附 Python、帳號或憑證。安裝程序不會啟動 Bot。
+
+1. 把解壓後的檔案放在 MenaKit。資料另放在同層的 MenaData，兩者不要互相包含。
+   請在 MenaData 資料夾開啟 PowerShell。資料夾名稱不同時請替換下面的路徑。
+2. 只選一行。全新安裝用空資料夾。更新或重裝前先停舊程序，等 PowerShell 提示符號出現。
+   離線備份 .env、角色檔、設定備份及完整資料目錄（含 SQLite 相關檔案），含自訂外部位置。
+   更新時務必回到原有 .env 所在的資料夾，不要執行 init。
+
+   全新安裝 / New, empty folder only
+   py -3.12 -I -B ..\MenaKit\install.py new
+
+   更新舊版 / Upgrade, existing .env
+   py -3.12 -I -B ..\MenaKit\install.py upgrade
+
+   同版另裝 / Reinstall in a second environment
+   py -3.12 -I -B ..\MenaKit\install.py reinstall
+
+3. 安裝完成才繼續。新裝會建立 .env 和 persona.txt。更新與重裝會檢查既有設定。
+   應顯示 0.2.0 與對應安裝路徑。重裝請將以下 .venv-0.2.0 改為 .venv-0.2.0-b。
+   開啟精靈，儲存後關閉。沒有圖形介面就把 gui 改為 tui。
+
+   .\.venv-0.2.0\Scripts\python.exe -m botmenagerie.setup_wizard gui
+   .\.venv-0.2.0\Scripts\botmenagerie.exe check
+
+4. 先確認 Configuration OK、帳號、用量與頻道權限。真人連線前確認舊程序已關閉。
+   僅在已授權連線、可接受費用時執行下一行。Ctrl+C 停止。每次都從同一資料夾啟動。
+
+   .\.venv-0.2.0\Scripts\botmenagerie.exe run
+
+5. 任一步驟失敗即停止。勿覆寫已存在的環境。回復時先關閉新版，保留最新資料。
+   若舊版原來在 .venv，於相同資料夾用下列指令檢查，通過後才按原方法啟動。
+   若要從重裝版切回第一份 0.2.0，改用 .venv-0.2.0。不要自動還原舊用量快照。
+
+   .\.venv\Scripts\botmenagerie.exe check
+
+English
+Verify the ZIP against the approved release checksum before extraction.
+Use only an approved download. Install a maintained Python 3.11+
+with the py launcher, venv and optional Tcl/Tk. Examples use Python 3.12.
+pip and default dependencies need index access. Python is not bundled.
+Put the extracted files in MenaKit next to your separate MenaData folder.
+Open Windows PowerShell in the data folder. Use exactly one command in
+step 2. Stop the old process and back up the profile, persona, backups
+and entire database directory first, including custom locations.
+Use new only in an empty folder. Never initialize an existing profile.
+For reinstall replace .venv-0.2.0 with .venv-0.2.0-b in steps 3 and 4.
+Verify version and path. Save settings with gui (or tui), then run check.
+Only run step 4 after authorization and cost review. Never run both copies.
+Stop on error. To roll back, stop the new process and check the previous
+environment in the same data folder (step 5 assumes .venv). Keep recent
+usage data. Do not overwrite or reuse a partial installation directory.
+For manual editing or recovery consult the version-matched project guides.

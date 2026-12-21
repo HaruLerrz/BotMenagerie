@@ -1,6 +1,6 @@
 # Provider adapters / API 供應商
 
-**Public Preview 0.2.0.dev12** provides 13 configuration choices across four text API families. The table describes the implemented adapter and offline coverage. See [dated evidence](READINESS-2026-12-19.md) for the exact tested builds. Test account eligibility, model access, authentication and costs separately before use.
+**BotMenagerie 0.2.0 (release candidate)** provides 13 configuration choices across four text API families. The table describes the implemented adapter and offline coverage. See [dated evidence](READINESS-2026-12-19.md) for the exact tested builds. Test account eligibility, model access, authentication and costs separately before use.
 
 13 個選項代表程式可設定的路徑。表中的 mock 使用合成回應。只有下述限定組合有本輪採認的真實網址案例。其餘模型、區域、帳務與進階功能仍需個別驗證。
 
