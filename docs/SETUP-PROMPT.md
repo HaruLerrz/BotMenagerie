@@ -1,6 +1,6 @@
 # Setup wizard and current Prompt / 共用設定精靈與角色設定
 
-BotMenagerie uses a common local editor for the desktop GUI, terminal TUI and scriptable CLI. It covers 80 settings in 0.2.0, with runtime validation and 13 provider choices. Editing settings does not start the bot or contact a model.
+BotMenagerie uses a common local editor for the desktop GUI, terminal TUI and scriptable CLI. R4 covers [80 shared settings](OPERATOR-REFERENCE.md) with local validation and 13 provider choices. See [trial and daily values](CONFIGURATION.md#daily). Editing settings does not start the bot or contact a model.
 
 **從原設定目錄開啟 / Open from your profile folder**　[首次安裝](GETTING-STARTED.zh-TW.md#install) · [First install](QUICKSTART.en.md#2-install-in-an-empty-folder) · [更新、重裝與切回 / Update and rollback](WINDOWS-UPDATE.md)。
 
@@ -16,17 +16,29 @@ Windows 依教學安裝後，每次只開一個編輯器。以下三行分別開
 
 If Tk is unavailable, run the second command. The package registers one console command, `botmenagerie`. The wizard is a Python module. In the examples below substitute the Python and console executables from your active environment. Use `init --apply` only when creating a new profile. Stop the service before a restore and run `check` before restarting.
 
+## 檔案、草稿與啟動環境 / File, draft and startup
+
+以下新增操作以 R4 原始碼為準。固定發行包的指令請見[版本辨識](WINDOWS-UPDATE.md)。精靈只讀選定目錄。尚無檔案時標示範本，缺少可推導的行為值時顯示「使用預設」，其餘區分明設、空白無效、必填缺漏、未儲存及條件停用。切換供應商時，未填的 `BASE_URL` 旁會顯示已知內建端點。這些都不能證明現役服務採用該值。
+
+只檢視、預覽或更改他欄不會把缺省欄位補進舊檔。GUI 驗證失敗會定位到能辨識的欄位並保留編輯。CLI `list` 只列狀態。`config-export` 含可推導值與非機密欄位，請私下保管。只匯入實際要改的欄位，重複鍵和憑證遮罩會被拒絕。伺服器編輯、直接欄位、`set`、`guild-import` 與 `config-import` 共用路由防護。若另有分列路由，先核對 `botmenagerie migrate-guilds` 的預演，不能以清空登錄表恢復未經確認的路由。
+
+`python -m botmenagerie.setup_wizard check` validates the file. `botmenagerie check` uses startup precedence, including process variables that override the file. Neither inspects a running bot. A displayed option, a configured switch and adapter support are different. The wizard cannot validate live billing or service access.
+
 ## Desktop language / 桌面介面語言
 
 GUI 預設為繁體中文（台灣），尚未建立 `.env` 也適用。頂端的「語言 / Language」可切換「繁體中文」與「English」，包括分頁、欄位說明、Prompt、伺服器設定、備份回復、錯誤、確認及關閉提醒；設定 key、模型 ID 與協定值維持原文。切換會保留未儲存的欄位及 Prompt 編輯，只暫存 canonical `UI_LOCALE`，**按「儲存」後才寫入 `.env`，供下次開啟使用**。缺少必填設定時，請先完成設定再儲存；關閉時可取消捨棄未儲存的變更。
 
 The desktop defaults to Traditional Chinese (`zh-TW`), including a new profile without `.env`. The visible language selector switches the complete desktop to English and preserves unsaved form and Prompt edits. It stages `UI_LOCALE`; **Save** validates and persists it for the next launch. The canonical `UI_LOCALE` field uses the same switch. Keys, model IDs, protocol values and CLI output remain unchanged. TUI/SSH prompts remain English in this release; the GUI language preference does not change model output.
 
-小視窗可使用頂端「設定類別」下拉選單切換所有頁面，也可透過分頁或鍵盤操作。長表單支援捲軸、滑鼠滾輪，以及 Tab 焦點自動捲入可見範圍。Prompt 工具採雙欄多列排列，避免小視窗裁切操作。備份視窗提供可捲動的時間、類型、來源相對路徑、建立原因與狀態清單，先檢視差異才能繼續回復。
+小視窗可使用頂端「設定類別」下拉選單切換所有頁面，也可用 Ctrl+Tab 切換。長表單支援捲軸、滑鼠滾輪，以及 Tab 焦點自動捲入可見範圍。Prompt 工具採雙欄多列排列，避免小視窗裁切操作。備份視窗提供可捲動的時間、類型、來源相對路徑、建立原因與狀態清單，先檢視差異才能繼續回復。
 
-At smaller window sizes, the category selector keeps every page reachable alongside the native tabs and keyboard navigation. Long forms support scrollbars, the mouse wheel and automatic reveal of focused fields. Prompt actions wrap into a two-column grid. The scrollable backup table shows recorded time, kind, relative source, reason and state. Review the local differences before continuing to restore.
+At smaller window sizes, the category selector keeps every page reachable with Ctrl+Tab available for keyboard navigation. Long forms support scrollbars, the mouse wheel and automatic reveal of focused fields. Prompt actions wrap into a two-column grid. The scrollable backup table shows recorded time, kind, relative source, reason and state. Review the local differences before continuing to restore.
 
 ## Current Prompt editing
+
+`UI_LOCALE` sets the R4 GUI, Bot and newly generated role draft language. The TUI and CLI prompts stay in English. Changing the language leaves the existing role and unsaved text alone. `OUTPUT_LOCALE` controls optional answer conversion separately. The preview uses the same trimmed official `BOT_NAME` as startup. Only the literal `{{BOT_NAME}}` expands. Blank names are rejected. An absent name uses the package default. This does not change `COMMAND_GROUP`.
+
+R4 的 `prompt-show` 讀原文，`prompt-preview` 顯示加入正式名稱後的內容，兩者都可能含私人角色，請只在自己的終端使用。TUI 選 `p` 再選 `v` 可看同樣預覽。角色檔更換後先儲存設定、重載目標，才可寫入或回復。預覽的換行會統一，備份保留原始位元組。
 
 The default running persona is `persona.txt`, selected by `PROMPT_FILE` in `.env`. **Editing the current Prompt does not require creating or activating an additional Prompt file.**
 
@@ -36,6 +48,7 @@ The default running persona is `persona.txt`, selected by `PROMPT_FILE` in `.env
 
 ```sh
 python -m botmenagerie.setup_wizard prompt-show
+python -m botmenagerie.setup_wizard prompt-preview
 python -m botmenagerie.setup_wizard prompt-edit < edited-persona.txt
 python -m botmenagerie.setup_wizard prompt-edit --apply < edited-persona.txt
 python -m botmenagerie.setup_wizard prompt-backups
@@ -76,7 +89,7 @@ Existing legacy Discord route policies require equivalent migration before chang
 
 ## Security and acceptance status
 
-The [candidate review](release-0.2.0/README.md) and [earlier matrix](READINESS-2026-12-19.md) separate Windows offline tests, Linux history, live evidence and open platform work. Use disposable profiles with synthetic credentials. Hosted tests require separate owner approval.
+The [release receipt](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978) covers v0.2.0. The [earlier matrix](READINESS-2026-12-19.md) is historical. R4 uses offline tests. Use disposable profiles with synthetic credentials. Hosted tests require separate owner approval.
 
 ## Configuration backup, restore and scriptable import
 
@@ -96,7 +109,7 @@ python -m botmenagerie.setup_wizard config-restore --backup .env.setup-backup-EX
 python -m botmenagerie.setup_wizard prompt-generate < guided-fields.json
 ```
 
-`config-import` reads an object of known keys and string values, validates the full resulting configuration and previews by default. Omit keys to leave them unchanged. `config-export` masks configured credentials as `[set]` and empty ones as empty strings. It still includes other local settings. **Do not feed that export back unchanged.** Remove both `DISCORD_TOKEN` and `API_KEY` to retain local credentials. The pinned revision rejects `[set]` as a credential in preview and apply. Empty strings can clear optional keys. Keep input, output and backups private.
+`config-import` reads an object of known keys and string values, validates the full resulting configuration and previews by default. Omit keys to leave them unchanged. `config-export` masks configured credentials as `[set]` and empty ones as empty strings. It still includes other local settings. **Do not feed that export back unchanged.** Remove both `DISCORD_TOKEN` and `API_KEY` to retain local credentials. The editor rejects `[set]` as a credential in preview and apply. Empty strings can clear optional keys. Keep input, output and backups private.
 
 `config-export` 會遮住憑證，其他欄位仍可能含有識別資訊。匯入時若要保留原金鑰與權杖，請從輸入 JSON 省略兩個機密欄位。新版會在寫入前拒絕把 `[set]` 存為憑證。請用本機備份回復完整設定。
 

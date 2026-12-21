@@ -2,10 +2,10 @@
 import asyncio
 import io
 import logging
-import re
 import time
 
 from .config import Config
+from .discord_guide import display_name, about_text, help_text
 from .usage_meter import format_report
 from .providers import ProviderError, Reply, create_provider
 from .runtime import AccessError, BusyError, QuotaError, RequestError, Runtime
@@ -26,11 +26,6 @@ log = logging.getLogger("botmenagerie")
 
 def _utf16units(text: str) -> int:
     return len(text.encode("utf-16-le")) // 2
-
-
-def display_name(name: str) -> str:
-    # Treat operator-provided names as literal text, not Discord markdown or mentions.
-    return re.sub(r"([\\`*_~|>\[\]#])", r"\\\1", name).replace("@", "@\u200b").replace("<", "<\u200b")
 
 
 def message_payload(reply: Reply, json_output: bool = False) -> tuple[str, tuple[str, bytes] | None]:
@@ -542,7 +537,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
 
     stats_lock = asyncio.Lock()
 
-    @group.command(name='usage', description=tr('Your daily generation-request count, not provider credits', '查詢今日個人提問次數'))
+    @group.command(name='usage', description=tr('Your daily question attempts, independent of provider billing', '查詢今日個人提問次數'))
     async def usage(i: discord.Interaction):
         if not await allowed(i):
             return
@@ -555,7 +550,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             tr(f'Reset timezone: {cfg.timezone_name}. This is not provider credits or the API bill.', f'重置時區：{cfg.timezone_name}。此為本機提問次數，非上游 Credits 或帳單。'),
             ephemeral=True, allowed_mentions=mention_policy)
 
-    @group.command(name='usage_stats', description=tr('Owner-only aggregate API accounting; UTC days', '僅管理者：API 用量及匿名 CSV（UTC 日期）'))
+    @group.command(name='usage_stats', description=tr('Owner-only API accounting by UTC day', '僅擁有者可查 API 用量及匿名 CSV（UTC 日期）'))
     @app_commands.describe(days=tr('Enter 1, 7 or 30 (UTC); default 1', '輸入 1、7 或 30 天（UTC）；預設今日'), export=tr('Attach anonymous daily CSV', '附上匿名每日 CSV'), detailed=tr('Include percentiles and feature breakdown', '顯示百分位數與功能明細'))
     async def usage_stats(i: discord.Interaction, days: int = 1, export: bool = False, detailed: bool = False):
         grant = await allowed(i)
@@ -563,7 +558,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             return
         _, can_deliver = grant
         if i.user.id != cfg.owner_id:
-            await i.response.send_message(tr('Owner only.', '僅限 Bot 管理者。'), ephemeral=True, allowed_mentions=mention_policy)
+            await i.response.send_message(tr('Owner only.', '僅限 Bot 擁有者。'), ephemeral=True, allowed_mentions=mention_policy)
             return
         if type(days) is not int or days not in (1, 7, 30):
             await i.response.send_message(tr('Enter 1, 7 or 30 for days; default is today (UTC).', '天數請輸入 1、7 或 30；預設今日（UTC）。'), ephemeral=True, allowed_mentions=mention_policy)
@@ -594,92 +589,19 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                     return
                 await i.edit_original_response(content=tr('Accounting unavailable; select a shorter period or try later.', '目前無法取得統計，請縮短查詢期間或稍後再試。'), allowed_mentions=mention_policy)
 
-    @group.command(name='about', description=tr('Bot and provider capabilities', '認識 Bot 及目前可用功能'))
-    async def about(i: discord.Interaction):
-        if not await allowed(i):
-            return
-        cap = runtime.provider.capabilities
-        def state(ok):
-            return tr('enabled', '開啟') if ok else tr('disabled', '停用')
-        attachments = cfg.attachments_enabled and cfg.extra_enabled
-        links = cfg.extra_enabled and cfg.url_read_enabled and cap.text
-        automatic = links and cap.link_tool and callable(getattr(runtime.provider, 'complete_links', None))
-        media = (tr('Native media profile: ', '原生媒體格式：') + ', '.join(sorted(cap.media_policy.mime_types)) + '.\n'
-                 if attachments and cap.media_policy is not None else '')
-        if zh:
-            items = [
-                ('文字', cap.text), ('JSON 驗證', cap.validated_json and cfg.json_enabled),
-                ('圖片', cap.images and attachments), ('遠端文件', cap.documents and attachments),
-                ('本機文字／XLSX（唯讀分析）', attachments),
-                ('明示讀取網址', links), ('模型選擇網址', automatic),
-                ('網路搜尋', cap.web_search and cfg.search_enabled and cfg.extra_enabled),
-                ('YouTube 逐字稿（嘗試）', cap.youtube and cfg.youtube_enabled and cfg.extra_enabled),
-                ('本機工具', cap.tools and cfg.local_tools_enabled), ('串流', cap.streaming),
-                ('模型主動搜尋', cap.interactive_text and cap.model_requested_search and cap.web_search and cfg.extra_enabled and cfg.search_enabled and cfg.auto_search_tool_enabled and cfg.tool_max_rounds > 0),
-                ('對話記憶', cfg.history_enabled), ('討論串', cfg.threads_enabled),
-            ]
-            content = (f'**{name}**\n供應商：{display_name(cfg.provider)}\n模型：{display_name(cfg.model[:64])}\n\n'
-                       '**目前可用功能**\n' + '｜'.join(f'{label}：{state(ok)}' for label, ok in items) + '\n' + media +
-                       '\n功能及費用依模型與端點而異。附件可能送往供應商，請勿提交機密資料。')
-        else:
-            content = (f'**{name}** · provider: {display_name(cfg.provider)} · model: {display_name(cfg.model[:64])}\n'
-                       f'Text: {"yes" if cap.text else "no"}; validated JSON: {state(cap.validated_json and cfg.json_enabled)}; '
-                       f'images: {state(cap.images and attachments)}; remote documents: {state(cap.documents and attachments)}; '
-                       f'local text/XLSX: {state(attachments)} (read-only analysis); '
-                       f'Explicit link reading {state(links)}. Model link selection {state(automatic)}. '
-                       f'web search: {state(cap.web_search and cfg.search_enabled and cfg.extra_enabled)}; '
-                       f'YouTube transcript attempt: {state(cap.youtube and cfg.youtube_enabled and cfg.extra_enabled)}; '
-                       f'local tools: {state(cap.tools and cfg.local_tools_enabled)}; streaming: {state(cap.streaming)}; '
-                       f'model-requested search: {state(cap.interactive_text and cap.model_requested_search and cap.web_search and cfg.extra_enabled and cfg.search_enabled and cfg.auto_search_tool_enabled and cfg.tool_max_rounds > 0)}; '
-                       f'history: {state(cfg.history_enabled)}; threads: {state(cfg.threads_enabled)}.\n' + media +
-                       'Models, endpoints and costs vary. Uploaded files may be sent to the provider. Do not submit secrets.')
-        await i.response.send_message(content, ephemeral=not cfg.about_public, allowed_mentions=mention_policy)
-
     @group.command(name='help', description=tr('Commands, options and privacy', '操作指南與隱私提醒'))
     async def help_command(i: discord.Interaction):
         if not await allowed(i):
             return
-        prefix = '/' + cfg.command_group
-        if zh:
-            thread_mode = '可用討論串的上下文各自獨立。' if cfg.threads_enabled else '目前停用討論串互動。'
-            quote_mode = ('回覆訊息並標註 Bot，可將可讀取的引用文字納入提問；不下載被引用附件。'
-                          if cfg.reply_context_enabled else '目前停用引用訊息功能。')
-            reply_mode = '可直接回覆 Bot 的訊息。' if cfg.reply_to_bot_enabled and cfg.message_content_intent else '請直接標註 Bot 提問。'
-            limit = f'{cfg.attachment_max_bytes / (1024*1024):g} MiB'
-            content = (f'**{name} 使用指南**\n\n'
-                       f'**聊天與提問**\n`{prefix} ask`：公開／私人回覆、JSON 驗證、最多 {cfg.attachment_max_count} 份附件（每份 {limit}）。'
-                       f'搜尋可選自動、強制或不搜尋，依供應商能力而定。{reply_mode}\n'
-                       f'{thread_mode}{quote_mode}\n'
-                       '公開網址讀取預設關閉。啟用後可在 `ask` 勾選 `read_links`，僅讀取問題內的公開 HTTPS 網址。'
-                       '無正文時不呼叫模型，取得正文時最多一次。支援自動選取時，標註或回覆中的網址可能觸發一至兩次模型請求。'
-                       '每頁最多 1,800 字元。請查看文字來源與截斷提示，未截斷仍可能不完整。'
-                       '請分開使用附件、搜尋、YouTube 和 JSON。\n\n'
-                       f'**其他指令**\n`{prefix} reset`：清除自己的本機對話。\n'
-                       f'`{prefix} usage`：今日個人提問次數。\n`{prefix} about`：目前可用功能。\n'
-                       f'管理者可用 `{prefix} usage_stats` 查詢 1／7／30 天 UTC 用量；`detailed:true` 顯示明細，`export:true` 匯出 CSV。\n\n'
-                       '**隱私提醒**\n公開與私人對話各自獨立；遠端附件原檔不保留於歷史紀錄。'
-                       '文字與附件可能送往供應商，請勿提交敏感資料。搜尋、工具與遠端媒體可能額外消耗額度；本機重置不會清除供應商留存紀錄。')
-            await i.response.send_message(content, ephemeral=True, allowed_mentions=mention_policy)
+        await i.response.send_message(help_text(cfg, runtime.features),
+                                      ephemeral=True, allowed_mentions=mention_policy)
+
+    @group.command(name='about', description=tr('Bot and provider capabilities', '認識 Bot 及目前可用功能'))
+    async def about(i: discord.Interaction):
+        if not await allowed(i):
             return
-        thread_mode = 'Authorized active threads have separate context.' if cfg.threads_enabled else 'Thread interaction is disabled.'
-        quote_mode = ('Reply to a message and mention me to include its visible text in the AI request. Quoted attachments are not downloaded.'
-                      if cfg.reply_context_enabled else 'Quoted-message context is disabled.')
-        reply_mode = 'Replying without a mention is enabled.' if cfg.reply_to_bot_enabled and cfg.message_content_intent else 'Directly mention the bot to ask questions.'
-        await i.response.send_message(
-            f'**{name} usage**\n'
-            f'`{prefix} ask`: public/private reply, validated JSON, up to {cfg.attachment_max_count} '
-            f'attachments ({cfg.attachment_max_bytes} bytes each), and web auto/on/off. {reply_mode}\n'
-            'Public links default off. When enabled, use `ask` with `read_links=true` for public HTTPS links in the question. '
-            'No body costs zero model calls, readable text at most one. Supported mentions or replies with links '
-            'can use one or two model calls. Check the source and length limit (1,800 characters per page). '
-            'Even unclipped text may be incomplete. Use attachments, search, YouTube and JSON separately.\n'
-            f'`{prefix} reset` clears your local public and private context in this channel; '
-            f'`{prefix} usage` shows attempt counts, not credits; `{prefix} about` lists capabilities.\n'
-            f'Owner: `{prefix} usage_stats` accepts days 1/7/30 (UTC), detailed=true for percentiles, export=true for CSV.\n'
-            f'{thread_mode} {quote_mode} Public and private conversations are isolated; remote attachment bytes are not kept in history. '
-            'Capabilities depend on settings and the provider. Search, tools, and remote media may cause extra API calls. '
-            'Avoid sensitive data. Local reset does not erase provider records.',
-            ephemeral=True, allowed_mentions=mention_policy)
+        content = about_text(cfg, runtime.features, runtime.provider.capabilities.media_policy)
+        await i.response.send_message(content, ephemeral=not cfg.about_public, allowed_mentions=mention_policy)
 
     bot.tree.add_command(group, guilds=guilds)
     return bot

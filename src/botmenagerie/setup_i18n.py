@@ -115,7 +115,7 @@ HELP = {
     'BOT_NAME': ('機器人的正式顯示名稱。', 'The official bot display name.'),
     'COMMAND_GROUP': ('Discord 斜線指令群組名稱。', 'Discord slash-command group name.'),
     'PROMPT_FILE': ('目前角色 Prompt 的本機相對路徑；變更後先儲存，再重新載入編輯。', 'Relative local path to the active Prompt; save a changed selection before reloading it.'),
-    'GUILDS_JSON': ('使用「編輯伺服器」設定 single／allowlist／all／denylist 政策。新設定請填清單；空陣列只保留有效舊路由。', 'Use Edit servers for single/allowlist/all/denylist policies. New profiles need a registry; an empty array only retains valid legacy routes.'),
+    'GUILDS_JSON': ('使用「編輯伺服器」設定授權清單與頻道政策。請明填成員權限。', 'Use Edit servers for single/allowlist/all/denylist policies. Choose member access explicitly.'),
     'MESSAGE_CONTENT_INTENT': ('啟用非提及回覆時，也必須在 Discord Developer Portal 開啟 Message Content Intent。', 'Non-mentioned replies also require Message Content Intent in the Discord Developer Portal.'),
     'REPLY_TO_BOT_ENABLED': ('未明確提及時，要開啟 MESSAGE_CONTENT_INTENT 並以文字回覆本 Bot。', 'Unmentioned text replies to this bot also require MESSAGE_CONTENT_INTENT.'),
     'REPLY_CONTEXT_ENABLED': ('僅取同頻道單則可讀文字，可能送往模型。不下載引用附件。', 'Read one accessible same-channel quote for the model, without quoted attachments.'),

@@ -1,10 +1,50 @@
 # Configuration and local testing / 設定與本機測試
 
-[GUI, TUI and CLI](SETUP-PROMPT.md) share **80 fields** in the 0.2.0 candidate, including the Docker build setting and two public link controls. Use the [tested source](QUICKSTART.en.md) for a fresh profile.
+[80 欄與六指令對照 / Generated reference](OPERATOR-REFERENCE.md) · [出廠、試跑與日常 / Daily settings](#daily)
+
+[GUI, TUI and CLI](SETUP-PROMPT.md) share **80 fields** in R4 source, including the Docker build setting and two public link controls. Use the [tested source](QUICKSTART.en.md) for a fresh profile.
 
 共用精靈有 80 欄。`UI_LOCALE` 控制桌面與 Bot 介面，預設 `zh-TW`，可選 `en`。終端導引使用英文。模型回覆的 OpenCC 轉換由 `OUTPUT_LOCALE` 另行設定，預設 `none`。
 
-The `.env.example` file is the complete commented configuration catalog. Existing installations retain their own `.env`; never replace it with the template or commit any actual credentials. All defaults below are for the generic framework. Values beyond a validated range fail startup rather than silently changing behavior.
+The package template and `.env.example` contain the field catalog. Keep your own `.env` private and preserve it when changing environments. All defaults below are for the generic framework. Values beyond a validated range fail startup rather than silently changing behavior.
+
+<a id="daily"></a>
+## 從首次試跑到日常群組 / From a first trial to daily use
+
+**先決定誰能問，再決定誰能看到答案，最後核對哪些內容會送出。** `GUILDS_JSON` 限定伺服器、頻道與人員。`public=false` 只限制 Discord 顯示，供應商仍可能收到問題、角色指示、引用、歷史或附件。首次試跑用獨立私人文字頻道、擁有者本人與測試 Bot，明填 `allow_members=false`。先保留現有授權，不要將一般成員設成可用來測試公開顯示。
+
+下表是 **R4 原始碼** 的手動選項，沒有自動套用或啟動。出廠值供查閱，首次欄是刻意收緊的練習設定。日常欄每列獨立選用。先保存舊值和備份，改一項、用精靈驗證、儲存，再以 `botmenagerie check` 核對啟動環境。只有獲准上線後才重啟並核對該伺服器的 `help` 與 `about`。若不符，改回該列先前的值並重啟。異常計費或外送請先停機。不要將表格整批匯入。
+
+| 欄位 | 出廠 | 首次 | 日常選項 | 條件、影響、核對與切回 |
+| --- | --- | --- | --- | --- |
+| `PUBLIC_DEFAULT` | `true` | `false` | `true` | `ask` 省略 `public` 才採用。看選項描述。`public=false` 僅本人，`public=true` 在頻道。想預設私下回答就改回 `false`。 |
+| `ABOUT_PUBLIC` | `false` | `false` | `true` | 先確認服務商與模型名稱可揭露。`about` 會公布兩者及功能，改回 `false` 即僅本人。 |
+| `MESSAGE_CONTENT_INTENT` | `false` | `false` | 視需要 `true` | 直接標註 Bot 不需要此開關。明確標註它的受管理身分組或未提及的回覆，需在 Portal 及本機都開啟。看 `help`，不用就兩處關閉。 |
+| `REPLY_TO_BOT_ENABLED` | `true` | `false` | `true` | 未提及時需上一列、真人新文字及能核實回覆的是本 Bot。只附檔不觸發。一般回覆及提及都在頻道顯示。關閉此欄即不接未提及回覆。 |
+| `REPLY_CONTEXT_ENABLED` | `true` | `false` | `true` | 確認同頻道雙方可讀歷史，最多引用一則文字，可能外送，無法讀取他人原文時請貼上。不取引用附件。看 `help`，停用可避免夾帶引文。 |
+| `THREADS_ENABLED` | `true` | `false` | `true` | 只延用授權父頻道，另查串內發文、讀取、私人資格及鎖定狀態。看 `about`，停用回到原頻道。 |
+| `WRONG_CHANNEL_HINT_ENABLED` | `true` | `false` | `true` | 僅能看見且可發文的目的地才提示。先查政策與 `WRONG_CHANNEL_HINT_COOLDOWN_SECONDS`，依伺服器、來源與人分開。關閉即停一般提醒。 |
+| `HISTORY_ENABLED` | `true` | `false` | `true` | 看 `help` 的期限。公開與私人分開，各人各頻道／串獨立。重啟、到期或 `reset` 會清除本機對話。關閉後新提問無記憶。 |
+| `TIMEZONE` | `UTC` | `UTC` | `Asia/Taipei` | 查 `usage`。台北午夜為前一日 UTC 16 時。統計固定 UTC，改回 UTC 前核對跨日用量。 |
+| `USER_DAILY_LIMIT` | `0` | `3` | 先留 `3` | 查個人 `usage`。按預算另調，可改回 3。0 取消該本機限制。 |
+| `GROUP_DAILY_LIMIT` | `0` | `3` | 先留 `3` | 擁有者查全服務次數。先設總預算，超出預期就停機核帳。0 取消該本機限制。 |
+| `OUTPUT_LOCALE` | `none` | `none` | 可選 `zh-TW` | 以合成中文、網址與程式碼核對本機轉換。改回 `none`。介面與草稿語言另用 `UI_LOCALE`。 |
+| `EXTRA_ENABLED` | `true` | `false` | 按需 `true` | 開啟前先將搜尋、附件、影片與網址四個子項都關閉，逐一核對 `about` 再選用。總開關關閉可同時停四項。 |
+| `SEARCH_ENABLED` | `true` | `false` | 按需 `true` | 需總開關及搜尋適配器。查 `about`。單次 `web=off` 同時擋關鍵字與模型選擇，關閉此欄可停全域搜尋。 |
+| `ATTACHMENTS_ENABLED` | `true` | `false` | 按需 `true` | 查本機文字、圖片與文件三種能力。遠端原檔可能外送，追問需再附，本機擷取文字可能進記憶。關閉即拒絕附件。 |
+| `YOUTUBE_ENABLED` | `true` | `false` | 按需 `true` | 需總開關及供應商支援。查 `about`，逐字稿不保證可得。關閉此欄停用影片處理。 |
+| `JSON_ENABLED` | `true` | `false` | 按需 `true` | 獨立於總開關。查 `about`，只交付驗證過的物件，必要時可能多一次整理費用。關閉可拒絕 JSON。 |
+| `ONEMIN_INTERACTIVE_ENABLED` | `false` | `false` | 確認模型後可選 `true` | 需相容 1min.AI 模型。先關後兩項，看 `about` 的串流與工具狀態。關閉也會停用自選網址。 |
+| `LOCAL_TOOLS_ENABLED` | `true` | `false` | 按需 `true` | 需互動模式及 `TOOL_MAX_ROUNDS>0`。時鐘和計算在本機，後續模型請求可能收費。關閉後核對工具停用。 |
+| `AUTO_SEARCH_TOOL_ENABLED` | `true` | `false` | 按需 `true` | 另需可搜尋、互動及正工具輪數。模型可選一次搜尋。關閉後 `auto` 仍有關鍵字直搜。 |
+| `ONEMIN_MODEL_CHECK_ENABLED` | `false` | `false` | 通常 `false` | 單獨同意後才設 `true`。同步指令前發一次已驗證身分的模型清單請求，非生成功能驗證。關閉後重啟不再檢查。 |
+| `URL_READ_ENABLED` | `false` | `false` | 通常 `false` | 另行授權、確認讀取政策和預算後才與總開關一起開。看 `about` 的明示及自選兩欄。關閉此欄同時停兩者。 |
+
+**第一次**只用無敏感資料的短文字。R4 的 `ask` 選 `public=false`、`web=off`，不附檔，不勾 `json_output` 或 `read_links`。可用功能還取決於適配器與模型。需要純明示取文時，保持互動模式關閉。切換前閱讀[網址限制](PUBLIC-LINKS.md)和[服務商差異](PROVIDERS.md)。
+
+**容量驗證**只在[離線測試](../tests/test_daily_use.py)中依序把 `MAX_OUTPUT_TOKENS`、`MAX_CONCURRENT`、`HISTORY_TURNS`、`HISTORY_CHARS` 設成 16384、5、30、60000。通用值仍是 2048、3、20、35000。上游輸出上限可能更低，併發增加也會提高主機負擔。保留自己的 `PROVIDER`、`MODEL`、`API_KEY`、`DATA_DIR`、費用及能力限制。
+
+**English.** Keep a single approved owner-only route. Trial settings above use private slash responses, three personal and service attempts, no history and no optional outbound features. For R4 use `public=false` and `web=off`. Access, visibility and outbound data are independent. For daily use review one row at a time. Restore the previous value to revert, save, check the process environment, then restart only when authorized. Compare `help` and `about`. Publishing `about` discloses the model and provider. Direct mentions and accepted message replies are public. For unmentioned text replies, enable the content intent in the Portal and in the file, enable replies, and ensure the original bot message can be verified. Quoting is separate. Reset clears both local scopes for that person here. It cannot erase provider records. The larger capacity example is for offline tests only.
 
 ## Identity, access and routing / 名稱、權限、路由
 
@@ -24,10 +64,10 @@ The `.env.example` file is the complete commented configuration catalog. Existin
 | `WRONG_CHANNEL_HINT_CACHE_CAPACITY` | `10000` | 1–100000 in-memory entries |
 | `WRONG_CHANNEL_HINT_TEMPLATE` | English generic prompt | Exactly `{bot_name}` and `{channel}` placeholders; no format expressions |
 
-Each guild has independent access settings; omitted `allow_members` defaults to true. Explicit false remains restricted. Use `botmenagerie migrate-guilds --apply` to migrate existing settings without changing authorization. Example using synthetic IDs:
+Each guild has independent access settings; omitted `allow_members` defaults to true. Explicit false remains restricted. If separate routes already exist, inspect `botmenagerie migrate-guilds` and verify equivalent permissions before considering `--apply`. Example using synthetic IDs:
 
 ```dotenv
-GUILDS_JSON='[{"guild_id":111,"mode":"single","channel_ids":[222],"allow_members":true,"allowed_role_id":0}]'
+GUILDS_JSON='[{"guild_id":111,"mode":"single","channel_ids":[222],"allow_members":false,"allowed_role_id":0}]'
 BOT_NAME=Starling
 COMMAND_GROUP=star
 WRONG_CHANNEL_HINT_TEMPLATE="{bot_name} 在 {channel} 等你！"
@@ -39,7 +79,7 @@ Thread access requires a genuine SDK thread, cached parent in the same guild, bo
 
 討論串沿用指定上級頻道及該伺服器的角色／擁有者授權，記憶、reset 與提醒 CD 仍使用實際串 ID；私人串成員資格不明時拒絕，封存或鎖定串不發公開提醒。關閉討論串 AI 後，可用的錯誤頻道串仍遵循獨立的提醒設定。
 
-Reply context requires both parties' View Channel and Read Message History, matching message/guild/channel IDs, a non-ephemeral explicit reply (not a forward), and at most one 5-second fetch if unresolved. Discord may redact referenced text without Message Content Intent. Quoted text is bounded to 2,000 characters (JSON block <= 2,400), treated as untrusted data and never directly retained in history. The current question controls automatic search/YouTube routing; quoted text does not enable model-requested search. Unavailable text receives a local notice instead of an AI call.
+Reply context requires both parties' View Channel and Read Message History, matching message/guild/channel IDs, a non-ephemeral explicit reply (not a forward), and at most one 5-second fetch if unresolved. Discord may redact referenced text without Message Content Intent. Quoted text is bounded to 2,000 characters (JSON block <= 2,400), treated as untrusted data and never directly retained in history. The current question controls automatic search and YouTube handling. Quoted text does not enable model-requested search. If the bot cannot verify readable text from another author, it asks for the original locally, even when a new link is present. A verified reply to this bot may supply fresh links.
 
 ## Runtime settings / 行為數值
 
@@ -104,7 +144,7 @@ Output normalization is local and does not call an AI model. `zh-TW` uses the in
 
 網址讀取與供應商搜尋分開。`web=off` 只停用搜尋。要禁止讀取，保留 `URL_READ_ENABLED=false`。設定變更需重啟服務。
 
-`EXTRA_ENABLED`, `SEARCH_ENABLED`, `ATTACHMENTS_ENABLED`, `YOUTUBE_ENABLED`, `JSON_ENABLED` and `HISTORY_ENABLED` control existing capabilities, additionally limited by the provider. `ONEMIN_INTERACTIVE_ENABLED=false` is the compatibility-preserving default; enable only for a compatible 1min.AI model. Set `LOCAL_TOOLS_ENABLED=false` to disable the calculator and clock, or `AUTO_SEARCH_TOOL_ENABLED=false` to retain keyword-only automatic search. The ordinary text interactive route can request one Unified search; explicit search, media, and YouTube already use the Unified route. `web=off` disables web search, not separately configured YouTube handling.
+`EXTRA_ENABLED`, `SEARCH_ENABLED`, `ATTACHMENTS_ENABLED`, `YOUTUBE_ENABLED`, `JSON_ENABLED` and `HISTORY_ENABLED` control existing capabilities, additionally limited by the provider. The default is `ONEMIN_INTERACTIVE_ENABLED=false`. Enable it only for a compatible 1min.AI model. Set `LOCAL_TOOLS_ENABLED=false` to disable the calculator and clock, or `AUTO_SEARCH_TOOL_ENABLED=false` to retain keyword-only automatic search. The ordinary text interactive route can request one Unified search; explicit search, media, and YouTube already use the Unified route. `web=off` disables web search, not separately configured YouTube handling.
 
 | Setting | Default | Valid range |
 | --- | --- | --- |
@@ -152,6 +192,8 @@ python -m pip install -e '.[test]'
 python -m pytest -q
 python -m compileall -q src tests
 ```
+
+To refresh the generated reference run `python tests/test_operator_reference.py --write`. Running it without `--write` checks for drift.
 
 The tests use synthetic settings, mock HTTP responses, temporary SQLite databases and simulated Discord events. If discord.py is installed, a no-network registration test also checks the real command schema. No Discord gateway or paid provider calls are needed. `python -m pytest -q -rs` shows skipped tests.
 

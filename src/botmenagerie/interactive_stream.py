@@ -130,7 +130,12 @@ async def read_interactive_stream(lines, available, *, call_limit, preview_limit
             length += len(content)
             _require(length <= 500_000)
             parts.append(content)
-            if progress is not None and not calls and content and len(preview) < preview_limit:
+            if progress is not None and not calls and content and preview_limit == 0:
+                # The operator requested a status, without any model text.
+                await progress('')
+                check_access()
+                progress = None
+            elif progress is not None and not calls and content and len(preview) < preview_limit:
                 preview = (preview + content)[:preview_limit]
                 if preview.strip() and not preview.lstrip().startswith(('{', '[', '~~~', '```')):
                     await progress(preview)

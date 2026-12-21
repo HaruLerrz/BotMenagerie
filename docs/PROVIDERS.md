@@ -24,10 +24,16 @@
 
 - **Explicit / 明示**. With `EXTRA_ENABLED=true` and `URL_READ_ENABLED=true`, all rows can use `ask` with `read_links=true`. Supply URLs in the question. The local reader sends at most one text request when it finds a body and none otherwise. No native tool support is needed.
 - **Automatic / 自動**. Only the built-in `onemin` endpoint with `MODEL=qwen3.7-flash`, `ONEMIN_INTERACTIVE_ENABLED=true` and `TOOL_MAX_ROUNDS>0` can offer selection on a mention or reply. The model can decline or select numbered eligible candidates. A second, tool-free call is allowed only with readable content. An unsupported combination gets a local explicit-read hint. Intent can be misclassified.
-- **Limits / 界線**. Link reading defaults to off. Up to 8 URLs per batch (configurable 1–8), 2 concurrent reads, a 12-second budget including queueing and redirects, 1 MiB per response and 1,800 characters per excerpt. Keep attachments, JSON, forced search and YouTube separate. `web=off` disables search independently. See [link behavior and limitations](PUBLIC-LINKS.md).
+- **Limits / 界線**. Link reading defaults to off. Up to 8 URLs per batch (configurable 1–8), 2 concurrent reads, a 12-second budget including queueing and redirects, 1 MiB per response and 1,800 characters per excerpt. Only page reading excludes attachments, JSON, forced search and YouTube. Ordinary requests may combine them on supported routes. `web=off` disables search independently. See [link behavior and limitations](PUBLIC-LINKS.md).
 - **Evidence / 實測**. [Six earlier cases on the built-in preset](https://github.com/HaruLerrz/BotMenagerie/pull/15#issuecomment-7858930511) used six successful model HTTP requests in total with simulated Discord. They predate the current article extractor. No current live Gateway, universal intent accuracy or charge verification follows from that result.
 
 本機每次獲准的提問計一次，即使取文無正文或上游失敗。明示讀取用 0 或 1 次模型請求，受限自動選取用 1 或 2 次，若更早被本機拒絕則不發送。實際計價以供應商帳務為準。詳見[用量紀錄](USAGE-ACCOUNTING.md)。
+
+### 操作判斷 / Reading the status
+
+`help` 和 `about` 使用與請求相同的功能判定。選項已註冊不代表本機允許，開關已開也不代表適配器具備執行方法。模型、帳戶、額度與費用要另外核對。[首次與日常操作表](CONFIGURATION.md#daily)分開列出工具、模型清單檢查及網址讀取。
+
+`auto` distinguishes a current-version request (「請查現行版本」) from an ordinary explanation (「解釋現行程式的變數」). The latter does not trigger a direct keyword search. A separately enabled model search tool can still choose a search. `off` prevents both. On a supported 1min.AI route, attachments, search, YouTube and JSON can coexist. Discord reports provider metadata separately, including missing, malformed, empty and unusable sources. Generated links do not count as search evidence. Check the source attachment and freshness warnings before relying on an answer.
 
 ## Adapter boundaries / 能力與錯誤
 

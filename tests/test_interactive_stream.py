@@ -177,3 +177,15 @@ def test_real_conversion_and_utf16_file_fallback(config):
     assert ''.join(part.split('\n', 1)[1] for part in parts) == text
     assert all(_utf16units(part) <= 2000 and part.count(fence) in (0, 2) for part in parts)
     assert render_reply(replace(cfg, reply_max_parts=2), Reply(text))[1] == [('answer.txt', text.encode())]
+
+
+async def test_zero_preview_still_signals_status_without_prose(config_factory):
+    events = [delta({'content': 'first'}), delta({'content': ' second'}, 'stop')]
+    rt, sent = service(config_factory, stream=[sse(events)], progress_preview_chars=0)
+    progress = AsyncMock()
+    try:
+        result = await rt.ask(**USER, question='prompt', progress=progress)
+        assert result.text == 'first second' and len(sent) == 1
+        progress.assert_awaited_once_with('')
+    finally:
+        await rt.close()
