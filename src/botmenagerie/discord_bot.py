@@ -376,8 +376,8 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             if not (mentioned or replying):
                 return
             question = strip_bot_mentions(message.content or '', self.user.id, role_mentions)
-            auto_links = bool(question and cfg.extra_enabled and cfg.url_read_enabled
-                              and (not message.reference or target is not None))
+            auto_links = bool(question and runtime.features.read_links
+                              and (not message.reference or not cfg.reply_context_enabled or target is not None))
             quoted_context = None
             if message.reference and cfg.reply_context_enabled:
                 quoted_context = quote_payload(message, target)
