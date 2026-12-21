@@ -348,7 +348,7 @@ class Ledger:
         return db, True
 
     def report(self, days=1, export=False):
-        if days not in (1,7,30):
+        if type(days) is not int or days not in (1, 7, 30):
             raise ValueError('Select 1, 7, or 30 UTC days')
         today = self.clock().date()
         start = (today - timedelta(days=days-1)).isoformat()

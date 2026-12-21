@@ -565,7 +565,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
         if i.user.id != cfg.owner_id:
             await i.response.send_message(tr('Owner only.', '僅限 Bot 管理者。'), ephemeral=True, allowed_mentions=mention_policy)
             return
-        if days not in (1, 7, 30):
+        if type(days) is not int or days not in (1, 7, 30):
             await i.response.send_message(tr('Enter 1, 7 or 30 for days; default is today (UTC).', '天數請輸入 1、7 或 30；預設今日（UTC）。'), ephemeral=True, allowed_mentions=mention_policy)
             return
         if stats_lock.locked():

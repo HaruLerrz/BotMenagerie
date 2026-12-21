@@ -84,11 +84,11 @@ async def test_owner_only_report(config,monkeypatch):
     cfg=replace(config,allow_members=True); r=Runtime(cfg,FakeProvider(),quota=Quota(':memory:'))
     client=build_client(cfg,r)
     try:
-        for uid,days,export,detailed in [(707,1,True,True),(303,2,True,True),(303,1,False,False),(303,7,True,True),(303,30,True,False)]:
+        for uid,days,export,detailed in [(707,1,True,True),(303,2,True,True),(303,True,True,False),(303,1.0,False,False),(303,1,False,False),(303,7,True,True),(303,30,True,False)]:
             msg=Message(uid=uid)
             i=NS(guild=msg.guild,guild_id=101,channel_id=202,user=msg.author,response=NS(send_message=AsyncMock(),defer=AsyncMock()),edit_original_response=AsyncMock())
             await client.tree.group.commands['usage_stats'](i,days=days,export=export,detailed=detailed)
-            if uid==707 or days==2:
+            if uid==707 or days==2 or type(days) is not int:
                 i.response.send_message.assert_awaited_once(); i.edit_original_response.assert_not_awaited()
                 assert i.response.send_message.await_args.kwargs['ephemeral'] is True
             else:
