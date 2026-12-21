@@ -1,8 +1,10 @@
 # Setup wizard and current Prompt / 共用設定精靈與角色設定
 
-BotMenagerie uses a common local editor for the desktop GUI, terminal TUI and scriptable CLI. It covers 80 settings in the 0.2.0 candidate, with runtime validation and 13 provider choices. Editing settings does not start the bot or contact a model.
+BotMenagerie uses a common local editor for the desktop GUI, terminal TUI and scriptable CLI. It covers 80 settings in 0.2.0, with runtime validation and 13 provider choices. Editing settings does not start the bot or contact a model.
 
 **從原設定目錄開啟 / Open from your profile folder**　[首次安裝](GETTING-STARTED.zh-TW.md#install) · [First install](QUICKSTART.en.md#2-install-in-an-empty-folder) · [更新、重裝與切回 / Update and rollback](WINDOWS-UPDATE.md)。
+
+[v0.2.0](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0) · [Windows ZIP](WINDOWS-UPDATE.md#kit) · [Verify the download](WINDOWS-UPDATE.md#kit-en). Use the same virtual environment for GUI and TUI. After `install.py new`, skip `init`.
 
 Windows 依教學安裝後，每次只開一個編輯器。以下三行分別開啟視窗、打開英文終端選單、列出 80 個欄位的設定狀態。請選一行。重裝至第二個環境時改用 `.venv-0.2.0-b`。
 

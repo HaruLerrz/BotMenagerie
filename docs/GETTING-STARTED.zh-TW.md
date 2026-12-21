@@ -2,7 +2,7 @@
 
 想像你在自己的 **#mena-test** 頻道選了 `/menagerie ask`，問「請幫一隻綠色的貓取一個名字」。畫面先出現思考提示，接著只有你看見一句回答。**收到與問題有關的文字，才算完成第一次 AI 回覆。** 這是一個練習情境，答案每次都可能不同。
 
-適用 [BotMenagerie 0.2.0 正式版候選](https://github.com/HaruLerrz/BotMenagerie/tree/82532fe8f84bed8ec131d56ea619717edd8c1513)，以下簡稱 Mena。**尚未發布**。本篇的 Windows 安裝與設定精靈已用合成資料走查。真人新帳號、免費資格與第一次實際回覆仍待驗證。[英文起步](QUICKSTART.en.md) · [候選驗收紀錄](release-0.2.0/README.md)
+適用 [BotMenagerie 0.2.0](https://github.com/HaruLerrz/BotMenagerie/tree/82532fe8f84bed8ec131d56ea619717edd8c1513)，以下簡稱 Mena。[v0.2.0 發行頁](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0) · [Windows ZIP 校驗](WINDOWS-UPDATE.md#kit)。本篇的 Windows 安裝與設定精靈已用合成資料走查。真人新帳號、免費資格與第一次實際回覆仍待驗證。[英文起步](QUICKSTART.en.md) · [候選驗收紀錄](release-0.2.0/README.md)
 
 **這台電腦已有 Mena？** 請先看[更新、同版重裝與切回](WINDOWS-UPDATE.md)，保留原本的 `.env`、角色、用量資料和 Python 環境。已有帳號不用重新申請。**第一次安裝**才跟著下方從頭做。本文固定的程式提交為 `82532fe8f84bed8ec131d56ea619717edd8c1513`。
 
@@ -143,6 +143,8 @@ Mena 行為依據為 [Discord 連線、指令與訊息處理](../src/botmenageri
 
 ### Windows 主線
 
+**只選一條路。** 若已在[發行頁](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0)看到 `BotMenagerie-0.2.0-Windows.zip` 和校驗值，可依[安裝包步驟](WINDOWS-UPDATE.md#kit)執行 `new`。成功後直接到下方[步驟 5](#open-wizard)，不再建立環境或初始化。若尚無附件，請使用以下固定原始碼。
+
 本文的 `3.12` 是離線走查使用的版本系列。連線前請選用仍獲安全更新的 Python 3.11 以上版本，並確認包含 Tk。若採用其他版本，請把下文 `py` 指令中的 `3.12` 一起換成所選版本。更新 pip 不會更新 Python 本身。詳見[主機版本注意事項](READINESS-2026-12-19.md)。
 
 1. 到 [Python 官方 Windows 下載頁](https://www.python.org/downloads/windows/) 取得 **Python Install Manager**。安裝後，從開始功能表搜尋 **PowerShell**，用一般使用者身分開啟。已安裝所選版本可直接檢查。若使用新的安裝管理器，安裝指定版本的指令格式是 `py install 3.12`，請換成所選版本。[安裝管理器說明](https://docs.python.org/3/using/windows.html)
@@ -184,6 +186,8 @@ Get-ChildItem -Force -Name
 **檢查點**　目錄應有 `.venv-0.2.0`、`.env` 與 `persona.txt`。`init --apply` 只做一次。此路徑沒有 `.env.example`，不用執行 `organize-env`。此時 Bot 仍離線。
 
 > 若顯示雜湊不符，請停止安裝並回到專案確認最新教學。[GitHub 封存檔的壓縮方式可能改變](https://docs.github.com/en/repositories/working-with-files/using-files/downloading-source-code-archives)，也可能是取得了不同檔案。不要刪掉校驗值或直接信任錯誤畫面上的新值。
+
+<a name="open-wizard"></a>
 
 5. 在同一個 PowerShell 視窗啟動精靈。視窗開著時終端機會等待，這是正常現象。
 

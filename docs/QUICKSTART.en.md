@@ -1,10 +1,10 @@
 # Your first reply with BotMenagerie
 
-**0.2.0 release candidate · unpublished** · [Pinned program](https://github.com/HaruLerrz/BotMenagerie/tree/82532fe8f84bed8ec131d56ea619717edd8c1513) · [Review evidence](release-0.2.0/README.md)
+**[v0.2.0 release page](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0)** · [Pinned program](https://github.com/HaruLerrz/BotMenagerie/tree/82532fe8f84bed8ec131d56ea619717edd8c1513) · [Review evidence](release-0.2.0/README.md)
 
 **Already have a profile?** Go to [Windows update, reinstall and rollback](WINDOWS-UPDATE.md#english). Keep your existing accounts, environment and data. These first-time instructions use commit `82532fe8f84bed8ec131d56ea619717edd8c1513`. The [older checks](READINESS-2026-12-19.md) cover development builds.
 
-You need a private Discord test server you can manage, a computer that stays awake and online, and an eligible API account. This guide uses one channel and one operator. You can follow this guide without editing Python code, using Git, renting a server or installing Docker. New-account signup and a live first reply on this candidate still need independent verification.
+You need a private Discord test server you can manage, a computer that stays awake and online, and an eligible API account. This guide uses one channel and one operator. You can follow this guide without editing Python code, using Git, renting a server or installing Docker. New-account signup and a live first reply with a new account require separate verification.
 
 ## 1. Set up the two accounts
 
@@ -14,6 +14,8 @@ You need a private Discord test server you can manage, a computer that stays awa
 4. Check [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/), eligibility, model access and the account’s billing status. Stay on Workers Free. Stop if costs are unclear or payment is requested. In [Cloudflare](https://dash.cloudflare.com/), go to **Workers AI → Use REST API**. Follow the [REST guide](https://developers.cloudflare.com/workers-ai/get-started/rest-api/). Select **Create a Workers AI API Token**, limit it to this account with Workers AI Read and Edit, then **Create API Token → Copy API Token**. Save it privately and copy **Account ID** under **Get Account ID**. No Worker or AI Gateway is required.
 
 ## 2. Install in an empty folder
+
+Choose one method. If available, [verify the Windows ZIP and run `new`](WINDOWS-UPDATE.md#kit-en). It creates your environment and initializes the profile. Skip the source commands below, open the [wizard](SETUP-PROMPT.md) there and continue with section 3. If the ZIP is unavailable, use the pinned source below.
 
 On Windows, get [Python](https://www.python.org/downloads/windows/) with Tk. Use a maintained, patched build of Python 3.11 or later before connecting real accounts. The examples show the 3.12 series used offline. Substitute your chosen version throughout, including `py install 3.12` with the [Python Install Manager](https://docs.python.org/3/using/windows.html) if needed. Updating pip does not update Python. In PowerShell, run `py -3.12 --version` and `py -3.12 -m tkinter`. Check for your chosen version and close the Tk demo window. Use a new folder outside version control and cloud sync. Run one line at a time and stop on any error. The first pip command updates older installers inside this virtual environment. Keep the full `#sha256=` fragment. If the archive hash changes, stop and check the project instructions.
 

@@ -2,7 +2,7 @@
 
 [English](#english) · [首次安裝](GETTING-STARTED.zh-TW.md#install) · [開啟精靈](SETUP-PROMPT.md) · [送驗紀錄](release-0.2.0/README.md)
 
-目前是 **0.2.0 正式版候選**。尚未發行。這一頁使用已核對的 [GitHub 程式 ZIP](https://github.com/HaruLerrz/BotMenagerie/archive/82532fe8f84bed8ec131d56ea619717edd8c1513.zip)。無須等附件、解壓縮程式碼或使用 Git。以下指令適用 Windows PowerShell 5.1，逐行執行，有錯就停。
+**BotMenagerie 0.2.0** · [發行頁](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0) · [Windows 安裝包](#kit)。若尚無附件，請使用 B 節已核對的 [GitHub 程式 ZIP](https://github.com/HaruLerrz/BotMenagerie/archive/82532fe8f84bed8ec131d56ea619717edd8c1513.zip)。無須等附件、解壓縮程式碼或使用 Git。以下指令適用 Windows PowerShell 5.1，逐行執行，有錯就停。
 
 ## 先選一條路
 
@@ -12,6 +12,29 @@
 | 已有 `.env`，要更新開發版 | 保留舊環境，依下方 A 到 D 操作。 |
 | 已安裝 0.2.0，想同版重裝 | 依 A 到 D 操作，把每個 `.venv-0.2.0` 換成 `.venv-0.2.0-b`。保留原本的 `.venv-0.2.0`。 |
 | 更新失敗或想切回 | 停止新版程序，跳到 [E](#rollback)。 |
+
+<a name="kit"></a>
+
+## Windows 安裝包
+
+1. 先備妥有安全更新的 Python 3.11 以上、py、venv 及 Tcl/Tk。以下用 3.12 示範。安裝會連線下載相依套件。已有設定請先完成 A，切勿在新資料夾更新。
+2. 到 [v0.2.0 發行頁](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0)下載 `BotMenagerie-0.2.0-Windows.zip` 和 `SHA256SUMS`，不要選 GitHub 自動產生的 Source code。在下載目錄執行以下指令。先比對清單本身與發行頁，再比對 ZIP 與清單、發行頁的完整 SHA-256。任一缺漏或不符就停。C 節的原始碼 ZIP 雜湊只適用於 B。
+
+```powershell
+Get-FileHash -Algorithm SHA256 -LiteralPath .\SHA256SUMS
+Get-FileHash -Algorithm SHA256 -LiteralPath .\BotMenagerie-0.2.0-Windows.zip
+Get-Content -LiteralPath .\SHA256SUMS
+```
+
+3. 核對後解壓到空的 `MenaKit`，確認內有 `install.py`。把安裝包目錄和資料目錄放在同一層，兩者不可互相包含。新裝請另建空的 `MenaFirst`，更新或重裝請回到原有 `.env` 目錄。在資料目錄開啟 PowerShell，**只執行下表一行**。成功後跳過 B，失敗則保留舊環境並依 E 檢查。
+
+| 用途 / Purpose | 指令 / Command |
+| --- | --- |
+| 新裝並初始化一次 / New | `py -3.12 -I -B ..\MenaKit\install.py new` |
+| 更新舊版 / Upgrade | `py -3.12 -I -B ..\MenaKit\install.py upgrade` |
+| 同版另裝 / Reinstall | `py -3.12 -I -B ..\MenaKit\install.py reinstall` |
+
+4. 在 C 核對版號、載入位置與兩個 Python 檔案。重裝請在 C 和 D 改用 `.venv-0.2.0-b`。新裝請從同一目錄開啟[設定精靈](SETUP-PROMPT.md)，儲存後再執行 D 的檢查。更新及重裝直接到 D。
 
 ## A　停機並保護資料
 
@@ -58,7 +81,7 @@ py -3.12 -m venv .venv-0.2.0
 | 第二行 / page_text.py | `fae6393e9369b6f059e8d6704b34f78f9ea0f66ead3db4b2603c03cf8e904347` |
 | 第三行 / setup_wizard.py | `46fc5f5c5a9f7e02101255510668cc85edacc1c1020836b85ab838149f387c90` |
 
-若要查舊版，把 C 的環境名稱改為原本的，例如 `.venv`，只查看結果。舊教學版 `3a1c680` 與合併版 `68a5b00` 都回報 `0.2.0.dev12`。前者正文雜湊以 `d278d152` 開頭，後者已與候選相同。兩者的精靈雜湊都以 `8bdd3c97` 開頭。另見[三份來源的完整比對](release-0.2.0/README.md#sources)。
+若要查舊版，把 C 的環境名稱改為原本的，例如 `.venv`，只查看結果。舊教學版 `3a1c680` 與合併版 `68a5b00` 都回報 `0.2.0.dev12`。前者正文雜湊以 `d278d152` 開頭，後者已與 0.2.0 相同。兩者的精靈雜湊都以 `8bdd3c97` 開頭。另見[三份來源的完整比對](release-0.2.0/README.md#sources)。
 
 ## D　檢查設定後再選擇啟動
 
@@ -93,10 +116,20 @@ py -3.12 -m venv .venv-0.2.0
 
 ## English
 
-For a fresh profile use the [English quickstart](QUICKSTART.en.md). This unpublished candidate uses the fixed program archive in B. No release attachment is required. Use a maintained Python 3.11+ with venv and the Windows py launcher. The Windows examples use 3.12. Tcl/Tk is needed for the GUI. Use the same Python selection throughout.
+For a fresh profile use the [English quickstart](QUICKSTART.en.md). Use the pinned source in B if the [v0.2.0 assets](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0) are unavailable. Use a maintained Python 3.11+ with venv and the Windows py launcher. The Windows examples use 3.12. Tcl/Tk is needed for the GUI. Use the same Python selection throughout.
+
+<a name="kit-en"></a>
+
+### Windows ZIP
+
+For an existing profile, complete step 1 below first. Download `BotMenagerie-0.2.0-Windows.zip` and `SHA256SUMS` from [v0.2.0](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0). Run the [hash commands](#kit) in the download folder. Check the list itself against the release page, then the ZIP against both. Stop on any mismatch. Section C’s source ZIP digest applies only to B.
+
+Extract into an empty `MenaKit` beside your profile folder. From the empty `MenaFirst` folder or your existing profile directory, run exactly one [installer command](#kit) instead of B. Dependencies download during installation. Only `new` initializes a profile. Use `upgrade` with an existing configuration or `reinstall` for a second copy in `.venv-0.2.0-b`. Continue at step 3 with the correct environment. For a new profile [configure and save](SETUP-PROMPT.md) before running the check.
+
+### Pinned source and recovery
 
 1. Stop the bot and any automatic restart. Close the editor. Keep your previous environment in place. Privately back up the entire profile while stopped, including hidden files, Prompt, backups, the complete SQLite directory with sidecars and any external paths. In the original working directory run A. Expect `True`. Never initialize an existing profile.
 2. Run B one line at a time in Windows PowerShell. Stop on any error, existing target, unexpected dependency or digest mismatch. Keep the SHA-256 fragment. For a same-version reinstall, replace every `.venv-0.2.0` in B through D with `.venv-0.2.0-b`. Reinstall optional extras separately if required.
-3. In C verify both versions read `0.2.0`, the loaded file is under the intended environment, and the two hashes match in order. The two earlier development builds shared one version. The newer development build already shared the candidate's article parser, so also check the wizard and path.
+3. In C verify both versions read `0.2.0`, the loaded file is under the intended environment, and the two hashes match in order. The two earlier development builds shared one version. The newer development build already shared the 0.2.0 article parser, so also check the wizard and path.
 4. In D run the local check. Verify your persona, command group and server policies in the wizard. Change `gui` to `tui` for terminal setup. Close the editor, check again after changes, and start only one authorized instance after reviewing costs. Confirm `help`, `about` and `usage` on each server under your configured group.
 5. To roll back, stop the new process and check the previous executable from the same directory as in E. Switch back to it only after validation. Keep the latest database. Restoring older usage data is a separate recovery decision. If validation fails, keep both environments and inspect backups offline.
