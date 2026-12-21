@@ -17,7 +17,7 @@ from .config import Config
 from .providers import LinkReading, Message, Provider, ProviderError, Reply
 from .assets import InputFile, prepare_files, AttachmentError
 from .web_evidence import web_requested, FRESH, YOUTUBE
-from .public_links import (link_candidates, link_report, link_status_summary,
+from .public_links import (URL_PATTERN, link_candidates, link_report, link_status_summary,
                            read_public_links, redact_links, retrieval_facts)
 from .request_safety import AccessRevoked, check_access, request_access
 from .routing import ChannelScope, authorized
@@ -114,7 +114,10 @@ class RequestError(Exception):
     pass
 
 
-def _link_inputs(question: str, quote: str | None, limit: int):
+_LINK_CONFLICT = "Ask separately about links, attachments, JSON, search and YouTube"
+
+
+def _link_inputs(question: str, quote: str | None, limit: int, *, explicit: bool, youtube: bool):
     """Extract literal human URLs before masking them in the model's copy."""
     quoted_text = ''
     if quote is not None:
@@ -130,7 +133,21 @@ def _link_inputs(question: str, quote: str | None, limit: int):
             if data.get('truncated'):
                 # Never request a path that may have been cut off by quote_payload.
                 quoted_text = re.sub(r'\S+\Z', '', quoted_text)
-    return link_candidates(question, quoted_text, limit)
+
+    # Only the current question can activate video. Check all eligible literals
+    # before the page limit can hide a mixed request in either order.
+    if youtube or YOUTUBE.search(quoted_text):
+        if (youtube and not explicit
+                and all(YOUTUBE.match(m[0]) for text in (question, quoted_text)
+                        for m in URL_PATTERN.finditer(text))):
+            return None
+        raise RequestError(_LINK_CONFLICT)
+    inputs = link_candidates(question, quoted_text, limit)
+    if inputs[0]:
+        return inputs
+    if explicit:
+        raise RequestError("No public HTTPS links were found in the question")
+    return None
 
 
 class History:
@@ -342,18 +359,14 @@ class Runtime:
             raise RequestError("Attachments are disabled by the administrator")
         # A slash flag applies to the question alone. Only the gateway can mark a
         # resolved human quote as eligible, with a live permission check.
+        youtube = bool(YOUTUBE.search(question))
         candidates = None
         if read_links or (auto_links and self.cfg.url_read_enabled and self.cfg.extra_enabled):
             quote = quoted_context if not read_links and link_quote and access_check is not None else None
-            inputs = _link_inputs(question, quote, self.cfg.url_read_max_links)
-            if inputs[0]:
-                candidates = inputs
-            elif read_links:
-                raise RequestError("No public HTTPS links were found in the question")
-        youtube = bool(YOUTUBE.search(question))
-        if candidates and (files or load_files is not None or json_output or web == 'on' or youtube
-                           or any(YOUTUBE.search(url) for url in candidates[0])):
-            raise RequestError("Ask separately about links, attachments, JSON, search and YouTube")
+            candidates = _link_inputs(question, quote, self.cfg.url_read_max_links,
+                                      explicit=read_links, youtube=youtube)
+        if candidates and (files or load_files is not None or json_output or web == 'on'):
+            raise RequestError(_LINK_CONFLICT)
         if youtube and not (self.cfg.extra_enabled and self.cfg.youtube_enabled):
             raise RequestError("YouTube processing is disabled by the administrator")
         if web == "on" and not (self.cfg.extra_enabled and self.cfg.search_enabled):
