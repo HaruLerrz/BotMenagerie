@@ -71,6 +71,7 @@ VALIDATION_ZH = {
     'Invalid DOCX': 'DOCX 格式無效。',
     'Native media requires one or two attachments': '原生媒體請求需提供一至兩份附件。',
     'Invalid attachment': '附件無效。',
+    'Empty attachment': '附件是空的，請重新附檔。',
     'This model profile does not enable the attached media format': '此模型設定未啟用該附件格式。',
     'Attachment exceeds provider media byte limit': '附件超過供應商的大小限制。',
     'Combined native media exceeds configured byte limit': '附件合計超過媒體大小限制。',

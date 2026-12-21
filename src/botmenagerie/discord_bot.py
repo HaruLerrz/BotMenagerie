@@ -9,7 +9,7 @@ from .config import Config
 from .usage_meter import format_report
 from .providers import ProviderError, Reply, create_provider
 from .runtime import AccessError, BusyError, QuotaError, RequestError, Runtime
-from .assets import InputFile, MAX_ATTACHMENTS, MAX_FILE_BYTES
+from .assets import AttachmentError, InputFile, MAX_ATTACHMENTS, MAX_FILE_BYTES, attachment_suffix
 from .channel_policy import native_channel_allowed, policy_for
 from .shutdown import close_once
 from .request_safety import check_access
@@ -90,15 +90,34 @@ def render_reply(cfg: Config, reply: Reply, *, json_output: bool = False) -> tup
     return [header + '\n' + content], files
 
 
-async def read_files(attachments, cfg: Config | None = None) -> tuple[InputFile, ...]:
-    """Read only explicitly supplied Discord attachments; enforce both declared and actual size."""
-    max_count = cfg.attachment_max_count if cfg else MAX_ATTACHMENTS
-    max_bytes = cfg.attachment_max_bytes if cfg else MAX_FILE_BYTES
-    timeout = cfg.attachment_read_timeout_seconds if cfg else 30
+def validate_attachments(attachments, cfg: Config | None = None):
+    """Reject invalid metadata for the whole batch before any download."""
+    max_count = min(cfg.attachment_max_count, MAX_ATTACHMENTS) if cfg else MAX_ATTACHMENTS
+    max_bytes = min(cfg.attachment_max_bytes, MAX_FILE_BYTES) if cfg else MAX_FILE_BYTES
+    if attachments and cfg and not (cfg.extra_enabled and cfg.attachments_enabled):
+        raise RequestError('Attachments are disabled by the administrator')
     if len(attachments) > max_count:
         raise RequestError(f'At most {max_count} attachments are supported')
-    if any(attachment.size > max_bytes for attachment in attachments):
-        raise RequestError('Attachment exceeds 8 MiB' if max_bytes == MAX_FILE_BYTES else 'Attachment exceeds configured byte limit')
+    for item in attachments:
+        size = getattr(item, 'size', None)
+        if type(size) is not int or size < 0:
+            raise RequestError('Invalid attachment')
+        if size == 0:
+            raise RequestError('Empty attachment')
+        if size > max_bytes:
+            raise RequestError('Attachment exceeds 8 MiB' if max_bytes == MAX_FILE_BYTES
+                               else 'Attachment exceeds configured byte limit')
+        try:
+            attachment_suffix(getattr(item, 'filename', None))
+        except AttachmentError as exc:
+            raise RequestError(str(exc)) from exc
+    return max_bytes
+
+
+async def read_files(attachments, cfg: Config | None = None) -> tuple[InputFile, ...]:
+    """Read only explicitly supplied Discord attachments and recheck actual sizes."""
+    max_bytes = validate_attachments(attachments, cfg)
+    timeout = cfg.attachment_read_timeout_seconds if cfg else 30
     files = []
     for attachment in attachments:
         check_access()
@@ -109,6 +128,8 @@ async def read_files(attachments, cfg: Config | None = None) -> tuple[InputFile,
         check_access()
         if not isinstance(data, bytes) or len(data) > max_bytes:
             raise RequestError('Attachment exceeds configured byte limit or is invalid')
+        if not data:
+            raise RequestError('Empty attachment')
         files.append(InputFile(attachment.filename, data))
     return tuple(files)
 
@@ -377,8 +398,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                                     tr('Please explain the referenced message.', '請說明引用的訊息。') if quoted_context is not None else tr('Hello!', '你好！'))
             original = None
             try:
-                if message.attachments and not (cfg.extra_enabled and cfg.attachments_enabled):
-                    raise RequestError('Attachments are disabled by the administrator')
+                validate_attachments(message.attachments, cfg)
                 if len(question) > cfg.question_max_chars:
                     raise RequestError(f'Question must be 1..{cfg.question_max_chars} characters')
                 if not can_deliver():
@@ -477,6 +497,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
 
         try:
             supplied = [f for f in (attachment, attachment2) if f is not None]
+            validate_attachments(supplied, cfg)
             result = await runtime.ask(guild_id=i.guild_id, channel_id=i.channel_id,
                 user_id=i.user.id, private=private, question=question, on_admitted=admit,
                 json_output=json_output, web=web, read_links=read_links, role_ids=_role_ids(i.user), scope=scope,
