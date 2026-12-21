@@ -7,7 +7,9 @@ import re
 import stat
 import tempfile
 from dataclasses import dataclass
+from functools import cache
 from importlib.resources import files
+from types import MappingProxyType
 from pathlib import Path
 
 from dotenv.parser import parse_stream
@@ -74,6 +76,24 @@ def field_specs(payload: bytes | None = None, *, secret_keys: frozenset[str] = S
     if not specs or any(not field.section for field in specs):
         raise SetupError('Invalid setup template')
     return tuple(specs)
+
+
+@cache
+def behavior_defaults():
+    """Only actual defaults, never credentials, sample identifiers or placeholders."""
+    return MappingProxyType({
+        f.key: f.default for f in field_specs()
+        if not f.secret and f.key not in ('OWNER_USER_ID', 'MODEL') and not f.default.startswith('replace_')
+    })
+
+
+class FieldError(SetupError):
+    """Only a formal field key and fixed correction text may reach a frontend."""
+
+    def __init__(self, key, guidance):
+        self.key = key
+        self.guidance = guidance
+        super().__init__(f'{key} — {guidance[1]}')
 
 
 def _encode(key: str, value: str) -> str:

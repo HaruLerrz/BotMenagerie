@@ -33,19 +33,14 @@ class NativeLocaleTests(unittest.TestCase):
             import tkinter as tk
         except ImportError:
             self.skipTest('Tkinter unavailable')
-        try:
-            old = tk.Tk
-            probe = old()
-            probe.withdraw()
-            probe.destroy()
-        except (tk.TclError, RuntimeError):
-            self.skipTest('Native Tk display unavailable; use xvfb-run on Linux')
+        from tk_support import open_window
+        old = tk.Tk
         result = []
         class ControlledTk(old):
             def __init__(self, *args, **kwargs):
                 super().__init__(*args, **kwargs)
                 self.after(100, self.exercise)
-                self.after(5000, self.destroy)
+                self.timeout = self.after(5000, self.destroy)
             def exercise(self):
                 try:
                     exercise(self)
@@ -54,8 +49,10 @@ class NativeLocaleTests(unittest.TestCase):
                     result.append(repr(exc))
                 finally:
                     if self.winfo_exists():
+                        self.after_cancel(self.timeout)
                         self.destroy()
-        with patch.object(tk, 'Tk', ControlledTk):
+        window = open_window(tk, ControlledTk)
+        with patch.object(tk, 'Tk', return_value=window):
             desktop(session)
         self.assertEqual(result, ['PASS'])
 

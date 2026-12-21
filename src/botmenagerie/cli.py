@@ -74,6 +74,7 @@ def main():
         parser.error(str(exc))
     if opts.action == "check":
         print(f"Configuration OK: {cfg.public_description()}; guild/channel/owner present; credentials not displayed.")
+        print("Startup check includes process variables, which override .env. No running service was queried.")
         return
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)

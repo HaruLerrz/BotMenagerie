@@ -9,7 +9,7 @@ class GuildEditError(ValueError):
     """Generic error that never contains guild IDs or setting values."""
 
 
-def _unique(pairs):
+def unique_fields(pairs):
     result = {}
     for key, value in pairs:
         if key in result:
@@ -21,7 +21,7 @@ def _unique(pairs):
 def read_registry(raw: str, validate: Callable[[str], object]) -> list[dict]:
     """Parse a complete canonical registry through the runtime's own validator."""
     try:
-        value = json.loads(raw, object_pairs_hook=_unique)
+        value = json.loads(raw, object_pairs_hook=unique_fields)
         if not isinstance(value, list) or len(value) > 34:
             raise ValueError('Invalid registry')
         validate(raw)
