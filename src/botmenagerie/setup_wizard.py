@@ -15,6 +15,7 @@ from typing import Callable
 
 from .setup_model import (LIMIT, EnvDocument, FieldError, SetupError, behavior_defaults,
                           field_specs, read_env, save_env, template_bytes)
+from .setup_i18n import GUILD_REPAIR
 from .setup_state import ROUTES, describe, validation_error
 from .setup_persona import draft_persona, effective_prompt, official_name
 from .setup_guilds import GuildEditError, read_registry, unique_fields, update_registry
@@ -220,6 +221,10 @@ class Session:
             raise SetupError('Unable to validate or restore configuration backup') from None
         if apply:
             self._accept_document(previous)
+            # The restored configuration is committed even if the editor
+            # subsequently rejects its role path. Never reuse the old snapshot.
+            self._prompt_snapshot = self._prompt_selection = None
+            self._needs_prompt_reload = True
         return result
 
     def name(self):
@@ -345,8 +350,7 @@ class Session:
                         'Check migrate-guilds before replacing or reactivating separate routes.'))
             return entries
         except GuildEditError:
-            raise FieldError('GUILDS_JSON', ('請使用伺服器編輯器核對 ID 與頻道政策。',
-                                             'Check IDs and channel policies in Edit servers.')) from None
+            raise FieldError('GUILDS_JSON', GUILD_REPAIR) from None
 
     def guild_entries(self):
         return self._registry(self.value('GUILDS_JSON') or '[]')
@@ -1108,6 +1112,7 @@ def desktop(session):
     book.add(prompt_page, text=t('prompt'))
     tabs.append((prompt_page, None))
     form, canvas, bind_scroll, reveal = _scroll_form(prompt_page)
+    prompt_warning = label(form, 'prompt_not_loaded', wraplength=360, justify='left')
     editor = tk.Text(form, wrap='word', height=9, undo=True)
     editor.pack(fill='x')
     editor.bind('<FocusIn>', reveal, add='+')
@@ -1136,17 +1141,35 @@ def desktop(session):
         return editor.get('1.0', 'end-1c') != (session._prompt_snapshot or '')
     def confirm(key, **values):
         return _gui_confirm(root, t('confirm'), t(key, **values), locale)
-    def fail(exc):
-        status.set(error_message(exc, locale))
-        if isinstance(exc, FieldError) and exc.key in controls:
-            page, control, scroll = controls[exc.key]
+    def focus_field(key):
+        if key in controls:
+            page, control, scroll = controls[key]
             book.select(page)
             root.update_idletasks()
             control.focus_set()
             scroll(control)
+    def fail(exc):
+        status.set(error_message(exc, locale))
+        if isinstance(exc, FieldError):
+            focus_field(exc.key)
     def set_editor(value):
         editor.delete('1.0', 'end')
         editor.insert('1.0', value)
+    prompt_buttons = {}
+    def replace_editor(value):
+        # Undo must never bring text from a previous target into the new one.
+        editor.configure(state='normal')
+        set_editor(value or '')
+        editor.edit_reset()
+        state = 'disabled' if value is None else 'normal'
+        editor.configure(state=state)
+        for key, action in prompt_buttons.items():
+            if key != 'reload':
+                action.configure(state=state)
+        if value is None:
+            prompt_warning.pack(before=editor, fill='x', pady=(0, 4))
+        else:
+            prompt_warning.pack_forget()
     def draft():
         try:
             if prompt_dirty() and not confirm('replace_draft'):
@@ -1154,15 +1177,20 @@ def desktop(session):
             set_editor(session.draft(**{k: v.get() for k, v in fields.items()}, locale=locale))
         except ValueError as exc:
             fail(exc)
-    def load_prompt(ask=True):
+    def load_prompt(ask=True, *, restored=None):
         try:
             if ask and prompt_dirty() and not confirm('discard_prompt'):
                 return
             collect()
-            set_editor(session.read_prompt())
-            status.set(t('loaded'))
+            replace_editor(session.read_prompt())
+            status.set(restored or t('loaded'))
         except SetupError as exc:
-            fail(exc)
+            if restored is None:
+                fail(exc)
+                return
+            replace_editor(None)
+            status.set(restored + '\n' + t('prompt_not_loaded') + ' ' + error_message(exc, locale))
+            focus_field('PROMPT_FILE')
     def save_prompt():
         try:
             collect()
@@ -1209,7 +1237,7 @@ def desktop(session):
                            current=review['current_sha256'][:16] if review else t('backup_current'),
                            backup=review['backup_sha256'][:16] if review else t('backup_version')):
                     backup = session.restore_prompt(filename, apply=True)
-                    set_editor(session._prompt_snapshot)
+                    replace_editor(session._prompt_snapshot)
                     status.set(t('prompt_restored', backup=backup or t('unchanged')))
         except (SetupError, OSError) as exc:
             fail(exc)
@@ -1221,7 +1249,8 @@ def desktop(session):
             fail(exc)
     for index, (key, command) in enumerate((('draft', draft), ('reload', load_prompt), ('preview', preview),
             ('save_prompt', save_prompt), ('restore_prompt', restore_prompt), ('export', export))):
-        button(tools, key, command).grid(row=index // 2, column=index % 2, sticky='ew', padx=2, pady=2)
+        prompt_buttons[key] = button(tools, key, command)
+        prompt_buttons[key].grid(row=index // 2, column=index % 2, sticky='ew', padx=2, pady=2)
     tools.columnconfigure((0, 1), weight=1)
     def translate():
         product = session.profile.fixed_name or 'BotMenagerie'
@@ -1234,15 +1263,18 @@ def desktop(session):
         category_box.configure(values=names)
         category.set(names[book.index(book.select())])
         schedule_states()
-    def change_locale(code):
+    def display_locale(code):
         nonlocal locale
         locale = code
+        language.set(next(k for k, v in LANGUAGES.items() if v == code))
+        translate()
+    def change_locale(code):
+        # Only a user's language selection stages a change to the file.
         if 'UI_LOCALE' in widgets:
             widgets['UI_LOCALE'].set(code)
             if code != session.value('UI_LOCALE'):
                 session.set('UI_LOCALE', code)
-        language.set(next(k for k, v in LANGUAGES.items() if v == code))
-        translate()
+        display_locale(code)
         status.set(t('language_pending' if 'UI_LOCALE' in widgets else 'language_transient'))
     language_box.bind('<<ComboboxSelected>>', lambda e: change_locale(LANGUAGES[language.get()]))
     def select_category(_event=None):
@@ -1282,9 +1314,9 @@ def desktop(session):
                     for key, var in widgets.items():
                         var.set(session.value(key))
                     restored_locale = 'en' if session.value('UI_LOCALE').strip().lower() == 'en' else 'zh-TW'
-                    change_locale(restored_locale)
-                    load_prompt(ask=False)
-                    status.set(t('env_restored', backup=backup.name if backup else t('unchanged')))
+                    display_locale(restored_locale)
+                    restored = t('env_restored', backup=backup.name if backup else t('unchanged'))
+                    load_prompt(ask=False, restored=restored)
         except SetupError as exc:
             fail(exc)
     def close():

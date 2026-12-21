@@ -153,3 +153,32 @@ def test_defaults_and_states_follow_draft_provider_without_staging(tmp_path):
     s.set('PROVIDER', 'ollama')
     assert PRESET_URLS['ollama'] in s.describe('BASE_URL', 'en')
     assert s.preview() == ('PROVIDER',)
+
+
+@pytest.mark.parametrize('invalid', ['[broken]', '[{"guild_id":1,"channel_ids":[0]}]'])
+def test_invalid_registry_offers_recovery_and_keeps_access_restricted(tmp_path, invalid):
+    s = session_at(tmp_path, 'GUILDS_JSON=' + invalid + '\r\n', routes=False)
+    for action in (s.validate, s.guild_entries, lambda: s.save(apply=True)):
+        with pytest.raises(SetupError) as error:
+            action()
+        for locale, restore in (('zh-TW', '回復 .env'), ('en', 'Restore .env')):
+            message = error_message(error.value, locale)
+            assert 'GUILDS_JSON' in message and restore in message and invalid not in message
+    assert not s.preview() and not s.configuration_backups() and s.path.read_bytes() == s.original
+    # The local manual repair path works even when there is no verified backup.
+    s.path.write_bytes(s.original.replace(invalid.encode(), REGISTRY.encode()))
+    reopened = wizard.Session(tmp_path, wizard.mena_profile())
+    reopened.validate()
+    assert not reopened.guild_entries()[0]['allow_members']
+    assert not reopened.changes and b'CUSTOM_UNKNOWN=preserve' in reopened.original
+
+
+def test_empty_valid_registry_can_still_use_editor(tmp_path):
+    s = session_at(tmp_path, 'GUILDS_JSON=[]\r\n', routes=False)
+    assert s.guild_entries() == []
+    with pytest.raises(SetupError) as error:
+        s.validate()
+    assert 'Edit servers' in error_message(error.value, 'en')
+    s.change_guild(action='upsert', guild_id=101, channel_ids=(202,), allow_members=False)
+    s.validate()
+    assert s.preview() == ('GUILDS_JSON',) and s.path.read_bytes() == s.original

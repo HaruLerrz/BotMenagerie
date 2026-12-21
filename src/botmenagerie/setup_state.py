@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-from .setup_i18n import field_help
+from .setup_i18n import GUILD_REPAIR, field_help
 from .setup_model import FieldError, SetupError
 
 
@@ -116,6 +116,9 @@ def validation_error(fields, exc):
         hint = ('請填整數 ' + limits[1], 'Enter an integer in ' + limits[1])
     elif field.kind == 'boolean':
         hint = ('請選 true 或 false。', 'Choose true or false.')
+    elif key == 'GUILDS_JSON' and str(exc) != 'GUILDS_JSON must configure an authorized guild':
+        # An empty valid list can open the editor. A malformed one cannot.
+        hint = GUILD_REPAIR
     elif key == 'PROMPT_FILE':
         hint = ('請選可讀取且非空的 UTF-8 檔，限 64 KiB。', 'Select a readable nonempty UTF-8 file up to 64 KiB.')
     elif key == 'DATA_DIR':

@@ -168,3 +168,11 @@ def test_daily_table_factory_values_match_packaged_fields():
     assert {'PUBLIC_DEFAULT', 'ABOUT_PUBLIC', 'THREADS_ENABLED', 'REPLY_CONTEXT_ENABLED', 'HISTORY_ENABLED',
             'TIMEZONE', 'OUTPUT_LOCALE', 'MESSAGE_CONTENT_INTENT', 'REPLY_TO_BOT_ENABLED', 'URL_READ_ENABLED',
             'LOCAL_TOOLS_ENABLED', 'ONEMIN_MODEL_CHECK_ENABLED'} <= keys
+
+
+def test_english_trial_explicitly_turns_off_both_default_tools():
+    defaults = behavior_defaults()
+    first_run = (ROOT / 'docs/QUICKSTART.en.md').read_text(encoding='utf-8').split('## 4.')[0]
+    for key in ('LOCAL_TOOLS_ENABLED', 'AUTO_SEARCH_TOOL_ENABLED'):
+        assert defaults[key] == 'true'
+        assert f'`{key}=false`' in first_run

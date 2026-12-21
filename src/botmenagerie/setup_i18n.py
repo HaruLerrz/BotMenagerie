@@ -6,6 +6,11 @@ uses the canonical UI_LOCALE preference; switching languages only stages it.
 
 LANGUAGES = {'繁體中文': 'zh-TW', 'English': 'en'}
 
+GUILD_REPAIR = (
+    '請用「回復 .env」選擇已核對權限的備份，或關閉精靈、備份 .env，修正此欄的 JSON、ID 和頻道權限後重開驗證。請勿清空。',
+    'Use Restore .env with a verified access list, or close setup, back up .env, fix the JSON, IDs and channel permissions, then reopen and validate. Do not clear the list.',
+)
+
 STRINGS = {
     'title': ('{product}｜機器人設定', '{product} | Bot settings'),
     'fixed_title': ('{product}｜設定', '{product} | Settings'),
@@ -28,6 +33,9 @@ STRINGS = {
     'replace_draft': ('要取代尚未儲存的 Prompt 編輯嗎？', 'Replace unsaved Prompt edits?'),
     'discard_prompt': ('要捨棄尚未儲存的 Prompt 編輯並重新載入嗎？', 'Discard unsaved Prompt edits and reload?'),
     'loaded': ('已載入目前的 Prompt；未修改檔案。', 'Current Prompt loaded; no file changed.'),
+    'prompt_not_loaded': (
+        '角色未載入。請確認 PROMPT_FILE 為設定目錄內的相對路徑，不含 ./，儲存後按「重新載入」。',
+        'Prompt not loaded. Check PROMPT_FILE, use a local relative path without ./, save, then select Reload current.'),
     'replace_prompt': ('建立備份並取代目前的 Prompt 檔案？服務須另行重新啟動才會載入。', 'Back up and replace the current Prompt file? The service loads it only after a separate restart.'),
     'prompt_saved': ('Prompt 已儲存；備份：{backup}', 'Prompt saved; backup: {backup}'),
     'unchanged': ('未變更', 'unchanged'),

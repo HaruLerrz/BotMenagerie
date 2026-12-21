@@ -81,7 +81,7 @@ The 80-field GUI starts in Traditional Chinese. Select **English** in **語言 /
 | `BASE_URL` | `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1` |
 
 - **Provider** → keep `MAX_OUTPUT_TOKENS=2048`. In **History** try `USER_DAILY_LIMIT=3`, `GROUP_DAILY_LIMIT=3` and `TIMEZONE=UTC`. These cap attempts locally. Only your provider can confirm billing and remaining capacity.
-- **Features** → set `EXTRA_ENABLED`, `HISTORY_ENABLED`, `URL_READ_ENABLED`, `SEARCH_ENABLED`, `ATTACHMENTS_ENABLED`, `YOUTUBE_ENABLED` and `JSON_ENABLED` to `false`. Keep interactive mode, model checks, local tools and automatic search tools off. These are [trial overrides](CONFIGURATION.md#daily).
+- **Features** → set `EXTRA_ENABLED`, `HISTORY_ENABLED`, `URL_READ_ENABLED`, `SEARCH_ENABLED`, `ATTACHMENTS_ENABLED`, `YOUTUBE_ENABLED` and `JSON_ENABLED` to `false`. Set `LOCAL_TOOLS_ENABLED=false` and `AUTO_SEARCH_TOOL_ENABLED=false` for this trial. Both default to `true`. Leave `ONEMIN_INTERACTIVE_ENABLED=false` and `ONEMIN_MODEL_CHECK_ENABLED=false`. These are [trial overrides](CONFIGURATION.md#daily).
 - **Validate** → **Save** → **Confirm**. This saves settings without starting the service. Keep the default persona for the first run. Later, use **Prompt** → **Preview** → **Save + backup** and restart to apply edits. The program expands only `{{BOT_NAME}}` and appends the configured name as authoritative. Remove conflicting instructions yourself. The model can still make mistakes. Keep secrets out of the prompt.
 
 ## 4. Connect and send one question
