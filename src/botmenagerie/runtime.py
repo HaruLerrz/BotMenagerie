@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 from pathlib import Path
 
 from .config import Config
-from .providers import LinkReading, Message, Provider, ProviderError, Reply
+from .providers import InputLimitError, LinkReading, Message, Provider, ProviderError, Reply
 from .assets import InputFile, prepare_files, AttachmentError
 from .web_evidence import web_requested, FRESH, YOUTUBE
 from .public_links import (URL_PATTERN, link_candidates, link_report, link_status_summary,
@@ -112,6 +112,16 @@ class QuotaError(Exception):
 
 class RequestError(Exception):
     pass
+
+
+def _preflight(validate, *args, **kwargs):
+    """Optional synchronous adapter checks, before any reservation or request."""
+    if callable(validate):
+        try:
+            validate(*args, **kwargs)
+        except InputLimitError:
+            raise RequestError("Request too long after formatting. Shorten the question or attachments, "
+                               "or reset the conversation and try again.") from None
 
 
 _LINK_CONFLICT = "Ask separately about links, attachments, JSON, search and YouTube"
@@ -484,6 +494,18 @@ class Runtime:
                                     'No links were opened. Automatic selection is unavailable. '
                                     'Use `ask` with `read_links=true`.',
                                     '本次未讀取網址。此設定無法自動選擇網址，請在 `ask` 勾選 `read_links`。'))
+                # Validate the actual first round, including escaping and retained
+                # history. Later tool results or page bodies are not yet known.
+                while context and len(system) + len(combined) + sum(len(m.content) for m in context) > self.cfg.context_max_chars:
+                    context = context[2:]
+                if use_advanced:
+                    _preflight(getattr(self.provider, 'preflight_advanced', None), system, context, combined,
+                               web=use_web, files=prepared.remote, json_output=json_output)
+                elif interactive:
+                    _preflight(getattr(self.provider, 'preflight_interactive', None), system, context, combined,
+                               auto_web=auto_tool, json_output=json_output)
+                elif candidates and not read_links:
+                    _preflight(getattr(self.provider, 'preflight_links', None), candidates[2], candidates[1])
                 check_access()
                 if not self.quota.reserve(user_id, self.cfg.user_daily_limit, self.cfg.group_daily_limit):
                     raise QuotaError("Daily request limit reached")
@@ -497,8 +519,6 @@ class Runtime:
                 check_access()
                 if candidates:
                     return await self._answer_links(candidates, explicit=read_links, system=system)
-                while context and len(system) + len(combined) + sum(len(m.content) for m in context) > self.cfg.context_max_chars:
-                    context = context[2:]
                 if use_advanced:
                     answer = await self.provider.complete_advanced(
                         system, context, combined,

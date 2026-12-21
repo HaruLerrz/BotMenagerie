@@ -25,6 +25,10 @@ class ProviderError(Exception):
     """Sanitized provider failure; secrets and response bodies are never logged."""
 
 
+class InputLimitError(ProviderError):
+    """Local input-size guard, also enforced after a request has started."""
+
+
 class UnsupportedFeature(Exception):
     """Feature is not implemented for this adapter."""
 

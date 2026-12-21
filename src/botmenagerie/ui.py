@@ -60,6 +60,9 @@ VALIDATION_ZH = {
     'Provider does not support text requests': '目前的供應商不支援文字請求。',
     'Provider has no interactive text route': '目前的供應商不支援互動文字請求。',
     'System prompt and current question exceed context limit': '系統提示與本輪問題超過上下文限制，請縮短問題。',
+    'Request too long after formatting. Shorten the question or attachments, '
+    'or reset the conversation and try again.':
+        '組合後的請求過長。請縮短問題、分批提交附件，或用 reset 清除對話後再試。',
     'Daily request limit reached': '今天的提問額度已用完。',
     'Invalid filename': '附件檔名無效。',
     'Unsupported text encoding': '不支援此文字編碼。',

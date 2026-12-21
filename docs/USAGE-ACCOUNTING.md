@@ -8,10 +8,13 @@ The summary distinguishes admitted questions, upstream API attempts (including m
 
 Only explicitly returned fields are accepted. Unknown is SQL NULL and blank CSV sums, not zero. Known sample counts accompany sums, averages, maximum and exact median/P90/P95 (nearest-rank percentiles), which are suppressed if any known detail for the selected period was removed. The daily CSV provides all grouping dimensions and per-metric sample counts/sums/max; the detailed text report lists the largest 20 groups. Metrics from different providers can have different semantics; cache and reasoning may be subsets; never add them again to totals. No estimated token or credit values. OpenRouter `usage.cost` is recorded separately in USD. 1min.AI's Unified endpoint has no verified per-request token/credit field in the published example; explicitly returned standard usage objects are supported, otherwise unknown. `teamUser.usedCredit` is cumulative account usage and is not a request charge. No conversion of Credits to Tokens. Account credit comparisons require separate controlled observations. Provider/model labels are configured identifiers, not resolved billing SKUs. A successful upstream HTTP response is not a guarantee of valid final model content.
 
+Before reserving a question or starting cooldown, the 1min.AI adapter checks the first request it can build locally. The Unified prompt limit is 100,000 characters including instructions, retained history, file labels and JSON escaping. Two files within their individual limits can still exceed this total. Shorten the question, split the files, or use `reset` if you no longer need the context. A failure after an upload, model request or page read has started still counts as one question.
+
 ## 本機次數與記憶
 
 - 每人及全服務次數在設定的時區午夜重置。上限各自設為 0 表示該項不限次。`usage_stats` 的統計日固定使用 UTC，與預設時區相同。台北午夜是前一日 16:00 UTC。
 - 同一人同時只能處理一次提問。全服務併發已滿、仍在冷卻、無權限、附件驗證失敗都不預扣。通過檢查且保留名額後，就算撤權、上游拒絕、沒有可用正文，本機仍計一次提問。上傳、模型及整理請求各自記錄，供應商速率與帳單獨立。
+- 1min.AI 會在保留名額和開始冷卻前先檢查可在本機組好的首輪請求。Unified 提示上限為 100,000 字，包含角色指示、保留的歷史、檔名標記與 JSON 跳脫字元。各檔都合格仍可能超限，請縮短問題、分批提交附件，或在不再需要前文時使用 `reset`。
 - 公開提問與一般訊息共用同一人、同伺服器、同實際頻道或討論串的記憶。私人提問獨立。`reset` 只清本人當前位置的兩種記憶，進行中的提問須先結束。到期、超過容量、停用或重啟皆可能沒有前文。
 - 引用原文、遠端附件原檔及網址閱讀不直接加入一般記憶。本機萃取文字與回答可能留在記憶，模型回答也可能重述輸入。重設不會修改 SQLite、上游紀錄或已送出的訊息。
 - 匿名 CSV 僅供擁有者取得。空白表示未回報，數字 0 表示已回報為零。配額表另存使用者 ID，請保護資料庫與備份。
