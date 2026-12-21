@@ -5,7 +5,7 @@ from botmenagerie import setup_wizard as wizard
 from botmenagerie.setup_i18n import text
 
 
-def run_ui(monkeypatch, session, exercise):
+def run_ui(monkeypatch, session, exercise, capsys):
     tk = pytest.importorskip("tkinter")
     from tkinter import ttk
     from tk_support import open_window
@@ -53,7 +53,7 @@ def run_ui(monkeypatch, session, exercise):
                 self.after_cancel(self.timeout)
                 self.destroy()
 
-    window = open_window(tk, Controlled)
+    window = open_window(tk, Controlled, capture=capsys)
     monkeypatch.setattr(tk, 'Tk', lambda: window)
     wizard.desktop(session)
     for exc in results:
@@ -70,7 +70,7 @@ def profile(tmp_path):
     return wizard.Session(tmp_path, wizard.mena_profile())
 
 
-def test_small_window_keyboard_validation_and_live_state(tmp_path, monkeypatch):
+def test_small_window_keyboard_validation_and_live_state(tmp_path, monkeypatch, capsys):
     session = profile(tmp_path)
     before = session.original
 
@@ -133,10 +133,10 @@ def test_small_window_keyboard_validation_and_live_state(tmp_path, monkeypatch):
         assert set(session.preview()) == {'MAX_CONCURRENT', 'BOT_NAME', 'UI_LOCALE'}
         assert session.path.read_bytes() == before
 
-    run_ui(monkeypatch, session, exercise)
+    run_ui(monkeypatch, session, exercise, capsys)
 
 
-def test_gui_draft_language_and_rejected_overwrite(tmp_path, monkeypatch):
+def test_gui_draft_language_and_rejected_overwrite(tmp_path, monkeypatch, capsys):
     session = profile(tmp_path)
     session.set('UI_LOCALE', 'en')
     session.save(apply=True)
@@ -166,4 +166,4 @@ def test_gui_draft_language_and_rejected_overwrite(tmp_path, monkeypatch):
         assert session.path.read_bytes() == original and not session.backup_records('prompt')
         assert (tmp_path / 'persona.txt').read_bytes() == b'Test role\r\n'
 
-    run_ui(monkeypatch, session, exercise)
+    run_ui(monkeypatch, session, exercise, capsys)

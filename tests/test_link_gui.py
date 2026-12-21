@@ -7,7 +7,7 @@ from botmenagerie import setup_wizard as wizard
 from botmenagerie.setup_i18n import text
 
 
-def test_legacy_gui_link_defaults_preview_and_save(tmp_path, monkeypatch):
+def test_legacy_gui_link_defaults_preview_and_save(tmp_path, monkeypatch, capsys):
     tk = pytest.importorskip("tkinter")
     from tkinter import ttk
 
@@ -97,7 +97,7 @@ def test_legacy_gui_link_defaults_preview_and_save(tmp_path, monkeypatch):
                 self.after_cancel(self.timeout)
                 self.destroy()
 
-    window = open_window(tk, ControlledTk)
+    window = open_window(tk, ControlledTk, capture=capsys)
     monkeypatch.setattr(tk, "Tk", lambda: window)
     wizard.desktop(session)
     assert len(results) == 1, "GUI exercise did not run"

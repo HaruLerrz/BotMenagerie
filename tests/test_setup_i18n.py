@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from tk_support import NativeTkCase
 from botmenagerie.setup_i18n import HELP, SECTIONS, STRINGS, error_message, field_help, text
 from botmenagerie.setup_wizard import Profile, Session, desktop, mena_profile
 
@@ -27,7 +28,7 @@ class LocaleResourcesTests(unittest.TestCase):
         self.assertNotIn('private-input-value', error_message('private-input-value', 'en'))
 
 
-class NativeLocaleTests(unittest.TestCase):
+class NativeLocaleTests(NativeTkCase):
     def run_desktop(self, session, exercise):
         try:
             import tkinter as tk
@@ -51,7 +52,7 @@ class NativeLocaleTests(unittest.TestCase):
                     if self.winfo_exists():
                         self.after_cancel(self.timeout)
                         self.destroy()
-        window = open_window(tk, ControlledTk)
+        window = open_window(tk, ControlledTk, capture=self.capture)
         with patch.object(tk, 'Tk', return_value=window):
             desktop(session)
         self.assertEqual(result, ['PASS'])

@@ -155,13 +155,13 @@ def test_tui_prompt_requires_local_diff_and_confirmation(tmp_path):
 
 
 @pytest.mark.parametrize('kind,locale', [('prompt', 'en'), ('env', 'zh-TW')])
-def test_native_backup_browser_review_states_small_window_and_cancel(tmp_path, kind, locale):
+def test_native_backup_browser_review_states_small_window_and_cancel(tmp_path, kind, locale, capsys):
     tk = pytest.importorskip('tkinter')
     from tkinter import ttk
     from botmenagerie.setup_i18n import text
     from botmenagerie.setup_wizard import _gui_backup_browser
     from tk_support import open_window
-    window = open_window(tk)
+    window = open_window(tk, capture=capsys)
     window.geometry('600x480+100+100')
     window.update()
     session = prepare(tmp_path)

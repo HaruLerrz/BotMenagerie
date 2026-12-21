@@ -1,24 +1,28 @@
-"""Native Tk preflight, before any widget exercise or assertions."""
-from pathlib import Path
-import re
+"""Use a real Tk interpreter with the original Windows console handles at startup."""
+from contextlib import nullcontext
 import sys
 import unittest
-import warnings
+
+import pytest
 
 
-def open_window(tk, constructor=None):
-    # One real interpreter for the case. Do not create a throwaway root before
-    # the application window, which would double the Tk startup/teardown cycle.
-    create = constructor or tk.Tk
+def open_window(tk, constructor=None, *, capture=None):
+    # Pytest's descriptor redirection can break Tcl script loading on Windows.
+    # Suspend it only during Tk creation. Never skip Windows errors or retry.
+    context = capture.disabled() if sys.platform == 'win32' and capture else nullcontext()
     try:
-        return create()
+        with context:
+            return (constructor or tk.Tk)()
     except tk.TclError as exc:
         if sys.platform != 'win32' and 'display' in str(exc).lower():
             raise unittest.SkipTest('Tk display unavailable') from exc
-        # On repeated Windows interpreter construction, loading an installed Tk
-        # script can fail transiently. Retry only preflight, never an exercise.
-        missing = re.search(r"""couldn't read file "([^"]+\.tcl)": no such file""", str(exc))
-        if sys.platform != 'win32' or not missing or not Path(missing[1]).is_file():
-            raise
-        warnings.warn('Retrying native Tk initialization for a verified local script', RuntimeWarning)
-    return create()
+        raise
+
+
+class NativeTkCase(unittest.TestCase):
+    """Supply the same startup context to unittest methods and pytest functions."""
+    capture = None
+
+    @pytest.fixture(autouse=True)
+    def _capture(self, capsys):
+        self.capture = capsys
