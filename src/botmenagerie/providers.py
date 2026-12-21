@@ -112,7 +112,9 @@ class InteractiveProvider(Provider, Protocol):
                                    progress: Callable[[str], Awaitable[None]] | None = None) -> Reply: ...
 
 
-def _ensure_answer(text: object, usage: dict | None = None) -> Reply:
+def _ensure_answer(text: object, usage: dict | None = None, *, truncated: bool = False) -> Reply:
+    if truncated and (text is None or isinstance(text, str) and not text.strip()):
+        raise ProviderError("Output limit reached before visible text was returned")
     if not isinstance(text, str) or not text.strip():
         raise ProviderError("Provider returned an empty response")
     usage = usage if isinstance(usage, dict) else {}
@@ -262,9 +264,7 @@ class OpenAICompatible(HttpAdapter):
             if finish not in (None, "stop", "length") or choice["message"].get("tool_calls") or choice["message"].get("refusal"):
                 raise ProviderError("Provider did not return a complete text response")
             content = choice["message"].get("content")
-            if finish == "length" and (content is None or isinstance(content, str) and not content.strip()):
-                raise ProviderError("Output limit reached before visible text was returned")
-            reply = _ensure_answer(content, data.get("usage"))
+            reply = _ensure_answer(content, data.get("usage"), truncated=finish == "length")
         except (KeyError, IndexError, TypeError) as exc:
             raise ProviderError("Unexpected chat/completions response") from exc
         return _final_reply(reply, truncated=finish == "length", json_output=json_output)
@@ -304,7 +304,7 @@ class AnthropicMessages(HttpAdapter):
             if stop not in (None, "end_turn", "stop_sequence", "max_tokens"):
                 raise ProviderError("Provider did not return a complete text response")
             blocks = [x.get("text", "") for x in data["content"] if x.get("type") == "text"]
-            return _final_reply(_ensure_answer("\n".join(blocks), data.get("usage")),
+            return _final_reply(_ensure_answer("\n".join(blocks), data.get("usage"), truncated=stop == "max_tokens"),
                                 truncated=stop == "max_tokens", json_output=json_output)
         except (KeyError, TypeError) as exc:
             raise ProviderError("Unexpected Anthropic Messages response") from exc
@@ -378,7 +378,8 @@ class GeminiAPI(HttpAdapter):
             parts = candidate["content"]["parts"]
             usage = data.get("usageMetadata") or {}
             translated = {"prompt_tokens": usage.get("promptTokenCount"), "completion_tokens": usage.get("candidatesTokenCount")}
-            return _final_reply(_ensure_answer("\n".join(x.get("text", "") for x in parts), translated),
+            return _final_reply(_ensure_answer("\n".join(x.get("text", "") for x in parts), translated,
+                                                truncated=finish == "MAX_TOKENS"),
                                 truncated=finish == "MAX_TOKENS", json_output=json_output)
         except (KeyError, IndexError, TypeError) as exc:
             raise ProviderError("Unexpected Gemini response") from exc
@@ -464,7 +465,8 @@ class BedrockConverse:
             blocks = response["output"]["message"]["content"]
             usage = response.get("usage") or {}
             translated = {"input_tokens": usage.get("inputTokens"), "output_tokens": usage.get("outputTokens")}
-            return _final_reply(_ensure_answer("\n".join(x.get("text", "") for x in blocks), translated),
+            return _final_reply(_ensure_answer("\n".join(x.get("text", "") for x in blocks), translated,
+                                                truncated=stop == "max_tokens"),
                                 truncated=stop == "max_tokens", json_output=json_output)
         except (KeyError, TypeError) as exc:
             raise ProviderError("Unexpected Bedrock Converse response") from exc

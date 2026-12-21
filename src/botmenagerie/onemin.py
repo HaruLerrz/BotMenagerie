@@ -18,10 +18,11 @@ import httpx
 
 from .assets import InputFile, IMAGE_EXT, DOC_EXT, MAX_FILE_BYTES
 from .config import PRESET_URLS
+from .interactive_stream import read_interactive_stream
 from .link_stream import link_tool, read_link_stream
 from .request_safety import check_access
 from .providers import Capabilities, OpenAICompatible, ProviderError, Reply, checked_json, _ensure_answer, _final_reply, _json_instruction
-from .local_tools import LOCAL_TOOLS, WEB_TOOL, parse_args, run_tool
+from .local_tools import LOCAL_TOOLS, WEB_TOOL, run_tool
 from .web_evidence import search_evidence
 from .usage_meter import json_repair
 
@@ -279,85 +280,17 @@ class OneminAdapter(OpenAICompatible):
             raise ProviderError('Interactive request exceeds safe input limit')
         await self._acquire()
         check_access()
-        parts, calls = [], {}
-        usage, finish, done, length = {}, None, False, 0
-        preview = ""
         try:
             async with self.client.stream('POST', self.cfg.base_url + '/chat/completions',
                 headers={'Authorization': f'Bearer {self.cfg.api_key}'}, json=payload) as response:
                 if response.status_code != 200:
                     raise ProviderError(f'1min.AI HTTP {response.status_code}')
                 check_access()
-                async for line in response.aiter_lines():
-                    check_access()
-                    if not line.startswith('data:'):
-                        continue
-                    raw = line[5:].strip()
-                    if raw == '[DONE]':
-                        done = True
-                        break
-                    if len(raw) > 1_000_000:
-                        raise ProviderError('Oversized stream event')
-                    event = json.loads(raw)
-                    if not isinstance(event, dict) or event.get('error'):
-                        raise ProviderError('Invalid stream event')
-                    if isinstance(event.get('usage'), dict):
-                        usage = event['usage']
-                    choices = event.get('choices', [])
-                    if not isinstance(choices, list) or len(choices) > 1:
-                        raise ProviderError('Unexpected stream choices')
-                    for choice in choices:
-                        if choice.get('index', 0) != 0:
-                            raise ProviderError('Unexpected stream choice index')
-                        next_finish = choice.get('finish_reason')
-                        if finish and next_finish not in (None, finish):
-                            raise ProviderError('Conflicting stream completion')
-                        delta = choice.get('delta') or {}
-                        if not isinstance(delta, dict) or delta.get('refusal'):
-                            raise ProviderError('Provider refused the request')
-                        if finish and (delta.get('content') or delta.get('tool_calls')):
-                            raise ProviderError('Stream content after completion')
-                        finish = next_finish or finish
-                        content = delta.get('content')
-                        if content is not None:
-                            if not isinstance(content, str):
-                                raise ProviderError('Invalid stream text')
-                            length += len(content)
-                            if length > 500_000:
-                                raise ProviderError('Response exceeds safe output limit')
-                            parts.append(content)
-                            # Bounded preliminary text; the final message always replaces it.
-                            # Never preview JSON or a tool-call payload.
-                            if progress is not None and not calls and not json_output and content:
-                                preview = (preview + content)[:self.cfg.progress_preview_chars]
-                                await progress(preview)
-                                check_access()
-                        for fragment in delta.get('tool_calls') or []:
-                            idx = fragment.get('index')
-                            if not available or type(idx) is not int or not 0 <= idx < self.cfg.tool_max_calls:
-                                raise ProviderError('Unexpected tool call')
-                            call = calls.setdefault(idx, {'id': '', 'type': 'function',
-                                'function': {'name': '', 'arguments': ''}})
-                            if fragment.get('type', 'function') != 'function':
-                                raise ProviderError('Unexpected tool type')
-                            if fragment.get('id'):
-                                call['id'] += fragment['id']
-                            fn = fragment.get('function') or {}
-                            for key in ('name', 'arguments'):
-                                if fn.get(key):
-                                    call['function'][key] += fn[key]
-                            if (len(call['id']) > 256 or len(call['function']['name']) > 64
-                                    or len(call['function']['arguments']) > 4000):
-                                raise ProviderError('Tool call exceeds safe bounds')
+                return await read_interactive_stream(
+                    response.aiter_lines(), available, call_limit=self.cfg.tool_max_calls,
+                    preview_limit=self.cfg.progress_preview_chars, progress=None if json_output else progress)
         except httpx.HTTPError as exc:
             raise ProviderError('1min.AI interactive network request failed') from exc
-        except (ValueError, TypeError, AttributeError, KeyError, RecursionError) as exc:
-            raise ProviderError('Malformed interactive stream') from exc
-        if not done or finish not in ('stop', 'length', 'tool_calls'):
-            raise ProviderError('Incomplete interactive stream')
-        if (finish == 'tool_calls') != bool(calls):
-            raise ProviderError('Incomplete or unexpected tool calls')
-        return ''.join(parts), [calls[i] for i in sorted(calls)], finish, usage
 
     async def complete_interactive(self, system, history, question, *, auto_web=False,
                                    json_output=False, progress=None):
@@ -373,6 +306,7 @@ class OneminAdapter(OpenAICompatible):
         messages.extend({'role': m.role, 'content': m.content} for m in history)
         messages.append({'role': 'user', 'content': question})
         facts = []
+        seen_ids = set()
         totals = {'tokens_in': None, 'tokens_out': None}
 
         def accumulate(reply):
@@ -387,9 +321,9 @@ class OneminAdapter(OpenAICompatible):
                 json_output=json_output, progress=progress)
             check_access()
             # Preserve only usage actually reported by the service, including tool rounds.
-            accumulate(_ensure_answer(answer or 'tool call', usage))
+            reply = _ensure_answer('tool call' if calls else answer, usage, truncated=finish == 'length')
+            accumulate(reply)
             if not calls:
-                reply = _ensure_answer(answer, usage)
                 if json_output and finish == 'stop':
                     try:
                         reply = replace(reply, text=self._checked_json_text(answer))
@@ -401,20 +335,17 @@ class OneminAdapter(OpenAICompatible):
                         accumulate(reply)
                 reply = _final_reply(reply, truncated=finish == 'length', json_output=json_output)
                 return replace(reply, **totals)
-            allowed = {tool['function']['name'] for tool in tools}
-            ids = set()
+            ids = {call['id'] for call in calls}
+            if seen_ids & ids:
+                raise ProviderError('Duplicate tool call ID')
+            seen_ids.update(ids)
             outcomes = []
             search_requested = False
             try:
                 for call in calls:
                     check_access()
                     name, args = call['function']['name'], call['function']['arguments']
-                    if not call['id'] or call['id'] in ids or name not in allowed:
-                        raise ValueError
-                    ids.add(call['id'])
                     if name == 'web_search':
-                        if parse_args(args) or search_requested:
-                            raise ValueError
                         search_requested = True
                     else:
                         result = run_tool(name, args, self.cfg.timezone_name)
