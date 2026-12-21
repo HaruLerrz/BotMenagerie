@@ -2,14 +2,31 @@
 
 [English](#english) · [首次安裝](GETTING-STARTED.zh-TW.md#install) · [開啟精靈](SETUP-PROMPT.md) · [送驗紀錄](release-0.2.0/README.md)
 
-**BotMenagerie 0.2.0** · [發行頁](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0) · [Windows 安裝包](#kit)。若尚無附件，請使用 B 節已核對的 [GitHub 程式 ZIP](https://github.com/HaruLerrz/BotMenagerie/archive/82532fe8f84bed8ec131d56ea619717edd8c1513.zip)。無須等附件、解壓縮程式碼或使用 Git。以下指令適用 Windows PowerShell 5.1，逐行執行，有錯就停。
+**[v0.2.0 正式版](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0)** · [Windows 安裝包](#kit) · [R3 發行回執](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978)。也可用 B 節已核對的 [GitHub 程式 ZIP](https://github.com/HaruLerrz/BotMenagerie/archive/82532fe8f84bed8ec131d56ea619717edd8c1513.zip)。以下正式版指令適用 Windows PowerShell 5.1，逐行執行，有錯就停。
+
+<a id="sync"></a>
+
+## 先辨識程式和指令 / Identify the program and command
+
+| 安裝來源 / Installation | 私人回答 / Only you | 公開回答 / Channel |
+| --- | --- | --- |
+| 正式版 v0.2.0 Windows ZIP、固定來源 `82532fe` | `private=True` | `private=False` |
+| 本分支 R4 原始碼，未發行 | `public=False` | `public=True` |
+
+**換版及切回都要做。** 兩者可能都顯示 `0.2.0`。下方 B、C 的固定來源、套件載入位置與雜湊只用來辨識正式版。R4 另用乾淨環境和可追溯的來源提交或 wheel 雜湊。不要用新版覆蓋原虛擬環境，也不要拿舊雜湊替新版背書。
+
+1. 依 A 停機、關閉自動重啟並私下備份。保留設定目錄和完整帳本。開發候選可在同一設定目錄另建 `.venv-r4`，用該環境的 Python 安裝已核對來源的本機 wheel。**不要重做 `init`**。先跑該環境的 `python -m pip check`、`botmenagerie check`，核對 `PROMPT_FILE`、路由及 `DATA_DIR`。
+2. 核准連線後，只啟動選定的一份。啟動時會在每個已設定的伺服器同步。第一個失敗會中止，其他伺服器可能各自失敗。逐一確認 Bot、`COMMAND_GROUP` 和 `help`，重新開啟 `ask` 查看欄位，無需送出問題。
+3. 遇到快取、欄位混用或方向不符，先取消。核對執行路徑及該伺服器同步狀態。R4 對未知欄位只私下提示重開，不代為轉換。切回後也要重新同步，保留最新 SQLite，避免重複扣額。
+
+For either direction, stop the first instance, preserve the whole profile and database, and use a separate virtual environment. Compare source and installed path even when version strings match. After authorized startup, check each server and reopen the form without sending a prompt. The first sync failure stops startup. A later guild can fail separately. Cancel on a field mismatch. Do not reset the database when switching back.
 
 ## 先選一條路
 
 | 目前狀態 | 下一步 |
 | --- | --- |
 | 還沒有設定資料夾 | 用[新手安裝](GETTING-STARTED.zh-TW.md#install)，只在空白資料夾初始化一次。 |
-| 已有 `.env`，要更新開發版 | 保留舊環境，依下方 A 到 D 操作。 |
+| 已有 `.env`，要安裝正式版 | 保留既有環境，依下方 A 到 D 操作。R4 測試另見[辨識與同步](#sync)。 |
 | 已安裝 0.2.0，想同版重裝 | 依 A 到 D 操作，把每個 `.venv-0.2.0` 換成 `.venv-0.2.0-b`。保留原本的 `.venv-0.2.0`。 |
 | 更新失敗或想切回 | 停止新版程序，跳到 [E](#rollback)。 |
 
@@ -116,7 +133,7 @@ py -3.12 -m venv .venv-0.2.0
 
 ## English
 
-For a fresh profile use the [English quickstart](QUICKSTART.en.md). Use the pinned source in B if the [v0.2.0 assets](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0) are unavailable. Use a maintained Python 3.11+ with venv and the Windows py launcher. The Windows examples use 3.12. Tcl/Tk is needed for the GUI. Use the same Python selection throughout.
+For a fresh profile use the [English quickstart](QUICKSTART.en.md). Choose the [v0.2.0 Windows kit](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0) or the pinned program source in B. Use a maintained Python 3.11+ with venv and the Windows py launcher. The Windows examples use 3.12. Tcl/Tk is needed for the GUI. Use the same Python selection throughout.
 
 <a name="kit-en"></a>
 

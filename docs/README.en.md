@@ -2,7 +2,9 @@
 
 **[Start with your first private reply](QUICKSTART.en.md)** · [繁中教學](GETTING-STARTED.zh-TW.md)
 
-**[v0.2.0 release page](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0)** · [Verify and install the Windows ZIP](WINDOWS-UPDATE.md#kit-en). If the assets are unavailable, use the pinned source. The [quickstart](QUICKSTART.en.md) uses the [verified program commit](https://github.com/HaruLerrz/BotMenagerie/tree/82532fe8f84bed8ec131d56ea619717edd8c1513). Already set up? [Upgrade, reinstall or roll back on Windows](WINDOWS-UPDATE.md#english) without initializing your profile again. Open the [wizard](SETUP-PROMPT.md) from your data folder. See [candidate checks](release-0.2.0/README.md), [earlier evidence](READINESS-2026-12-19.md) and the [roadmap](ROADMAP.md). New accounts and free access require separate verification.
+**[v0.2.0 is available](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0)** · [Windows ZIP](WINDOWS-UPDATE.md#kit-en) · [Verified source `82532fe`](https://github.com/HaruLerrz/BotMenagerie/tree/82532fe8f84bed8ec131d56ea619717edd8c1513) · [R3 receipt](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978). The release trial used an existing account for one private text answer and a Windows stop and reconnect. It does not establish new-account eligibility, the final bill, live page reading, other providers or native platform coverage.
+
+**For a private Discord reply**, choose `private=True` with the published ZIP or pinned source. This **R4 source branch** uses `public=False`. Its version string is still `0.2.0`. Check the install location and the actual form after syncing every guild. Cancel on a mismatch. See [switching and rollback](WINDOWS-UPDATE.md#sync), [the six commands and 80 fields](OPERATOR-REFERENCE.md) and [daily options](CONFIGURATION.md#daily). R4 verification is offline.
 
 ## Setup
 
@@ -18,7 +20,7 @@ python -m pip install -e '.[test]'
 botmenagerie init --apply  # First setup only. Skip if .env exists.
 ```
 
-Enter and save the test settings, including `GUILDS_JSON`, your owner ID, the Discord token and the correct provider credentials. For an owner-only test use `allow_members: false` inside the guild entry. Run each remaining step separately. Only `run` connects the configured bot.
+Enter and save the test settings, including `GUILDS_JSON`, your owner ID, the Discord token and the correct provider credentials. For an owner-only test use `allow_members: false` inside the guild entry. Set `PUBLIC_DEFAULT=false` and `ABOUT_PUBLIC=false`, keep attempts capped and disable advanced features for the trial. Run each remaining step separately. Only `run` connects the configured bot.
 
 ```bash
 botmenagerie check
@@ -28,7 +30,7 @@ botmenagerie run
 
 On Windows use `py -3 -m venv .venv`, `.venv\Scripts\python.exe -m pip ...` and `.venv\Scripts\botmenagerie.exe` from the project directory. Complete the setup before starting the bot.
 
-On Docker-enabled Linux hosts:
+On a separately authorized Docker host, review [startup, persistence, log rotation and shutdown](DEPLOY.md) before connecting.
 
 ```bash
 docker compose build
@@ -40,7 +42,7 @@ The Docker image includes only baseline dependencies by default. Set `INSTALL_EX
 
 ## Configuration
 
-Edit `persona.txt` to customize the character, and `.env` to set `BOT_NAME` and `COMMAND_GROUP`. Commands are `/<group> ask`, `reset`, `usage`, `about`, `help`; direct @mentions are also supported. Each guild in `GUILDS_JSON` has independent access; `allow_members` defaults to true, `allowed_role_id` to 0. Set a nonzero role ID to restrict members, or `allow_members: false` for owner-only. Explicit existing values are preserved.
+Edit `persona.txt` to customize the character, and `.env` to set `BOT_NAME` and `COMMAND_GROUP`. Commands are `/<group> ask`, `reset`, `usage`, owner-only `usage_stats`, `help` and `about`. Direct mentions get channel replies. A verified unmentioned text reply needs both reply and message-content permission. Attachment-only replies without an explicit mention do not trigger R4. Each guild in `GUILDS_JSON` has independent access; `allow_members` defaults to true, `allowed_role_id` to 0. Set a nonzero role ID to restrict members, or `allow_members: false` for owner-only. Explicit existing values are preserved.
 
 Provider presets: `openai`, `onemin`, `azure`, `gemini`, `vertex`, `anthropic`, `bedrock`, `openrouter`, `deepseek`, `groq`, `ollama`, `lmstudio`, and `openai_compatible`. See [provider details](PROVIDERS.md) for endpoint and credential requirements. The `openai_compatible` option uses a user-configured API URL, not a promise of compatibility with every model.
 

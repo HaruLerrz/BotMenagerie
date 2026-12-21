@@ -2,7 +2,9 @@
 
 想像你在自己的 **#mena-test** 頻道選了 `/menagerie ask`，問「請幫一隻綠色的貓取一個名字」。畫面先出現思考提示，接著只有你看見一句回答。**收到與問題有關的文字，才算完成第一次 AI 回覆。** 這是一個練習情境，答案每次都可能不同。
 
-適用 [BotMenagerie 0.2.0](https://github.com/HaruLerrz/BotMenagerie/tree/82532fe8f84bed8ec131d56ea619717edd8c1513)，以下簡稱 Mena。[v0.2.0 發行頁](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0) · [Windows ZIP 校驗](WINDOWS-UPDATE.md#kit)。本篇的 Windows 安裝與設定精靈已用合成資料走查。真人新帳號、免費資格與第一次實際回覆仍待驗證。[英文起步](QUICKSTART.en.md) · [候選驗收紀錄](release-0.2.0/README.md)
+本篇安裝 [BotMenagerie v0.2.0](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0)，以下簡稱 Mena。[Windows ZIP 校驗](WINDOWS-UPDATE.md#kit) · [固定來源 `82532fe`](https://github.com/HaruLerrz/BotMenagerie/tree/82532fe8f84bed8ec131d56ea619717edd8c1513) · [英文起步](QUICKSTART.en.md)。
+
+**先辨認你的 `ask` 表單。** 跟著本篇安裝的正式版用 `private=True`。自行安裝 R4 開發原始碼才用 `public=False`。兩者都只讓本人看見。若選項不符請取消，先[核對來源和伺服器同步](WINDOWS-UPDATE.md#sync)。
 
 **這台電腦已有 Mena？** 請先看[更新、同版重裝與切回](WINDOWS-UPDATE.md)，保留原本的 `.env`、角色、用量資料和 Python 環境。已有帳號不用重新申請。**第一次安裝**才跟著下方從頭做。本文固定的程式提交為 `82532fe8f84bed8ec131d56ea619717edd8c1513`。
 
@@ -96,7 +98,7 @@ Mena 透過 [Discord Gateway 接收互動](https://docs.discord.com/developers/i
 
 選擇新增到伺服器（英文 **Add to server**）。如果只有一種安裝方式，可能直接進入選伺服器的步驟。選「Mena 練習室」，核對權限，再按 **授權（Authorize）**。只用 **Add to my apps** 會裝到個人帳號。找不到伺服器時，確認登入的個人帳號是伺服器擁有者或有「管理伺服器」權限。[邀請與授權圖解](https://support.discord.com/hc/zh-tw/articles/21334461140375)
 
-**檢查點**　打開伺服器成員列表，找剛建立的機器人。也能到 **伺服器設定 → 整合** 的[機器人與應用程式清單](https://support.discord.com/hc/zh-tw/articles/360045093012)查看。**此時離線是正常的。** 稍後 Mena 啟動才會登入 Discord，為設定中的伺服器同步斜線指令。請在指定頻道使用，Mena 不處理私訊。`private` 只控制 Discord 回覆的可見性，問題仍會送到你選的 AI 服務。
+**檢查點**　打開伺服器成員列表，找剛建立的機器人。也能到 **伺服器設定 → 整合** 的[機器人與應用程式清單](https://support.discord.com/hc/zh-tw/articles/360045093012)查看。**此時離線是正常的。** 稍後 Mena 啟動才會登入 Discord，為設定中的伺服器同步斜線指令。請在指定頻道使用，Mena 不處理私訊。私人選項只控制 Discord 回覆的可見性，問題仍會送到你選的 AI 服務。
 
 ### 權限不夠時，先找出是哪個功能
 
@@ -143,7 +145,7 @@ Mena 行為依據為 [Discord 連線、指令與訊息處理](../src/botmenageri
 
 ### Windows 主線
 
-**只選一條路。** 若已在[發行頁](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0)看到 `BotMenagerie-0.2.0-Windows.zip` 和校驗值，可依[安裝包步驟](WINDOWS-UPDATE.md#kit)執行 `new`。成功後直接到下方[步驟 5](#open-wizard)，不再建立環境或初始化。若尚無附件，請使用以下固定原始碼。
+**只選一條路。** 從[發行頁](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0)取得 `BotMenagerie-0.2.0-Windows.zip` 和校驗清單，依[安裝包步驟](WINDOWS-UPDATE.md#kit)執行 `new`。成功後直接到下方[步驟 5](#open-wizard)。想自行安裝才用以下固定原始碼。
 
 本文的 `3.12` 是離線走查使用的版本系列。連線前請選用仍獲安全更新的 Python 3.11 以上版本，並確認包含 Tk。若採用其他版本，請把下文 `py` 指令中的 `3.12` 一起換成所選版本。更新 pip 不會更新 Python 本身。詳見[主機版本注意事項](READINESS-2026-12-19.md)。
 
@@ -304,16 +306,17 @@ Cloudflare 請把 `<ACCOUNT_ID>` 整段連同尖括號替換，主機一定是 `
 
 ### 額度、時區與隱私
 
-以下為**建議覆寫**，部分預設值較寬鬆。第一次只問短文字，不給附件、不引用其他訊息。
+以下是**首次試跑**的手動建議。出廠 `PUBLIC_DEFAULT=true`，第一次先改為 `false`。只問短文字，關閉進階能力。之後再看[出廠、試跑、日常設定對照](CONFIGURATION.md#daily)。
 
 | 設定類別 | 要改的欄位 | 原因 |
 | --- | --- | --- |
-| Discord 互動 | `PUBLIC_DEFAULT=false`，`MESSAGE_CONTENT_INTENT=false` | 斜線提問預設限本人看見，無須開完整訊息內容權限。直接提及 Bot 仍可能公開回覆，練習請只用斜線。 |
+| Discord 互動 | `PUBLIC_DEFAULT=false`、`ABOUT_PUBLIC=false`、`MESSAGE_CONTENT_INTENT=false`、`REPLY_TO_BOT_ENABLED=false` | 斜線提問預設限本人看見，無須開完整訊息內容權限。直接提及 Bot 仍可能公開回覆，練習請只用斜線。 |
 | Discord 互動 | `THREADS_ENABLED=false`、`REPLY_CONTEXT_ENABLED=false`、`WRONG_CHANNEL_HINT_ENABLED=false` | 先限原頻道，不帶引用內容，不在其他頻道提示。 |
 | 模型與服務 | `MAX_OUTPUT_TOKENS=2048` | 限制每次輸出，太低可能在產生可見文字前就用完。 |
 | 額度與記憶 | `USER_DAILY_LIMIT=3`、`GROUP_DAILY_LIMIT=3` | 每人和整個服務各限每天 3 次嘗試。`0` 代表該項不限次，失敗也可能已計入。 |
-| 額度與記憶 | `TIMEZONE=Asia/Taipei` | 本機每日次數依臺灣時區計算。`usage_stats` 以世界標準時間（UTC）的日期統計，供應商有自己的重置時間。 |
-| 進階能力 | `EXTRA_ENABLED=false`、`HISTORY_ENABLED=false`、`URL_READ_ENABLED=false` | 關閉額外能力與本機對話記憶，保持網址讀取關閉。當次問題與角色指示仍會送給供應商。 |
+| 額度與記憶 | `TIMEZONE=UTC` | 先和 `usage_stats` 的統計日一致。日常可改 `Asia/Taipei`，本機次數在臺灣午夜重置。供應商另有規則。 |
+| 進階能力 | `EXTRA_ENABLED=false`、`HISTORY_ENABLED=false`、`JSON_ENABLED=false`、`URL_READ_ENABLED=false` | 先不用加值功能或本機對話記憶。問題與角色指示仍會送給供應商。 |
+| 進階能力 | `SEARCH_ENABLED`、`ATTACHMENTS_ENABLED`、`YOUTUBE_ENABLED`、`LOCAL_TOOLS_ENABLED`、`AUTO_SEARCH_TOOL_ENABLED`、`ONEMIN_INTERACTIVE_ENABLED`、`ONEMIN_MODEL_CHECK_ENABLED` 都設 `false` | 開回總開關前能逐項確認，不連帶開啟搜尋、檔案、影片、互動工具與模型清單檢查。 |
 
 這些次數限制無法設定供應商的付款上限。請在供應商控制台確認方案，**不要為排除錯誤而開通計費**。
 
@@ -358,10 +361,10 @@ Cloudflare 請把 `<ACCOUNT_ID>` 整段連同尖括號替換，主機一定是 `
 | 1 | 打 `/`，選自己的 Bot，依序用 `/menagerie help` 和 `/menagerie about` | 前者顯示說明，後者的「明示讀取網址」應為「停用」。兩步都不請 AI 生成。 |
 | 2 | 選 `/menagerie usage` | 顯示本機今日提問計數，記下目前數字。 |
 | 3 | 確認供應商仍有免費額度，選 `/menagerie ask` | 看到必填的 `question` 及其他選項。 |
-| 4 | `question` 填「請幫一隻綠色的貓取一個名字，只回兩個字。」`private` 選 `True`，`web` 選「不搜尋」（`off`）。`read_links` 留空或選 `False`，不附檔，按 Enter 一次 | 思考提示後出現回答。只看到提示、錯誤或用量增加，都還不算收到答案。 |
+| 4 | `question` 填「請幫一隻綠色的貓取一個名字，只回兩個字。」**正式版 ZIP 或 `82532fe`** 選 `private=True`。**R4 原始碼** 選 `public=False`。再將 `web` 選「不搜尋」（`off`）。`read_links` 留空或選 `False`，不附檔，按 Enter 一次 | 思考提示後出現回答。只看到提示、錯誤或用量增加，都還不算收到答案。 |
 | 5 | 再查 `/menagerie usage`，擁有者可查 `/menagerie usage_stats`。另開[服務商用量頁](FREE-PROVIDERS.zh-TW.md#送出第一句之前) | 全新設定成功問一次通常從 `0/3` 變 `1/3`。本機次數、API 統計和實際額度要分開看。未提供的 token 數不能當成零。 |
 
-`ask` 裡看見 `read_links` 選項代表指令已登錄。實際開關看 `about`。明示取文需要 `EXTRA_ENABLED=true`、`URL_READ_ENABLED=true` 且服務支援文字。模型自行選擇網址還要支援指定工具。第一次回覆維持關閉，日後再看[網址讀取與限制](PUBLIC-LINKS.md)。`private` 只控制 Discord 回覆可見性，Discord 與供應商仍會依各自政策處理內容。
+`ask` 裡看見 `read_links` 選項代表指令已登錄。實際開關看 `about`。明示取文需要 `EXTRA_ENABLED=true`、`URL_READ_ENABLED=true` 且服務支援文字。模型自行選擇網址還要支援指定工具。第一次回覆維持關閉，日後再看[網址讀取與限制](PUBLIC-LINKS.md)。私人回答只限制 Discord 顯示，Discord 與供應商仍會依各自政策處理內容。
 
 ### 停止、重開與練習
 
@@ -425,6 +428,7 @@ Cloudflare 請把 `<ACCOUNT_ID>` 整段連同尖括號替換，主機一定是 `
 
 - 2026-12-19 按 [Python 虛擬環境](https://docs.python.org/3/library/venv.html)、[Tk](https://docs.python.org/3/library/tkinter.html)、[pip 封存檔安裝](https://pip.pypa.io/en/stable/cli/pip_install/) 與本版 [CLI](../src/botmenagerie/cli.py)、[設定精靈](../src/botmenagerie/setup_wizard.py)、[設定模板](../src/botmenagerie/setup_template.env)、[用量說明](USAGE-ACCOUNTING.md) 核對。Python 與 pip 的版本化頁面按本次查閱版本記錄，未逐頁確認更新日期。
 - 三張定位圖來自 2026-12-17 的 Windows 隔離驗收，使用虛構資料。與本版精靈核對過位置，畫面中的輸入值只作示意。另見 [Linux/Xvfb 與封裝驗收](https://github.com/HaruLerrz/BotMenagerie/pull/12#issuecomment-7831531631)。
-- **歷史走查**　`3192b6d`、`3a1c680` 的結果留在[原始紀錄](READINESS-2026-12-19.md)。2026-12-20 候選使用上面的固定 ZIP 及雜湊，測試了 Windows 新裝、舊設定升級及切回。供應商與 Discord 互動皆由模擬傳輸驗證。
-- **仍需真人驗證**　Python 從未安裝到安裝完成的畫面、Discord 與供應商新帳號、實際免費資格、收費狀態、登入後介面、真實伺服器的首次回答與停止重連。macOS、Linux、SSH 變體本輪依文件和程式核對，未在該平台實跑。
+- **歷史走查**　[舊紀錄](READINESS-2026-12-19.md)與[候選校驗](release-0.2.0/README.md)保留各自版本的模擬結果與固定雜湊。
+- **v0.2.0 正式版**　[R3 發行回執](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978)記錄 Windows 安裝與既有帳號的一次私人文字回答。此次只給一次額度，從 `0/1` 到 `1/1`，停止重連後仍是 `1/1`。這與本篇的三次練習上限分開。
+- **仍待確認**　從全新帳號開始的流程、一般免費資格、最終帳單、真人網址、其他服務商、macOS、Linux、SSH 與容器部署。R4 使用隔離合成測試，沒有再登入真人服務。
 - [回到 README](../README.md) · [設定與備份細節](SETUP-PROMPT.md) · [英文起步](QUICKSTART.en.md)

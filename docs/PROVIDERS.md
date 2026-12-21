@@ -1,8 +1,8 @@
 # Provider adapters / API 供應商
 
-**BotMenagerie 0.2.0 (release candidate)** provides 13 configuration choices across four text API families. The table describes the implemented adapter and offline coverage. See [dated evidence](READINESS-2026-12-19.md) for the exact tested builds. Test account eligibility, model access, authentication and costs separately before use.
+**BotMenagerie R4 source** provides 13 configuration choices across four text API families. The table describes the implemented adapter and offline coverage. See [dated evidence](READINESS-2026-12-19.md) for the exact tested builds. Test account eligibility, model access, authentication and costs separately before use.
 
-13 個選項代表程式可設定的路徑。表中的 mock 使用合成回應。只有下述限定組合有本輪採認的真實網址案例。其餘模型、區域、帳務與進階功能仍需個別驗證。
+13 個選項代表程式可設定的路徑。表中的 mock 使用合成回應。[v0.2.0 正式版回執](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978)記錄既有帳戶的一次私人文字回答。下述限定組合的真人取文紀錄來自更早的版本。R4 僅作離線驗證。其餘模型、區域、帳務與進階功能仍需個別驗證。
 
 | Service / 服務 | `PROVIDER` | Transport / 方式 | Configuration / 設定 | Status / 狀態 |
 | --- | --- | --- | --- | --- |
