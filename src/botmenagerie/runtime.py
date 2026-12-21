@@ -48,13 +48,16 @@ class Features:
     @classmethod
     def resolve(cls, cfg: Config, provider: Provider):
         caps = provider.capabilities
-        text = caps.text and callable(getattr(provider, 'complete', None))
+        plain = caps.text and callable(getattr(provider, 'complete', None))
+        interactive = caps.text and caps.interactive_text and callable(getattr(provider, 'complete_interactive', None))
+        # Chat may have only an interactive entry point. Explicit page reads
+        # always require the separate, tool-free plain completion method.
+        text = interactive if caps.interactive_text else plain
         advanced = callable(getattr(provider, 'complete_advanced', None))
-        interactive = text and caps.interactive_text and callable(getattr(provider, 'complete_interactive', None))
         rounds = cfg.tool_max_rounds > 0
         files = cfg.extra_enabled and cfg.attachments_enabled
         search = cfg.extra_enabled and cfg.search_enabled and caps.web_search and advanced
-        links = cfg.extra_enabled and cfg.url_read_enabled and text
+        links = cfg.extra_enabled and cfg.url_read_enabled and plain
         return cls(
             text=text, local_files=files and text,
             images=files and caps.images and advanced, documents=files and caps.documents and advanced,
@@ -357,6 +360,8 @@ class Runtime:
             raise RequestError("Web search is disabled by the administrator")
         caps = self.provider.capabilities
         features = self.features
+        if candidates and not features.read_links:
+            raise RequestError("Provider does not support text requests")
         if web == "on" and not features.search:
             raise RequestError("This provider does not support web search")
         if youtube and not features.youtube:
@@ -441,12 +446,12 @@ class Runtime:
                 history_key = (guild_id, channel_id, user_id, private)
                 context = self.history.get(history_key) if self.cfg.history_enabled and not candidates else []
                 # Dispatch by the provider contract, not a vendor name or vendor-specific switch.
-                if not use_advanced and not features.text:
-                    raise RequestError("Provider does not support text requests")
                 # Keep the reader separate from interactive chat, search and streaming previews.
                 interactive = not candidates and not use_advanced and caps.interactive_text
-                if interactive and not callable(getattr(self.provider, "complete_interactive", None)):
-                    raise RequestError("Provider has no interactive text route")
+                if not use_advanced and not candidates and not features.text:
+                    if interactive and caps.text:
+                        raise RequestError("Provider has no interactive text route")
+                    raise RequestError("Provider does not support text requests")
                 auto_tool = quoted_context is None and interactive and web == "auto" and features.auto_search
                 system = self.cfg.system_prompt + capability_context(
                     self.cfg, features, advanced=use_advanced, use_web=use_web, remote_count=len(prepared.remote),

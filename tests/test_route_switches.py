@@ -123,3 +123,27 @@ async def test_current_direct_mention_does_not_require_or_read_disabled_quote(co
         assert len(sent) == 2 and 'ignored' not in str(sent) and not rt.history.items
     finally:
         await bot.close()
+
+
+async def test_interactive_only_text_does_not_enable_direct_reader(config, monkeypatch):
+    cfg = replace(config, url_read_enabled=True, cooldown_seconds=0)
+    fetch = AsyncMock()
+    monkeypatch.setattr(runtime, 'read_public_links', fetch)
+    provider = FakeProvider()
+    provider.capabilities = Capabilities(interactive_text=True, streaming=True, link_tool=True)
+    provider.complete = None
+    provider.complete_interactive = AsyncMock(return_value=Reply('ok'))
+    provider.complete_links = AsyncMock()
+    rt = Runtime(cfg, provider, quota=Quota(':memory:'))
+    try:
+        assert rt.features.text and rt.features.streaming and rt.features.local_files
+        assert not rt.features.read_links and not rt.features.auto_links
+        assert (await rt.ask(**USER, question='hello')).text == 'ok'
+        with pytest.raises(RequestError):
+            await rt.ask(**USER, question=URL, read_links=True)
+        fetch.assert_not_awaited()
+        provider.complete_links.assert_not_awaited()
+        provider.complete_interactive.assert_awaited_once()
+        assert rt.quota.counts(303) == (1, 1)
+    finally:
+        await rt.close()
