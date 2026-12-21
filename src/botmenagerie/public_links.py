@@ -6,6 +6,7 @@ its actual aiohttp connector. Untrusted page text must never become instructions
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterator
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 import ipaddress
@@ -24,7 +25,8 @@ MAX_URL_LENGTH = 2048
 MAX_RESPONSE_BYTES = 1024 * 1024
 MAX_REDIRECTS = 4
 MAX_BATCH_SECONDS = 12
-URL_PATTERN = re.compile(r'https?://[^\s<>\"\x00-\x1f，。！？；、]+', re.I)
+_SCHEME = re.compile(r'https?://', re.I)
+URL_PATTERN = re.compile(_SCHEME.pattern + r'[^\s<>\"\x00-\x1f，。！？；、]+', re.I)
 _TRAILING = '.,!?;:，。！？；：）)]}、'
 # Explicit credential fields sometimes accompany a URL outside its query.
 # Mask them in model-facing text only. Never rewrite the literal fetch target.
@@ -51,17 +53,57 @@ class LinkSafetyError(ValueError):
     """Unsafe or malformed link, with no sensitive URL in the error message."""
 
 
+def _markdown_end(text: str, previous: int, start: int, stop: int) -> int | None:
+    """Locate the closing delimiter of a [label](URL), not a ')' inside the URL."""
+    if start < previous + 3 or text[start - 2:start] != '](' or text.rfind('[', previous, start - 2) < 0:
+        return None
+    depth = 0
+    escaped = False
+    for pos in range(start, stop):
+        char = text[pos]
+        if escaped:
+            escaped = False
+        elif char == '\\':
+            escaped = True
+        elif char == '(':
+            depth += 1
+        elif char == ')':
+            if not depth:
+                return pos
+            depth -= 1
+    return None
+
+
+def url_spans(text: str) -> Iterator[tuple[int, int, str]]:
+    """Yield uncapped (start, end, literal) spans for routing, masking and selection."""
+    previous = 0
+    for token in URL_PATTERN.finditer(text):
+        start, stop = token.span()
+        while True:
+            end = _markdown_end(text, previous, start, stop)
+            if end is None:
+                yield start, stop, text[start:stop].rstrip(_TRAILING)
+                break
+            yield start, end, text[start:end]
+            # Resume only after a complete destination. A scheme inside a query
+            # is part of that URL, even if the query contains Markdown text.
+            following = _SCHEME.search(text, end + 1, stop)
+            if not following or following.end() == stop:
+                break
+            previous = end + 1
+            start = following.start()
+        previous = stop
+
+
 def _masked(text: str, numbers: dict[str, int]) -> str:
     parts = []
     offset = 0
-    for match in URL_PATTERN.finditer(text):
-        parts.append(text[offset:match.start()])
-        raw = match.group(0)
-        url = raw.rstrip(_TRAILING)
+    for start, _, url in url_spans(text):
+        parts.append(text[offset:start])
         number = numbers.get(url)
         marker = f'[URL {number}]' if number is not None else '[URL]'
-        parts.append(marker + raw[len(url):])
-        offset = match.end()
+        parts.append(marker)
+        offset = start + len(url)
     parts.append(text[offset:])
     masked = _COOKIE_HEADER.sub('[REDACTED]', ''.join(parts))
     return _SECRET_VALUE.sub('[REDACTED]', masked)
@@ -77,10 +119,9 @@ def links_in(text: str, limit: int = MAX_URLS) -> tuple[str, ...]:
     if type(limit) is not int or limit < 1:
         return ()
     found = []
-    for match in URL_PATTERN.finditer(text):
-        if match.end() > 25000:
+    for _, end, url in url_spans(text):
+        if end > 25000:
             break  # Never create a partial target by slicing through an address.
-        url = match.group(0).rstrip(_TRAILING)
         if url not in found:
             found.append(url)
             if len(found) >= min(limit, MAX_URLS):

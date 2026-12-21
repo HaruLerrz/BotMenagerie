@@ -17,8 +17,8 @@ from .config import Config
 from .providers import InputLimitError, LinkReading, Message, Provider, ProviderError, Reply
 from .assets import InputFile, prepare_files, AttachmentError
 from .web_evidence import web_requested, FRESH, YOUTUBE
-from .public_links import (URL_PATTERN, link_candidates, link_report, link_status_summary,
-                           read_public_links, redact_links, retrieval_facts)
+from .public_links import (link_candidates, link_report, link_status_summary,
+                           read_public_links, redact_links, retrieval_facts, url_spans)
 from .request_safety import AccessRevoked, check_access, request_access
 from .routing import ChannelScope, authorized
 from .output import TextNormalizer
@@ -148,8 +148,8 @@ def _link_inputs(question: str, quote: str | None, limit: int, *, explicit: bool
     # before the page limit can hide a mixed request in either order.
     if youtube or YOUTUBE.search(quoted_text):
         if (youtube and not explicit
-                and all(YOUTUBE.match(m[0]) for text in (question, quoted_text)
-                        for m in URL_PATTERN.finditer(text))):
+                and all(YOUTUBE.match(url) for text in (question, quoted_text)
+                        for _, _, url in url_spans(text))):
             return None
         raise RequestError(_LINK_CONFLICT)
     inputs = link_candidates(question, quoted_text, limit)

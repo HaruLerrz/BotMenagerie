@@ -8,8 +8,8 @@ from botmenagerie.config import Config
 from botmenagerie.providers import Capabilities, Reply
 from botmenagerie.runtime import Runtime, RequestError
 from botmenagerie.public_links import (
-    LinkResult, PublicOnlyResolver, LinkSafetyError, links_in, link_report,
-    public_ip, read_public_links, safe_url,
+    LinkResult, PublicOnlyResolver, LinkSafetyError, link_candidates, links_in, link_report,
+    public_ip, read_public_links, redact_links, safe_url,
 )
 from link_fixtures import exercise_message
 
@@ -212,3 +212,43 @@ def test_config_bounds(cfg,tmp_path):
              URL_READ_MAX_LINKS='999')
     with pytest.raises(ValueError,match='URL_READ_MAX_LINKS'):
         Config.from_env(env,root=tmp_path)
+
+
+@pytest.mark.parametrize('url', [
+    'https://example.org/p?next=https://example.net/inside',
+    'https://example.org/p?note=[label](https://example.net/inside)&x=2',
+    'https://example.org/p?q=https%3A%2F%2Fexample.net%2Finside',
+    'https://example.org/p_(one_(two))',
+])
+def test_markdown_destination_is_one_literal_even_with_nested_text(url):
+    question = f'讀[甲]({url})及[乙](https://example.com/b)和[甲]({url})'
+    assert links_in(question) == (url, 'https://example.com/b')
+    assert link_candidates(question, 'https://example.org/quoted', 2) == (
+        (url, 'https://example.com/b'), ('current: example.org', 'current: example.com'),
+        '讀[甲]([URL 1])及[乙]([URL 2])和[甲]([URL 1])')
+    assert redact_links(question) == '讀[甲]([URL])及[乙]([URL])和[甲]([URL])'
+
+
+def test_query_urls_are_not_candidates_and_quote_order_is_stable():
+    url = 'https://example.org/p?next=https://example.com/nested'
+    quote = '[甲](https://example.org/a)與[乙](https://example.net/b)'
+    assert link_candidates(url, quote, 3) == (
+        (url, 'https://example.org/a', 'https://example.net/b'),
+        ('current: example.org', 'quote: example.org', 'quote: example.net'), '[URL 1]')
+
+
+def test_overflow_and_restricted_markdown_remain_masked():
+    page = 'https://example.org/a'
+    restricted = 'https://example.net/?token=fake'
+    question = f'[甲]({page})[乙]({restricted})'
+    assert link_candidates(question, '', 1) == (
+        (page,), ('current: example.org',), '[甲]([URL 1])[乙]([URL])')
+    assert link_candidates(question, '', 2) == (
+        (page, restricted), ('current: example.org', 'current: restricted'), '[甲]([URL 1])[乙]([URL 2])')
+    with pytest.raises(LinkSafetyError):
+        safe_url(restricted)
+
+
+def test_escaped_close_inside_query_cannot_promote_a_nested_link():
+    url = r'https://example.org/p?note=x\)和[內文](https://example.net/inside)'
+    assert link_candidates(f'[甲]({url})', '', 8) == ((url,), ('current: restricted',), '[甲]([URL 1])')

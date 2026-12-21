@@ -1,4 +1,5 @@
 """Video routing at the message and slash boundaries, without network access."""
+import json
 from dataclasses import replace
 from unittest.mock import AsyncMock
 
@@ -35,7 +36,9 @@ def check_route(rt, calls, guards, route):
     assert rt.usage_meter.report()['calls'] == len(calls)
     assert rt.quota.counts(303) == (len(calls), len(calls))
     if not route:
+        assert rt.usage_meter.report()['questions'] == 0
         assert not rt.history.items and not rt._last
+        assert not rt._active and not rt.provider._times
     elif route == 'chat-with-ai':
         prompt = calls[0][1]['promptObject']
         assert 'youtu' in prompt['prompt']
@@ -68,13 +71,15 @@ async def test_video_only(config_factory, monkeypatch, links, source, url):
 
 @pytest.mark.parametrize('case,error', [
     ('switch', 'disabled'), ('master', 'disabled'), ('unsupported', 'does not support'),
-    ('page-first', 'separately'), ('video-first', 'separately'), ('quoted-page', 'separately'),
+    ('page-first', 'separately'), ('video-first', 'separately'), ('ninth-page', 'separately'),
+    ('quoted-page', 'separately'),
     ('quoted-video', 'separately'), ('page-quoted-video', 'separately'), ('hidden', 'cannot read'),
 ])
 async def test_video_rejections(config_factory, monkeypatch, case, error):
     fake_discord(monkeypatch)
-    rt, calls = service(config_factory, **OPTIONS, youtube_enabled=case != 'switch',
-                        extra_enabled=case != 'master')
+    limit = 8 if case == 'ninth-page' else 1
+    rt, calls = service(config_factory, **(OPTIONS | dict(url_read_max_links=limit)),
+                        youtube_enabled=case != 'switch', extra_enabled=case != 'master')
     if case == 'unsupported':
         rt.provider.capabilities = replace(rt.provider.capabilities, youtube=False)
     guards = no_pages(monkeypatch, rt)
@@ -82,6 +87,8 @@ async def test_video_rejections(config_factory, monkeypatch, case, error):
     try:
         question = {'page-first': PAGE + ' ' + VIDEO, 'video-first': VIDEO + ' ' + PAGE,
                     'quoted-video': 'explain this', 'page-quoted-video': PAGE}.get(case, VIDEO)
+        if case == 'ninth-page':
+            question = ''.join(f'[影片]({VIDEO}{i})' for i in range(8)) + f'[文章]({PAGE})'
         msg = Message(content='<@999> ' + question)
         quotes = {'quoted-page': PAGE, 'quoted-video': VIDEO, 'page-quoted-video': VIDEO, 'hidden': ''}
         if case in quotes:
@@ -143,6 +150,102 @@ async def test_page_only_still_uses_one_selection_and_one_answer(config_factory,
         assert 'Mock answer' in msg.original.edit.await_args.kwargs['content']
         assert [r for r, _ in calls] == ['completions', 'completions']
         assert calls[0][1]['tool_choice'] == 'auto' and 'tools' not in calls[1][1]
+        assert rt.usage_meter.report()['calls'] == 2 and rt.quota.counts(303) == (1, 1)
+        assert not rt.history.items
+    finally:
+        await bot.close()
+
+
+@pytest.mark.parametrize('limit', [1, 8])
+@pytest.mark.parametrize('reply', [False, True], ids=['mention', 'reply'])
+@pytest.mark.parametrize('joiner', ['與', ' 與 '], ids=['adjacent', 'spaced'])
+@pytest.mark.parametrize('video_first', [True, False], ids=['video-first', 'page-first'])
+async def test_mixed_markdown_before_page_limit(config_factory, monkeypatch, limit, reply, joiner, video_first):
+    fake_discord(monkeypatch)
+    rt, calls = service(config_factory, **(OPTIONS | dict(url_read_max_links=limit)))
+    guards = no_pages(monkeypatch, rt)
+    bot = build_client(rt.cfg, rt)
+    try:
+        assert rt.features.youtube and rt.features.auto_links
+        pair = [f'[影片]({VIDEO})', f'[文章]({PAGE})']
+        question = '請比較 ' + joiner.join(pair if video_first else reversed(pair))
+        msg = Message(content=('' if reply else '<@999> ') + question, mentioned=not reply)
+        if reply:
+            reference(msg, uid=999, bot=True, text='context only')
+        await bot.on_message(msg)
+        assert 'separately' in msg.original.edit.await_args.kwargs['content']
+        check_route(rt, calls, guards, None)
+    finally:
+        await bot.close()
+
+
+@pytest.mark.parametrize('explicit', [False, True])
+async def test_mixed_markdown_slash_keeps_the_read_opt_in(config_factory, monkeypatch, explicit):
+    rt, calls = service(config_factory, **OPTIONS)
+    guards = no_pages(monkeypatch, rt)
+    bot = build_client(rt.cfg, rt)
+    try:
+        event = interaction()
+        question = f'請比較 [影片]({VIDEO})與[文章]({PAGE})'
+        await submit(bot, event, *([('read_links', True)] if explicit else []), question=question)
+        if explicit:
+            event.response.defer.assert_not_awaited()
+            assert event.response.send_message.await_args.kwargs['ephemeral']
+            assert 'separately' in event.response.send_message.await_args.args[0]
+        else:
+            assert 'result' in event.edit_original_response.await_args.kwargs['content']
+            assert question in calls[0][1]['promptObject']['prompt']
+        check_route(rt, calls, guards, None if explicit else 'chat-with-ai')
+    finally:
+        await bot.close()
+
+
+@pytest.mark.parametrize('question', [
+    f'[影片]({VIDEO})與[另一支](https://www.youtube.com/watch?v=example)',
+    f'[影片]({VIDEO}?next={PAGE})',
+    f'{VIDEO}?next={PAGE}',
+    f'[影片]({VIDEO}?note=[文字]({PAGE}))',
+])
+async def test_only_video_targets_do_not_start_reading(config_factory, monkeypatch, question):
+    fake_discord(monkeypatch)
+    rt, calls = service(config_factory, **OPTIONS)
+    guards = no_pages(monkeypatch, rt)
+    bot = build_client(rt.cfg, rt)
+    try:
+        msg = Message(content='<@999> ' + question)
+        await bot.on_message(msg)
+        assert 'result' in msg.original.edit.await_args.kwargs['content']
+        check_route(rt, calls, guards, 'chat-with-ai')
+        assert question in calls[0][1]['promptObject']['prompt']
+    finally:
+        await bot.close()
+
+
+@pytest.mark.parametrize('limit', [1, 8])
+async def test_adjacent_pages_share_targets_mask_and_reader(config_factory, monkeypatch, limit):
+    fake_discord(monkeypatch)
+    first = PAGE + '_(part)?next=https://example.com/inside'
+    second = 'https://example.net/other'
+    selected = (2, 1) if limit == 8 else (1,)
+    expected = (second, first) if limit == 8 else (first,)
+    rt, calls = service(config_factory, **(OPTIONS | dict(url_read_max_links=limit)),
+                        stream=[selection(selected), answer()])
+    reader = AsyncMock(return_value=tuple(LinkResult('example.net' if url == second else 'example.org',
+                                                    'text', 'Public text') for url in expected))
+    monkeypatch.setattr(runtime, 'read_public_links', reader)
+    bot = build_client(rt.cfg, rt)
+    try:
+        msg = Message(content=f'<@999> 請讀 [甲]({first})與[乙]({second})')
+        await bot.on_message(msg)
+        reader.assert_awaited_once_with(expected)
+        assert 'Mock answer' in msg.original.edit.await_args.kwargs['content']
+        assert [route for route, _ in calls] == ['completions', 'completions']
+        user = json.loads(calls[0][1]['messages'][1]['content'])
+        marker = '[URL 2]' if limit == 8 else '[URL]'
+        assert user['question'] == f'請讀 [甲]([URL 1])與[乙]({marker})'
+        assert user['sources'] == [dict(index=1, label='current: example.org'),
+                                   dict(index=2, label='current: example.net')][:limit]
+        assert 'https://' not in str(calls) and 'inside' not in str(calls)
         assert rt.usage_meter.report()['calls'] == 2 and rt.quota.counts(303) == (1, 1)
         assert not rt.history.items
     finally:
