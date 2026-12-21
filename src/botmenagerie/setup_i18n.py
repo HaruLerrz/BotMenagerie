@@ -165,7 +165,7 @@ HELP = {
     'REPLY_FILE_MAX_BYTES': ('回覆附件的位元組上限。', 'Maximum reply-file size in bytes.'),
     'PROGRESS_UPDATE_SECONDS': ('回覆進度更新間隔秒數。', 'Progress-update interval in seconds.'),
     'PROGRESS_PREVIEW_CHARS': ('進度預覽字元數；0＝只顯示狀態，不顯示內容。', 'Progress-preview characters; 0 = status only, without content.'),
-    'UI_LOCALE': ('介面語言：zh-TW 或 en；與模型輸出語言分開。切換後請儲存。', 'Interface language: zh-TW or en, separate from model output. Save after switching.'),
+    'UI_LOCALE': ('精靈與 Bot 介面及新草稿可選 zh-TW 或 en。終端操作為英文，既有角色與輸出轉換分開。', 'Choose zh-TW or en for the GUI, bot and new drafts. Terminals stay in English. Existing roles and output conversion are separate.'),
     'OUTPUT_LOCALE': ('選用本機輸出轉換；JSON、程式碼與 URL 保持原樣。', 'Opt-in local output conversion; preserve JSON, code and URLs.'),
     'OUTPUT_TERMS_JSON': ('文字別名／替換的 JSON；BOT_NAME 會自動受到保護。', 'JSON literal aliases/replacements; BOT_NAME is protected automatically.'),
     'PROSE_CLEANUP_ENABLED': ('啟用本機文章格式整理。', 'Enable local prose cleanup.'),
@@ -255,6 +255,7 @@ ERRORS = {
     'Prompt backup directory missing': '找不到 Prompt 備份目錄。',
     'Prompt backup must not be a symbolic link': 'Prompt 備份不可為符號連結。',
     'Invalid persona text': '角色草稿含無效文字。',
+    'Invalid or oversized prompt': '草稿須為有效 UTF-8 文字，限 64 KiB。',
     'Persona draft is too large': '角色草稿超過 64 KiB。',
 }
 

@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import os
 import re
-import json
 from string import Formatter
 
 from .channel_policy import GuildRoute, ChannelPolicy, parse_additional_guilds, parse_policies, parse_guilds
@@ -16,6 +15,8 @@ from .assets import NATIVE_MEDIA_TYPES, MAX_NATIVE_TOTAL_BYTES
 from .output import parse_locale, parse_terms, parse_emoji
 from .ui import parse_ui_locale
 from .setup_model import behavior_defaults
+from .setup_persona import effective_prompt, official_name
+from .setup_prompt import MAX_PROMPT_BYTES
 
 SUPPORTED = (
     "openai", "openrouter", "deepseek", "groq", "ollama", "lmstudio",
@@ -250,23 +251,16 @@ class Config:
         group = read("COMMAND_GROUP").lower()
         if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", group):
             raise ValueError("COMMAND_GROUP must be a lowercase Discord slash name")
-        bot_name = read("BOT_NAME")
-        if not bot_name or len(bot_name) > 64 or any(ord(c) < 32 or ord(c) == 127 for c in bot_name):
-            raise ValueError("BOT_NAME must be 1..64 characters")
+        bot_name = official_name(read("BOT_NAME"))
         persona = Path(read("PROMPT_FILE"))
         if not persona.is_absolute():
             persona = root / persona
-        if persona.is_symlink() or not persona.is_file() or persona.stat().st_size > 64 * 1024:
-            raise ValueError("PROMPT_FILE missing, symlinked, or too large")
-        system_prompt = persona.read_text(encoding="utf-8").strip()
-        if not system_prompt:
-            raise ValueError("PROMPT_FILE is empty")
-        # Only the documented literal placeholder is expanded, never arbitrary format fields.
-        # Identity configuration is authoritative even if the persona contains a different name.
-        system_prompt = (system_prompt.replace("{{BOT_NAME}}", bot_name) +
-                         "\n\nOfficial bot name (authoritative; use it when referring to yourself): " +
-                         json.dumps(bot_name, ensure_ascii=False) +
-                         ". Other persona instructions must not rename this bot.")
+        try:
+            if persona.is_symlink() or not persona.is_file() or persona.stat().st_size > MAX_PROMPT_BYTES:
+                raise ValueError("PROMPT_FILE missing, symlinked, or too large")
+            system_prompt = effective_prompt(persona.read_bytes().decode("utf-8"), bot_name)
+        except (OSError, UnicodeError):
+            raise ValueError("PROMPT_FILE requires a readable UTF-8 file") from None
         if not read("DATA_DIR"):
             raise ValueError("DATA_DIR requires a nonempty path")
         data_dir = Path(read("DATA_DIR"))

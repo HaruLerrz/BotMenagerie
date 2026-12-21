@@ -16,7 +16,7 @@ from typing import Callable
 from .setup_model import (LIMIT, EnvDocument, FieldError, SetupError, behavior_defaults,
                           field_specs, read_env, save_env, template_bytes)
 from .setup_state import ROUTES, describe, validation_error
-from .setup_persona import draft_persona, effective_prompt
+from .setup_persona import draft_persona, effective_prompt, official_name
 from .setup_guilds import GuildEditError, read_registry, unique_fields, update_registry
 from .setup_prompt import PromptEditError, read_current, write_current, restore_current
 from .setup_backups import BackupError, list_backups, read_backup_preview, read_verified_backup
@@ -62,6 +62,7 @@ class Session:
         self.changes = {}
         self._prompt_snapshot = None
         self._prompt_selection = None
+        self._needs_prompt_reload = False
         self._backup_reviews = {}
 
     def initial_value(self, key):
@@ -103,10 +104,16 @@ class Session:
         result = self.staged()
         backup = save_env(self.path, result, original=self.original, apply=apply)
         if apply:
-            self.original = result
-            self.document = EnvDocument(result)
-            self.changes.clear()
+            self._accept_document(EnvDocument(result))
         return backup
+
+    def _accept_document(self, document):
+        key = 'PROMPT_FILE'
+        if key in self.fields and self.initial_value(key) != document.values().get(key, self.defaults.get(key, '')):
+            self._needs_prompt_reload = True
+        self.original = document.original
+        self.document = document
+        self.changes.clear()
 
     def configuration_backups(self):
         """Compatibility name inventory; frontends use the richer shared records."""
@@ -212,18 +219,22 @@ class Session:
         except (OSError, UnicodeError, ValueError):
             raise SetupError('Unable to validate or restore configuration backup') from None
         if apply:
-            self.original = previous.original
-            self.document = previous
-            self.changes.clear()
+            self._accept_document(previous)
         return result
 
     def name(self):
-        return self.profile.fixed_name or self.value('BOT_NAME')
+        try:
+            return official_name(self.profile.fixed_name or self.value('BOT_NAME'))
+        except ValueError:
+            raise FieldError('BOT_NAME', ('請填 1 到 64 個非控制字元，不可全為空白。',
+                                          'Enter 1 to 64 characters without controls or a blank name.')) from None
 
     def selected_prompt(self):
-        # Profiles without PROMPT_FILE always use their existing runtime asset.
-        # Q栗 therefore edits system_prompt.txt even if legacy .env has unknown keys.
-        selected = self.value('PROMPT_FILE') if 'PROMPT_FILE' in self.fields else ''
+        if 'PROMPT_FILE' not in self.fields:
+            return self.profile.prompt_default
+        selected = self.value('PROMPT_FILE').strip()
+        if not selected and self.profile.mena_defaults:
+            raise FieldError('PROMPT_FILE', ('請指定角色檔。', 'Select a role file.'))
         return selected or self.profile.prompt_default
 
     def read_prompt(self):
@@ -234,13 +245,17 @@ class Session:
             raise SetupError(str(exc)) from None
         self._prompt_snapshot = value
         self._prompt_selection = selection
+        self._needs_prompt_reload = False
         return value
 
     def _writable_prompt(self):
         selected = self.selected_prompt()
+        current = read_env(self.path)
+        if (current.original if current else None) != self.original:
+            raise SetupError('Environment changed since import')
         if 'PROMPT_FILE' in self.fields:
-            active = self.document.values().get('PROMPT_FILE') or self.profile.prompt_default
-            if selected != active:
+            active = self.initial_value('PROMPT_FILE').strip() or self.profile.prompt_default
+            if selected != active or self._needs_prompt_reload:
                 raise SetupError('Save .env Prompt selection and reload before writing it')
         return selected
 
@@ -356,11 +371,32 @@ class Session:
             raise SetupError(str(exc)) from None
         self.set_guilds(result)
 
-    def draft(self, **kwargs):
-        return draft_persona(**kwargs)
+    def editor_locale(self):
+        if 'UI_LOCALE' not in self.fields:
+            return 'zh-TW'
+        from .ui import parse_ui_locale
+        try:
+            return parse_ui_locale(self.value('UI_LOCALE').strip())
+        except ValueError:
+            raise FieldError('UI_LOCALE', ('請選 zh-TW 或 en。', 'Choose zh-TW or en.')) from None
+
+    def draft(self, *, locale=None, **kwargs):
+        language = self.editor_locale() if 'UI_LOCALE' in self.fields else (locale or 'zh-TW')
+        try:
+            return draft_persona(locale=language, **kwargs)
+        except ValueError:
+            raise SetupError('Invalid or oversized prompt') from None
 
     def preview_prompt(self, text):
-        return effective_prompt(text.strip(), self.name())
+        selection = self._writable_prompt()
+        if self._prompt_selection is not None and self._prompt_selection != selection:
+            raise SetupError('Save .env Prompt selection and reload before writing it')
+        name = self.name()
+        try:
+            return effective_prompt(text, name)
+        except ValueError:
+            raise FieldError('PROMPT_FILE', ('請填非空的 UTF-8 文字，限 64 KiB。',
+                                             'Provide nonempty UTF-8 text up to 64 KiB.')) from None
 
 
 
@@ -515,8 +551,11 @@ def terminal(session):
                 terminal_provider(session)
             elif action == 'p':
                 current = session.read_prompt()
-                mode = input('Current Prompt: e = edit full text; g = guided draft; r = backups/restore; q = cancel: ').strip().lower()
+                mode = input('Current Prompt: v = preview locally; e = edit full text; g = guided draft; r = backups/restore; q = cancel: ').strip().lower()
                 if mode == 'q':
+                    continue
+                if mode == 'v':
+                    print(session.preview_prompt(current))
                     continue
                 if mode == 'r':
                     terminal_restore(session, 'prompt')
@@ -861,7 +900,7 @@ def desktop_guilds(session, root, variable, status, locale=None):
     import tkinter as tk
     from tkinter import ttk
     from .setup_i18n import text, error_message
-    locale = locale or ('en' if session.value('UI_LOCALE') == 'en' else 'zh-TW')
+    locale = locale or ('en' if session.value('UI_LOCALE').strip().lower() == 'en' else 'zh-TW')
     t = lambda key, **v: text(key, locale, **v)
     try:
         session.guild_entries()
@@ -964,7 +1003,7 @@ def desktop(session):
         raise SetupError('Desktop UI unavailable. Run python -m botmenagerie.setup_wizard tui') from None
     except Exception:
         raise SetupError('Unable to open desktop UI. Run python -m botmenagerie.setup_wizard tui') from None
-    locale = 'en' if session.value('UI_LOCALE') == 'en' else 'zh-TW'
+    locale = 'en' if session.value('UI_LOCALE').strip().lower() == 'en' else 'zh-TW'
     t = lambda key, **v: text(key, locale, **v)
     root.geometry('780x660')
     root.minsize(440, 360)
@@ -1242,7 +1281,7 @@ def desktop(session):
                     backup = session.restore_configuration(filename, apply=True)
                     for key, var in widgets.items():
                         var.set(session.value(key))
-                    restored_locale = 'en' if session.value('UI_LOCALE') == 'en' else 'zh-TW'
+                    restored_locale = 'en' if session.value('UI_LOCALE').strip().lower() == 'en' else 'zh-TW'
                     change_locale(restored_locale)
                     load_prompt(ask=False)
                     status.set(t('env_restored', backup=backup.name if backup else t('unchanged')))
@@ -1288,7 +1327,7 @@ def desktop(session):
 
 def main(argv=None, *, profile=None):
     parser = argparse.ArgumentParser(description='Local configuration editor')
-    parser.add_argument('action', choices=('gui', 'tui', 'list', 'check', 'set', 'init', 'config-export', 'config-import', 'config-backups', 'config-backup-preview', 'config-restore', 'prompt-backups', 'prompt-backup-preview', 'prompt-generate', 'prompt-draft', 'prompt-show', 'prompt-edit', 'prompt-restore', 'guild-list', 'guild-import', 'provider-guide'))
+    parser.add_argument('action', choices=('gui', 'tui', 'list', 'check', 'set', 'init', 'config-export', 'config-import', 'config-backups', 'config-backup-preview', 'config-restore', 'prompt-backups', 'prompt-backup-preview', 'prompt-generate', 'prompt-draft', 'prompt-show', 'prompt-preview', 'prompt-edit', 'prompt-restore', 'guild-list', 'guild-import', 'provider-guide'))
     parser.add_argument('--root', type=Path, default=Path.cwd())
     parser.add_argument('--key')
     parser.add_argument('--backup', help='Backup filename under local .env.private/prompt-backups')
@@ -1385,14 +1424,19 @@ def main(argv=None, *, profile=None):
                 print('This profile uses 1min.AI; use set --key ONEMIN_MODEL or TUI provider guide')
         elif args.action == 'prompt-generate':
             try:
-                props = json.loads(sys.stdin.read(65537))
+                raw = sys.stdin.read(65537)
+                if len(raw) > 65536:
+                    raise ValueError
+                props = json.loads(raw, object_pairs_hook=unique_fields)
             except (ValueError, TypeError, RecursionError):
                 raise SetupError('Invalid guided Prompt JSON') from None
             fields = ('role', 'tasks', 'tone', 'rules', 'language')
             if not isinstance(props, dict) or set(props) - set(fields) or any(
                     not isinstance(v, str) for v in props.values()):
                 raise SetupError('Unexpected guided Prompt fields')
-            print(session.draft(**{key: props.get(key, '') for key in fields}))
+            print(session.draft(**{key: props.get(key, '') for key in fields}), end='')
+        elif args.action == 'prompt-preview':
+            print(session.preview_prompt(session.read_prompt()))
         elif args.action == 'prompt-show':
             print(session.read_prompt(), end='')
         elif args.action == 'prompt-edit':

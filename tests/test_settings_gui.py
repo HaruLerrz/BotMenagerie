@@ -134,3 +134,36 @@ def test_small_window_keyboard_validation_and_live_state(tmp_path, monkeypatch):
         assert session.path.read_bytes() == before
 
     run_ui(monkeypatch, session, exercise)
+
+
+def test_gui_draft_language_and_rejected_overwrite(tmp_path, monkeypatch):
+    session = profile(tmp_path)
+    session.set('UI_LOCALE', 'en')
+    session.save(apply=True)
+    original = session.path.read_bytes()
+    answer = iter([False, True, True])
+    monkeypatch.setattr(wizard, '_gui_confirm', lambda *_: next(answer))
+
+    def exercise(root, widgets, control, button, language, status):
+        import tkinter as tk
+        from tkinter import ttk
+        book = next(w for w in widgets if isinstance(w, ttk.Notebook))
+        book.select(len(book.tabs()) - 1)
+        root.update()
+        editor = next(w for w in widgets if isinstance(w, tk.Text))
+        editor.insert('end', 'Keep this draft')
+        button('draft', 'en').invoke()
+        assert editor.get('1.0', 'end-1c').endswith('Keep this draft')
+        button('draft', 'en').invoke()
+        draft = editor.get('1.0', 'end-1c')
+        assert draft == session.draft() and 'Your official name' in draft
+        language.set('繁體中文')
+        language.event_generate('<<ComboboxSelected>>')
+        assert editor.get('1.0', 'end-1c') == draft
+        button('draft').invoke()
+        assert editor.get('1.0', 'end-1c') == session.draft()
+        assert '你的正式名稱' in session.draft()
+        assert session.path.read_bytes() == original and not session.backup_records('prompt')
+        assert (tmp_path / 'persona.txt').read_bytes() == b'Test role\r\n'
+
+    run_ui(monkeypatch, session, exercise)
