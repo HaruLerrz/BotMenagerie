@@ -182,3 +182,34 @@ def test_empty_valid_registry_can_still_use_editor(tmp_path):
     s.change_guild(action='upsert', guild_id=101, channel_ids=(202,), allow_members=False)
     s.validate()
     assert s.preview() == ('GUILDS_JSON',) and s.path.read_bytes() == s.original
+
+
+def test_same_role_approval_survives_an_unrelated_configuration_restore(tmp_path):
+    s = session_at(tmp_path)
+    s.set('ABOUT_PUBLIC', 'true')
+    configuration = s.save(apply=True)
+    original = s.read_prompt()
+    role = s.save_prompt('Updated role', apply=True)
+    assert s.backup_preview('prompt', role.name)['restorable']
+    s.restore_configuration(configuration.name, apply=True)
+    undo = s.restore_prompt(role.name, apply=True)
+    assert s.read_prompt() == original
+    assert (tmp_path / undo).read_bytes() == b'Updated role'
+    assert not s.preview()
+
+
+def test_unrelated_restore_does_not_bypass_a_later_role_change(tmp_path):
+    s = session_at(tmp_path)
+    s.set('ABOUT_PUBLIC', 'true')
+    configuration = s.save(apply=True)
+    s.read_prompt()
+    role = s.save_prompt('Updated role', apply=True)
+    assert s.backup_preview('prompt', role.name)['restorable']
+    s.restore_configuration(configuration.name, apply=True)
+    target = tmp_path / 'persona.txt'
+    target.write_bytes(b'External change')
+    with pytest.raises(SetupError, match='changed since preview'):
+        s.restore_prompt(role.name, apply=True)
+    with pytest.raises(SetupError, match='changed since'):
+        s.save_prompt('Unrelated draft', apply=True)
+    assert target.read_bytes() == b'External change'

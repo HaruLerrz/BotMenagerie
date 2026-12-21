@@ -221,10 +221,6 @@ class Session:
             raise SetupError('Unable to validate or restore configuration backup') from None
         if apply:
             self._accept_document(previous)
-            # The restored configuration is committed even if the editor
-            # subsequently rejects its role path. Never reuse the old snapshot.
-            self._prompt_snapshot = self._prompt_selection = None
-            self._needs_prompt_reload = True
         return result
 
     def name(self):
@@ -252,6 +248,11 @@ class Session:
         self._prompt_selection = selection
         self._needs_prompt_reload = False
         return value
+
+    def discard_prompt_snapshot(self):
+        """Invalidated editor state must be reloaded before it can be written."""
+        self._prompt_snapshot = self._prompt_selection = None
+        self._needs_prompt_reload = True
 
     def _writable_prompt(self):
         selected = self.selected_prompt()
@@ -1188,6 +1189,10 @@ def desktop(session):
             if restored is None:
                 fail(exc)
                 return
+            # The file was restored, but its role could not be opened safely.
+            # Invalidate only this failed reload. An unrelated configuration
+            # restore must not block a reviewed backup for an unchanged role.
+            session.discard_prompt_snapshot()
             replace_editor(None)
             status.set(restored + '\n' + t('prompt_not_loaded') + ' ' + error_message(exc, locale))
             focus_field('PROMPT_FILE')
