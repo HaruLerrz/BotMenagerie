@@ -11,7 +11,7 @@ import pytest
 from botmenagerie import public_links as links, runtime
 from botmenagerie.discord_bot import build_client
 from botmenagerie.providers import create_provider
-from botmenagerie.request_safety import AccessRevoked, check_access, link_access
+from botmenagerie.request_safety import AccessRevoked, check_access, request_access
 from botmenagerie.runtime import AccessError, Quota, Runtime
 from link_fixtures import USER, answer, make_service, selection
 from test_link_guards import Response, Session
@@ -61,7 +61,7 @@ async def test_stop_on_revocation(config_factory, monkeypatch, at, attempts, rea
     monkeypatch.setattr(runtime, 'read_public_links', mock)
     try:
         with pytest.raises(AccessError):
-            await rt.ask(**USER, question=URL, auto_links=True, link_access_check=permission)
+            await rt.ask(**USER, question=URL, auto_links=True, access_check=permission)
         assert len(sent) == rt.usage_meter.report()['calls'] == attempts
         assert mock.await_count == reads and not rt._active and not rt.history.items
         if at in ('before', 'lookup'):
@@ -86,7 +86,7 @@ async def test_vertex_credential_await_does_not_retain_grant(config_factory, mon
     monkeypatch.setattr(runtime, 'read_public_links', AsyncMock(return_value=RESULT))
     try:
         with pytest.raises(AccessError):
-            await rt.ask(**USER, question=URL, read_links=True, link_access_check=lambda: allowed)
+            await rt.ask(**USER, question=URL, read_links=True, access_check=lambda: allowed)
         transport.assert_not_awaited()
         assert rt.usage_meter.report()['calls'] == 0
     finally:
@@ -100,7 +100,7 @@ async def test_guard_scope_expires_in_copied_tasks():
         await release.wait()
         check_access()
 
-    with link_access(lambda: True):
+    with request_access(lambda: True):
         task = asyncio.create_task(late())
     release.set()
     with pytest.raises(AccessRevoked):
@@ -118,7 +118,7 @@ async def test_resolver_rechecks_after_await():
 
     resolver = links.PublicOnlyResolver(NS(resolve=revoke, close=AsyncMock()))
     try:
-        with pytest.raises(AccessRevoked), link_access(lambda: allowed):
+        with pytest.raises(AccessRevoked), request_access(lambda: allowed):
             await resolver.resolve('example.org', 443)
         assert links._approved_peers.get() is None
     finally:
@@ -146,7 +146,7 @@ async def test_revoked_batch_aborts_redirect_body_and_sibling(redirect):
             return self
 
     session = Session(Slow(), Revoke(b'body', status=302 if redirect else 200, Location='/next'))
-    with pytest.raises(AccessRevoked), link_access(lambda: allowed):
+    with pytest.raises(AccessRevoked), request_access(lambda: allowed):
         await asyncio.wait_for(links.read_public_links((URL, URL + '2'), session_factory=lambda: session), 2)
     assert session.requests == [URL, URL + '2'] and closed.is_set()
 
@@ -246,7 +246,7 @@ async def test_human_quote_requires_gateway_check_and_complete_token(config_fact
     rt, sent = make_service(config_factory, selection(), answer(), answer())
     try:
         await rt.ask(**USER, question='Read this', quoted_context=quote, auto_links=True,
-                     link_quote=True, link_access_check=lambda: True)
+                     link_quote=True, access_check=lambda: True)
         reader.assert_awaited_once_with((URL,))
         assert len(sent) == 2 and len(json.loads(sent[0]['messages'][1]['content'])['sources']) == 1
         await rt.ask(**USER, question='Read this https://example.net/current', quoted_context=quote,

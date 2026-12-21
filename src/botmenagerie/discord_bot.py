@@ -12,6 +12,7 @@ from .runtime import AccessError, BusyError, QuotaError, RequestError, Runtime
 from .assets import InputFile, MAX_ATTACHMENTS, MAX_FILE_BYTES
 from .channel_policy import native_channel_allowed, policy_for
 from .shutdown import close_once
+from .request_safety import check_access
 from .public_links import links_in
 from .routing import (ChannelScope, HintCooldown, hint_destination, resolve_channel_scope,
                       strip_bot_mentions, resolve_reply_message, quote_payload, quote_readable, managed_bot_role_mentions)
@@ -92,10 +93,12 @@ async def read_files(attachments, cfg: Config | None = None) -> tuple[InputFile,
         raise RequestError('Attachment exceeds 8 MiB' if max_bytes == MAX_FILE_BYTES else 'Attachment exceeds configured byte limit')
     files = []
     for attachment in attachments:
+        check_access()
         try:
             data = await asyncio.wait_for(attachment.read(), timeout=timeout)
         except (asyncio.TimeoutError, OSError) as exc:
             raise RequestError('Unable to read attachment') from exc
+        check_access()
         if not isinstance(data, bytes) or len(data) > max_bytes:
             raise RequestError('Attachment exceeds configured byte limit or is invalid')
         files.append(InputFile(attachment.filename, data))
@@ -195,28 +198,42 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
         return (channel_scope(channel, guild_id, channel_id, actor) == scope
                 and runtime.authorized(guild_id, channel_id, actor.id, _role_ids(actor), scope=scope))
 
-    def link_permission(channel, guild, actor, scope, *, include_quote=False):
-        # Discord can replace cached members when roles change. For partial
-        # caches keep the original actor only if it was never cached.
+    def request_permission(channel, guild, actor, scope):
+        """Use a newer cache entry when present. A vanished known entry revokes access."""
         lookup = getattr(guild, 'get_member', None)
-        try:
-            cached = callable(lookup) and lookup(actor.id) is not None
-        except Exception:
-            return lambda: False
+        find = getattr(guild, 'get_channel_or_thread', None)
+        if not callable(find):
+            field = 'get_thread' if scope.parent_channel_id is not None else 'get_channel'
+            find = getattr(guild, field, None)
+        seen_actor = seen_channel = False
+        seen_bot = getattr(guild, 'me', None) is not None
 
-        def allowed_now():
+        def allowed_now(*, quote=False):
+            nonlocal seen_actor, seen_channel, seen_bot
             try:
-                current = lookup(actor.id) if callable(lookup) else None
-                if current is None:
-                    if cached:
-                        return False
-                    current = actor
-                if not still_allowed(channel, guild.id, channel.id, current, scope):
+                if guild is None or guild.id != scope.guild_id or getattr(guild, 'unavailable', False):
                     return False
-                if include_quote:
-                    return cfg.reply_context_enabled and quote_readable(channel, current, guild.me)
-                return (guild.me is not None and channel.permissions_for(current).view_channel
-                        and channel.permissions_for(guild.me).view_channel)
+                current = lookup(scope.actor_id) if callable(lookup) else None
+                latest = find(scope.channel_id) if callable(find) else None
+                me = getattr(guild, 'me', None)
+                if ((seen_actor and current is None) or (seen_channel and latest is None)
+                        or (seen_bot and me is None)):
+                    return False
+                seen_actor, seen_channel, seen_bot = current is not None, latest is not None, me is not None
+                current = current if seen_actor else actor
+                latest = latest if seen_channel else channel
+                if (current.id != scope.actor_id or getattr(current, 'bot', False)
+                        or getattr(latest, 'id', scope.channel_id) != scope.channel_id
+                        or getattr(getattr(latest, 'guild', guild), 'id', None) != scope.guild_id
+                        or not still_allowed(latest, guild.id, scope.channel_id, current, scope)):
+                    return False
+                if scope.parent_channel_id is None and callable(getattr(latest, 'permissions_for', None)):
+                    for member in (current, me):
+                        if member is not None:
+                            perms = latest.permissions_for(member)
+                            if not perms.view_channel or not getattr(perms, 'send_messages', True):
+                                return False
+                return not quote or quote_readable(latest, current, me)
             except Exception:
                 return False
         return allowed_now
@@ -291,12 +308,18 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                         except discord.HTTPException:
                             log.debug('Wrong-channel hint could not be delivered')
                 return
-            can_deliver = lambda: still_allowed(message.channel, gid, cid, message.author, scope)
+            permitted = request_permission(message.channel, message.guild, message.author, scope)
+            if not permitted():
+                return
             target = None
             if message.reference and ((mentioned and cfg.reply_context_enabled) or
                     (not mentioned and cfg.reply_to_bot_enabled and cfg.message_content_intent
                      and (message.content or message.attachments))):
-                target = await resolve_reply_message(message, message_type=discord.Message)
+                if permitted(quote=True):
+                    target = await resolve_reply_message(message, message_type=discord.Message)
+            can_deliver = lambda: permitted(quote=target is not None)
+            if not can_deliver():
+                return
             replying = target is not None and target.author.id == self.user.id
             if not (mentioned or replying):
                 return
@@ -319,9 +342,6 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             link_quote = bool(auto_links and quoted_context and target.author.bot is False
                               and getattr(target, 'webhook_id', False) is None
                               and callable(getattr(target, 'is_system', None)) and not target.is_system())
-            if auto_links and (links_in(question, 1) or (link_quote and links_in(quoted_context, 1))):
-                can_deliver = link_permission(message.channel, message.guild, message.author, scope,
-                                              include_quote=link_quote)
             question = question or (tr('Please analyze the attached files.', '請解讀這些附件。') if message.attachments else
                                     tr('Please explain the referenced message.', '請說明引用的訊息。') if quoted_context is not None else tr('Hello!', '你好！'))
             original = None
@@ -338,7 +358,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                 result = await runtime.ask(guild_id=gid, channel_id=cid, user_id=uid,
                     private=False, question=question, role_ids=roles, scope=scope, quoted_context=quoted_context,
                     auto_links=auto_links, link_quote=link_quote,
-                    link_access_check=can_deliver if auto_links else None,
+                    access_check=can_deliver,
                     load_files=(lambda: read_files(message.attachments, cfg)) if message.attachments else None,
                     progress=progress_writer(original.edit, can_deliver=can_deliver))
                 if not can_deliver():
@@ -373,10 +393,12 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
     bot = Client()
     group = app_commands.Group(name=cfg.command_group, description=tr(f'{cfg.bot_name} AI commands', f'{cfg.bot_name} AI 指令'))
 
-    async def allowed(i) -> ChannelScope | None:
+    async def allowed(i):
         scope = channel_scope(getattr(i, 'channel', None), i.guild_id, i.channel_id, i.user)
         if scope is not None and runtime.authorized(i.guild_id, i.channel_id, i.user.id, _role_ids(i.user), scope=scope):
-            return scope
+            permitted = request_permission(getattr(i, 'channel', None), i.guild, i.user, scope)
+            if permitted():
+                return scope, permitted
         hint = visible_hint(cfg, i.guild, i.channel_id, i.user, parent_id=scope.parent_channel_id) if scope is not None else None
         # Slash replies are private; don't share the public hint cooldown.
         await i.response.send_message(hint or tr('Not available in this channel or to this member.', '此指令僅開放指定頻道與授權成員。'),
@@ -401,12 +423,10 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                   attachment: discord.Attachment | None = None,
                   attachment2: discord.Attachment | None = None, web: str = 'auto',
                   json_output: bool = False, read_links: bool = False):
-        scope = await allowed(i)
-        if scope is None:
+        grant = await allowed(i)
+        if grant is None:
             return
-        can_deliver = lambda: still_allowed(getattr(i, 'channel', None), i.guild_id, i.channel_id, i.user, scope)
-        if read_links:
-            can_deliver = link_permission(i.channel, i.guild, i.user, scope)
+        scope, can_deliver = grant
         if not _matches_ask(i, ask, public):
             await i.response.send_message(
                 tr('Reopen the command and confirm visibility.', '請重新開啟指令並確認回覆可見性。'),
@@ -429,7 +449,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             result = await runtime.ask(guild_id=i.guild_id, channel_id=i.channel_id,
                 user_id=i.user.id, private=private, question=question, on_admitted=admit,
                 json_output=json_output, web=web, read_links=read_links, role_ids=_role_ids(i.user), scope=scope,
-                link_access_check=can_deliver if read_links else None,
+                access_check=can_deliver,
                 load_files=(lambda: read_files(supplied, cfg)) if supplied else None,
                 progress=progress_writer(i.edit_original_response, json_output=json_output, can_deliver=can_deliver))
             if not can_deliver():
@@ -486,9 +506,10 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
     @group.command(name='usage_stats', description=tr('Owner-only aggregate API accounting; UTC days', '僅管理者：API 用量及匿名 CSV（UTC 日期）'))
     @app_commands.describe(days=tr('Enter 1, 7 or 30 (UTC); default 1', '輸入 1、7 或 30 天（UTC）；預設今日'), export=tr('Attach anonymous daily CSV', '附上匿名每日 CSV'), detailed=tr('Include percentiles and feature breakdown', '顯示百分位數與功能明細'))
     async def usage_stats(i: discord.Interaction, days: int = 1, export: bool = False, detailed: bool = False):
-        scope = await allowed(i)
-        if scope is None:
+        grant = await allowed(i)
+        if grant is None:
             return
+        _, can_deliver = grant
         if i.user.id != cfg.owner_id:
             await i.response.send_message(tr('Owner only.', '僅限 Bot 管理者。'), ephemeral=True, allowed_mentions=mention_policy)
             return
@@ -501,7 +522,11 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
         async with stats_lock:
             await i.response.defer(ephemeral=True, thinking=True)
             try:
+                if not can_deliver():
+                    return
                 report = await runtime.usage_meter.report_async(days, export)
+                if not can_deliver():
+                    return
                 text = format_report(report, zh=zh, detailed=detailed)
                 files = []
                 if _utf16units(text) > 1750:
@@ -509,10 +534,12 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                     text = format_report(report, zh=zh) if detailed else tr('API accounting summary attached.', '完整 API 用量統計見附件。')
                 if export:
                     files.append(('usage-daily.csv', report['csv']))
-                if not still_allowed(getattr(i, 'channel', None), i.guild_id, i.channel_id, i.user, scope):
+                if not can_deliver():
                     return
                 await i.edit_original_response(content=text, attachments=file_objects(files), allowed_mentions=mention_policy)
             except Exception:
+                if not can_deliver():
+                    return
                 await i.edit_original_response(content=tr('Accounting unavailable; select a shorter period or try later.', '目前無法取得統計，請縮短查詢期間或稍後再試。'), allowed_mentions=mention_policy)
 
     @group.command(name='about', description=tr('Bot and provider capabilities', '認識 Bot 及目前可用功能'))

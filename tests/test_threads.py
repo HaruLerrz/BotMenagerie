@@ -213,6 +213,7 @@ async def test_disabled_threads_and_archive_during_answer(config, monkeypatch):
         m.channel.archived = True
         provider.wait.set()
         await task
+        assert not rt.history.items and not rt._active and rt.quota.counts(303) == (1, 1)
         m.original.edit.assert_not_awaited()
         m.channel.send.assert_not_awaited()
     finally:

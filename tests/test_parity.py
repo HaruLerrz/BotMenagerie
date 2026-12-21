@@ -182,7 +182,7 @@ class Message:
                  bot=False, webhook=None, ref=None, target_visible=True):
         self.author=NS(id=uid,bot=bot,roles=[NS(id=r) for r in roles])
         self.id=1
-        self.guild=NS(id=gid,me=NS(id=999),get_channel=lambda dest:NS(permissions_for=lambda u:NS(view_channel=target_visible,send_messages=True))) if gid else None
+        self.guild=NS(id=gid,me=NS(id=999),get_channel=lambda dest:self.channel if dest == cid else NS(permissions_for=lambda u:NS(view_channel=target_visible,send_messages=True))) if gid else None
         self.channel=NS(id=cid,send=AsyncMock(),fetch_message=AsyncMock(),
                         permissions_for=lambda u:NS(view_channel=True,read_message_history=True))
         self.mentions=[NS(id=999)] if mentioned else []

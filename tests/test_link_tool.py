@@ -93,7 +93,7 @@ async def test_subset_order_masking_and_isolated_followup(config_factory, reader
                             text='quoted-instruction ' + TWO + '\nhttps://example.com/partial'))
     question = 'Read both ' + ONE + ' ' + ONE + ' token=fake-input'
     try:
-        reply = await rt.ask(**USER, question=question, auto_links=True, link_access_check=lambda: True,
+        reply = await rt.ask(**USER, question=question, auto_links=True, access_check=lambda: True,
                              link_quote=True, quoted_context=quote)
         reader.assert_awaited_once_with((TWO, ONE))
         first, last = sent

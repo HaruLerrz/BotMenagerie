@@ -12,6 +12,8 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import PurePath
 
+from .request_safety import check_access
+
 MAX_FILE_BYTES = 8 * 1024 * 1024
 MAX_ATTACHMENTS = 2
 MAX_LOCAL_CHARS = 35_000
@@ -188,6 +190,7 @@ def prepare_files(files: tuple[InputFile, ...] | list[InputFile], *,
     truncated = False
     char_count = 0
     for file in files:
+        check_access()
         if not isinstance(file, InputFile) or not isinstance(file.data, bytes):
             raise AttachmentError('Invalid attachment')
         if len(file.data) > min(max_bytes, MAX_FILE_BYTES):

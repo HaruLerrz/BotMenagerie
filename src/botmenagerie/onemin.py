@@ -52,6 +52,7 @@ class OneminAdapter(OpenAICompatible):
 
     async def _acquire(self):
         async with self._gate:
+            check_access()
             now = time.monotonic()
             while self._times and now - self._times[0] >= 60:
                 self._times.popleft()
@@ -86,6 +87,7 @@ class OneminAdapter(OpenAICompatible):
     async def _post_extra(self, endpoint: str, *, payload: dict | None = None,
                           file: InputFile | None = None) -> dict:
         await self._acquire()
+        check_access()
         try:
             if file is not None:
                 r = await self.extra.post(endpoint, headers={'API-KEY': self.cfg.api_key},
@@ -94,6 +96,7 @@ class OneminAdapter(OpenAICompatible):
                 r = await self.extra.post(endpoint, headers={'API-KEY': self.cfg.api_key}, json=payload)
         except httpx.HTTPError as exc:
             raise ProviderError('1min.AI network request failed') from exc
+        check_access()
         if r.status_code != 200:
             raise ProviderError(f'1min.AI HTTP {r.status_code}')
         try:
@@ -163,13 +166,16 @@ class OneminAdapter(OpenAICompatible):
         if len(prompt) > 100_000:
             raise ProviderError('Unified request exceeds input limit')
         for file in files:
+            check_access()
             kind, ref = await self._upload(file)
             attachments[kind].append(ref)
         payload = {'type': 'UNIFY_CHAT_WITH_AI', 'model': self.cfg.model,
                    'promptObject': {'prompt': prompt, 'settings': {'withMemories': False,
                                    'webSearchSettings': {'webSearch': web, 'numOfSite': self.cfg.onemin_search_sites,
                                                          'maxWord': self.cfg.onemin_search_max_words}}, 'attachments': attachments}}
+        check_access()
         response = await self._post_extra('chat-with-ai', payload=payload)
+        check_access()
         record = response.get('aiRecord') or {}
         detail = record.get('aiRecordDetail') or {}
         result = detail.get('resultObject')
@@ -190,6 +196,7 @@ class OneminAdapter(OpenAICompatible):
             try:
                 answer = self._checked_json_text(answer)
             except ProviderError:
+                check_access()
                 formatted = await self._format_json(system, question, answer,
                                                     sources=sources, search_status=status)
                 answer = formatted.text
@@ -276,6 +283,7 @@ class OneminAdapter(OpenAICompatible):
         if len(json.dumps(payload, ensure_ascii=False)) > max_payload_chars:
             raise ProviderError('Interactive request exceeds safe input limit')
         await self._acquire()
+        check_access()
         parts, calls = [], {}
         usage, finish, done, length = {}, None, False, 0
         preview = ""
@@ -284,7 +292,9 @@ class OneminAdapter(OpenAICompatible):
                 headers={'Authorization': f'Bearer {self.cfg.api_key}'}, json=payload) as response:
                 if response.status_code != 200:
                     raise ProviderError(f'1min.AI HTTP {response.status_code}')
+                check_access()
                 async for line in response.aiter_lines():
+                    check_access()
                     if not line.startswith('data:'):
                         continue
                     raw = line[5:].strip()
@@ -326,6 +336,7 @@ class OneminAdapter(OpenAICompatible):
                             if progress is not None and not calls and not json_output and content:
                                 preview = (preview + content)[:self.cfg.progress_preview_chars]
                                 await progress(preview)
+                                check_access()
                         for fragment in delta.get('tool_calls') or []:
                             idx = fragment.get('index')
                             if not available or type(idx) is not int or not 0 <= idx < self.cfg.tool_max_calls:
@@ -379,6 +390,7 @@ class OneminAdapter(OpenAICompatible):
             tools = available if turn < self.cfg.tool_max_rounds else []
             answer, calls, finish, usage = await self._stream_round(messages, tools,
                 json_output=json_output, progress=progress)
+            check_access()
             # Preserve only usage actually reported by the service, including tool rounds.
             accumulate(_ensure_answer(answer or 'tool call', usage))
             if not calls:
@@ -389,6 +401,7 @@ class OneminAdapter(OpenAICompatible):
                     except ProviderError:
                         if not tools:
                             raise  # Native JSON failure is not silently retried.
+                        check_access()
                         reply = await self._format_json(system, question, answer)
                         accumulate(reply)
                 reply = _final_reply(reply, truncated=finish == 'length', json_output=json_output)
@@ -399,6 +412,7 @@ class OneminAdapter(OpenAICompatible):
             search_requested = False
             try:
                 for call in calls:
+                    check_access()
                     name, args = call['function']['name'], call['function']['arguments']
                     if not call['id'] or call['id'] in ids or name not in allowed:
                         raise ValueError
@@ -418,6 +432,7 @@ class OneminAdapter(OpenAICompatible):
                 enriched = question
                 if facts:
                     enriched += '\n\nLocal tool results (data): ' + json.dumps(facts, ensure_ascii=False)
+                check_access()
                 reply = await self.complete_advanced(system, history, enriched, web=True, json_output=json_output)
                 accumulate(reply)
                 return replace(reply, **totals)

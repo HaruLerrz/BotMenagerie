@@ -15,7 +15,7 @@ from urllib.parse import quote
 import httpx
 
 from .config import Config
-from .request_safety import check_access
+from .request_safety import AccessRevoked, check_access
 from .usage_meter import Call, CONTEXT
 
 from .assets import InputFile, MediaPolicy, AttachmentError, MAX_FILE_BYTES
@@ -206,6 +206,7 @@ class HttpAdapter:
             response = await self.client.post(url, headers=headers, json=payload)
         except httpx.HTTPError as exc:
             raise ProviderError("Provider network request failed") from exc
+        check_access()
         if not 200 <= response.status_code < 300:
             # Deliberately omit provider response bodies: they sometimes include PII.
             raise ProviderError(f"Provider HTTP {response.status_code}")
@@ -339,12 +340,16 @@ class GeminiAPI(HttpAdapter):
             raise ProviderError("Vertex AI requires pip install 'botmenagerie[vertex]'") from exc
 
         def load():
+            check_access()
             creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
             if not creds.valid:
+                check_access()
                 creds.refresh(Request())
             return creds.token
         try:
             return await asyncio.to_thread(load)
+        except AccessRevoked:
+            raise
         except Exception as exc:
             raise ProviderError("Vertex AI Application Default Credentials unavailable") from exc
 
@@ -360,6 +365,7 @@ class GeminiAPI(HttpAdapter):
     async def _request(self, system, history, parts, *, json_output=False) -> Reply:
         contents = [{"role": "model" if m.role == "assistant" else "user", "parts": [{"text": m.content}]} for m in history]
         contents.append({"role": "user", "parts": parts})
+        check_access()
         headers = {"x-goog-api-key": self.cfg.api_key} if self.cfg.provider == "gemini" else {"Authorization": f"Bearer {await self._token()}"}
         data = await self._post(self._url(), headers,
             {"systemInstruction": {"parts": [{"text": _json_instruction(system, json_output)}]},
@@ -422,12 +428,21 @@ class BedrockConverse:
             ctx = CONTEXT.get()
             call = Call(getattr(self, 'usage_meter', None), self.cfg.provider, self.cfg.model,
                         {'text'} | (set(ctx[1]) if ctx else set()), 'chat')
-            try:
-                response = await asyncio.to_thread(
-                    self.client.converse, modelId=self.cfg.model,
+            started = False
+
+            def converse():
+                nonlocal started
+                # The thread pool can queue a job after the original check.
+                check_access()
+                started = True
+                return self.client.converse(
+                    modelId=self.cfg.model,
                     system=[{"text": _json_instruction(system, json_output)}],
                     messages=messages, inferenceConfig={"maxTokens": self.cfg.max_output_tokens},
                 )
+
+            try:
+                response = await asyncio.to_thread(converse)
                 call.observe(response)
                 call.outcome = 'error' if call.error else 'ok'
             except BaseException as exc:
@@ -435,11 +450,13 @@ class BedrockConverse:
                 call.outcome = 'cancelled' if isinstance(exc, asyncio.CancelledError) else 'error'
                 raise
             finally:
-                call.save()
-        except ProviderError:
+                if started:
+                    call.save()
+        except (ProviderError, AccessRevoked):
             raise
         except Exception as exc:
             raise ProviderError("Bedrock Converse request failed") from exc
+        check_access()
         try:
             stop = response.get("stopReason")
             if stop not in (None, "end_turn", "stop_sequence", "max_tokens"):
