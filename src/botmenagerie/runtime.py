@@ -127,6 +127,10 @@ def _preflight(validate, *args, **kwargs):
 _LINK_CONFLICT = "Ask separately about links, attachments, JSON, search and YouTube"
 
 
+def _has_video(text: str) -> bool:
+    return any(YOUTUBE.match(url) for _, _, url in url_spans(text))
+
+
 def _link_inputs(question: str, quote: str | None, limit: int, *, explicit: bool, youtube: bool):
     """Extract literal human URLs before masking them in the model's copy."""
     quoted_text = ''
@@ -146,7 +150,7 @@ def _link_inputs(question: str, quote: str | None, limit: int, *, explicit: bool
 
     # Only the current question can activate video. Check all eligible literals
     # before the page limit can hide a mixed request in either order.
-    if youtube or YOUTUBE.search(quoted_text):
+    if youtube or _has_video(quoted_text):
         if (youtube and not explicit
                 and all(YOUTUBE.match(url) for text in (question, quoted_text)
                         for _, _, url in url_spans(text))):
@@ -369,7 +373,7 @@ class Runtime:
             raise RequestError("Attachments are disabled by the administrator")
         # A slash flag applies to the question alone. Only the gateway can mark a
         # resolved human quote as eligible, with a live permission check.
-        youtube = bool(YOUTUBE.search(question))
+        youtube = _has_video(question)
         candidates = None
         if read_links or (auto_links and self.cfg.url_read_enabled and self.cfg.extra_enabled):
             quote = quoted_context if not read_links and link_quote and access_check is not None else None

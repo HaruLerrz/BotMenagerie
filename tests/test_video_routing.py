@@ -160,14 +160,19 @@ async def test_page_only_still_uses_one_selection_and_one_answer(config_factory,
 @pytest.mark.parametrize('reply', [False, True], ids=['mention', 'reply'])
 @pytest.mark.parametrize('joiner', ['與', ' 與 '], ids=['adjacent', 'spaced'])
 @pytest.mark.parametrize('video_first', [True, False], ids=['video-first', 'page-first'])
-async def test_mixed_markdown_before_page_limit(config_factory, monkeypatch, limit, reply, joiner, video_first):
+@pytest.mark.parametrize('video_label,page_label', [
+    ('影片', '文章'), (VIDEO, '文章'), ('影片', PAGE), (VIDEO, PAGE),
+], ids=['text-labels', 'video-url', 'page-url', 'both-urls'])
+async def test_mixed_markdown_before_page_limit(config_factory, monkeypatch, limit, reply, joiner, video_first,
+                                                video_label, page_label):
     fake_discord(monkeypatch)
-    rt, calls = service(config_factory, **(OPTIONS | dict(url_read_max_links=limit)))
+    settings = OPTIONS | dict(url_read_max_links=limit, history_enabled=True, cooldown_seconds=60)
+    rt, calls = service(config_factory, **settings)
     guards = no_pages(monkeypatch, rt)
     bot = build_client(rt.cfg, rt)
     try:
         assert rt.features.youtube and rt.features.auto_links
-        pair = [f'[影片]({VIDEO})', f'[文章]({PAGE})']
+        pair = [f'[{video_label}]({VIDEO})', f'[{page_label}]({PAGE})']
         question = '請比較 ' + joiner.join(pair if video_first else reversed(pair))
         msg = Message(content=('' if reply else '<@999> ') + question, mentioned=not reply)
         if reply:
@@ -202,6 +207,9 @@ async def test_mixed_markdown_slash_keeps_the_read_opt_in(config_factory, monkey
 
 @pytest.mark.parametrize('question', [
     f'[影片]({VIDEO})與[另一支](https://www.youtube.com/watch?v=example)',
+    f'[{VIDEO}]({VIDEO})',
+    f'[{PAGE}]({VIDEO})',
+    f'[{PAGE}]({VIDEO})與[{VIDEO}](https://www.youtube.com/watch?v=example)',
     f'[影片]({VIDEO}?next={PAGE})',
     f'{VIDEO}?next={PAGE}',
     f'[影片]({VIDEO}?note=[文字]({PAGE}))',
@@ -222,7 +230,8 @@ async def test_only_video_targets_do_not_start_reading(config_factory, monkeypat
 
 
 @pytest.mark.parametrize('limit', [1, 8])
-async def test_adjacent_pages_share_targets_mask_and_reader(config_factory, monkeypatch, limit):
+@pytest.mark.parametrize('url_labels', [False, True])
+async def test_adjacent_pages_share_targets_mask_and_reader(config_factory, monkeypatch, limit, url_labels):
     fake_discord(monkeypatch)
     first = PAGE + '_(part)?next=https://example.com/inside'
     second = 'https://example.net/other'
@@ -235,18 +244,54 @@ async def test_adjacent_pages_share_targets_mask_and_reader(config_factory, monk
     monkeypatch.setattr(runtime, 'read_public_links', reader)
     bot = build_client(rt.cfg, rt)
     try:
-        msg = Message(content=f'<@999> 請讀 [甲]({first})與[乙]({second})')
+        left, right = (VIDEO, first) if url_labels else ('甲', '乙')
+        msg = Message(content=f'<@999> 請讀 [{left}]({first})與[{right}]({second})')
         await bot.on_message(msg)
         reader.assert_awaited_once_with(expected)
         assert 'Mock answer' in msg.original.edit.await_args.kwargs['content']
         assert [route for route, _ in calls] == ['completions', 'completions']
         user = json.loads(calls[0][1]['messages'][1]['content'])
         marker = '[URL 2]' if limit == 8 else '[URL]'
-        assert user['question'] == f'請讀 [甲]([URL 1])與[乙]({marker})'
+        if url_labels:
+            assert 'youtu' not in user['question'] and user['question'].count('[URL 1]') == 1
+            assert user['question'].endswith(f'({marker})')
+        else:
+            assert user['question'] == f'請讀 [甲]([URL 1])與[乙]({marker})'
         assert user['sources'] == [dict(index=1, label='current: example.org'),
                                    dict(index=2, label='current: example.net')][:limit]
         assert 'https://' not in str(calls) and 'inside' not in str(calls)
         assert rt.usage_meter.report()['calls'] == 2 and rt.quota.counts(303) == (1, 1)
         assert not rt.history.items
+    finally:
+        await bot.close()
+
+
+@pytest.mark.parametrize('case', ['same', 'repeat', 'quote'])
+async def test_automatic_read_with_url_label(config_factory, monkeypatch, case):
+    fake_discord(monkeypatch)
+    rt, calls = service(config_factory, **(OPTIONS | dict(url_read_max_links=8)),
+                        stream=[selection(), answer()])
+    reader = AsyncMock(return_value=(LinkResult('example.org', 'text', 'Article'),))
+    monkeypatch.setattr(runtime, 'read_public_links', reader)
+    bot = build_client(rt.cfg, rt)
+    try:
+        page = PAGE if case == 'same' else f'{PAGE}_(part)?next={VIDEO}'
+        question = f'請讀取 [{page}]({page})'
+        if case == 'repeat':
+            question += f'與[https://example.com/other]({page})'
+        if case == 'quote':
+            msg = Message(content='<@999> 請讀取引用的文章')
+            reference(msg, text=f'[{VIDEO}]({page})')
+        else:
+            msg = Message(content='<@999> ' + question)
+        await bot.on_message(msg)
+        reader.assert_awaited_once_with((page,))
+        assert [route for route, _ in calls] == ['completions', 'completions']
+        user = json.loads(calls[0][1]['messages'][1]['content'])
+        origin = 'quote' if case == 'quote' else 'current'
+        assert user['sources'] == [dict(index=1, label=f'{origin}: example.org')]
+        assert user['question'].count('[URL 1]') == {'same': 1, 'repeat': 2, 'quote': 0}[case]
+        assert 'https://' not in str(calls) and not rt.history.items
+        assert rt.usage_meter.report()['calls'] == 2 and rt.quota.counts(303) == (1, 1)
     finally:
         await bot.close()

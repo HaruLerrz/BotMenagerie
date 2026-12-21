@@ -252,3 +252,35 @@ def test_overflow_and_restricted_markdown_remain_masked():
 def test_escaped_close_inside_query_cannot_promote_a_nested_link():
     url = r'https://example.org/p?note=x\)和[內文](https://example.net/inside)'
     assert link_candidates(f'[甲]({url})', '', 8) == ((url,), ('current: restricted',), '[甲]([URL 1])')
+
+
+@pytest.mark.parametrize('label', [
+    'https://example.net/label',
+    '看 https://example.net/label 和 HTTP://example.com/other',
+    'https://example.net/a?next=https://example.com/other',
+    'https://example.net/?note=[text](https://example.com/other)',
+    'https://example.net/?note=[text [nested]](https://example.com/other)',
+])
+def test_visible_urls_are_masked_but_never_numbered_as_targets(label):
+    page = 'https://example.org/a_(part)?note=[label](https://example.com/inside)&n=2'
+    quote = '[https://example.com/other](https://example.net/b)'
+    question = f'請讀 [{label}]({page})與[重複]({page})'
+    targets, sources, masked = link_candidates(question, quote, 8)
+    assert targets == (page, 'https://example.net/b')
+    assert sources == ('current: example.org', 'quote: example.net')
+    assert masked.count('[URL 1]') == 2 and '[URL 2]' not in masked
+    assert '://' not in masked and '://' not in redact_links(question)
+    assert links_in(page) == (page,)
+
+
+def test_a_label_does_not_turn_a_relative_destination_into_a_web_request():
+    text = '[https://example.org/label](/local)與[https://example.com/label](#section)'
+    assert links_in(text) == ()
+    assert '://' not in redact_links(text)
+
+
+def test_punctuation_inside_a_markdown_query_does_not_split_targets():
+    page = 'https://example.org/p_(a_(b))?q=甲，https://example.com/inside&n=2'
+    text = f'[https://example.net/display]({page})，與[乙](https://example.org/b)'
+    assert links_in(text) == (page, 'https://example.org/b')
+    assert 'inside' not in redact_links(text)
