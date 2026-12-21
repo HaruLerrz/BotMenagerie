@@ -126,6 +126,18 @@ def managed_bot_role_mentions(message, bot_id, *, content_enabled):
     return tuple(sorted(ids))
 
 
+def directly_mentioned(message, bot_id):
+    """Discord's mentions can include the author of a reply without a typed ping."""
+    content = message.content or ''
+    return ((f'<@{bot_id}>' in content or f'<@!{bot_id}>' in content)
+            and any(member.id == bot_id for member in message.mentions))
+
+
+def is_own_message(target, bot_id):
+    return (target is not None and target.author.id == bot_id and target.author.bot
+            and target.webhook_id is None and not target.is_system())
+
+
 def strip_bot_mentions(content: str, bot_id: int, role_ids=()) -> str:
     # Removing a mention must not stitch two fragments into a new URL.
     text = re.sub(rf"<@!?{bot_id}>", " ", content)

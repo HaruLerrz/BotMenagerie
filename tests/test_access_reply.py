@@ -134,3 +134,109 @@ async def test_quoted_text_switch_and_no_unauthorized_fetch(config, monkeypatch)
         await client.on_message(x); x.channel.fetch_message.assert_not_awaited()
         assert len(provider.calls)==1
     finally: await client.close()
+
+
+@pytest.mark.parametrize('content,implicit,expected', [
+    ('', False, False), ('   ', False, False), ('', True, False),
+    ('<@999>', True, True), ('<@!999>', True, True),
+])
+async def test_attachment_reply_needs_text_or_explicit_ping(config, monkeypatch, content, implicit, expected):
+    fake_discord(monkeypatch)
+    cfg = replace(config, message_content_intent=True, reply_to_bot_enabled=True)
+    rt = Runtime(cfg, FakeProvider(), quota=Quota(':memory:'))
+    client = build_client(cfg, rt)
+    m = Message(content=content, mentioned=implicit)
+    target = reference(m, uid=999, bot=True)
+    m.reference.resolved = None
+    m.channel.fetch_message.return_value = target
+    m.attachments = [NS(filename='note.txt', size=2, read=AsyncMock(return_value=b'ok'))]
+    try:
+        await client.on_message(m)
+        assert m.attachments[0].read.await_count == m.channel.fetch_message.await_count == int(expected)
+        assert len(rt.provider.calls) == m.reply.await_count == int(expected)
+        assert rt.quota.counts(303) == (int(expected), int(expected))
+        target.attachments[0].read.assert_not_awaited()
+    finally:
+        await client.close()
+
+
+@pytest.mark.parametrize('intent', [True, False])
+@pytest.mark.parametrize('replies', [True, False])
+@pytest.mark.parametrize('quotes', [True, False])
+async def test_implicit_reply_ping_cannot_bypass_switches(config, monkeypatch, intent, replies, quotes):
+    fake_discord(monkeypatch)
+    cfg = replace(config, message_content_intent=intent, reply_to_bot_enabled=replies,
+                  reply_context_enabled=quotes, cooldown_seconds=0)
+    rt = Runtime(cfg, FakeProvider(), quota=Quota(':memory:'))
+    client = build_client(cfg, rt)
+    try:
+        for bot, uid, webhook in ((True, 999, None), (True, 888, None), (False, 707, None), (True, 999, 88)):
+            m = Message(content='follow up', mentioned=True)  # Discord can include the reply author in mentions.
+            target = reference(m, uid=uid, bot=bot, text='original')
+            target.webhook_id = webhook
+            await client.on_message(m)
+            active = intent and replies and uid == 999 and webhook is None
+            assert m.reply.await_count == int(active)
+            if active:
+                assert ('original' in rt.provider.calls[-1][2]) == quotes
+        assert len(rt.provider.calls) == int(intent and replies)
+        direct = Message(content='<@999> follow up')
+        reference(direct, text='original')
+        await client.on_message(direct)
+        direct.reply.assert_awaited_once()
+        assert ('original' in rt.provider.calls[-1][2]) == quotes
+    finally:
+        await client.close()
+
+
+@pytest.mark.parametrize('reason', ['blank', 'invisible', 'other_channel', 'fetch_failed'])
+async def test_unreadable_quote_with_new_url_does_not_dispatch(config_factory, monkeypatch, reason):
+    from botmenagerie import runtime
+    from link_fixtures import make_service
+
+    fake_discord(monkeypatch)
+    rt, sent = make_service(config_factory)
+    client = build_client(rt.cfg, rt)
+    fetch = AsyncMock()
+    monkeypatch.setattr(runtime, 'read_public_links', fetch)
+    m = Message(content='<@999> please read https://example.org/current')
+    target = reference(m, text='  ' if reason == 'blank' else 'message')
+    if reason == 'invisible':
+        m.channel.permissions_for = lambda member: NS(view_channel=True, read_message_history=False)
+    if reason == 'other_channel':
+        m.reference.channel_id = 303
+    if reason == 'fetch_failed':
+        m.reference.resolved = None
+        m.channel.fetch_message.side_effect = RuntimeError
+    try:
+        await client.on_message(m)
+        m.reply.assert_awaited_once()
+        assert 'paste' in m.reply.await_args.args[0] and not sent and not rt.history.items
+        assert m.channel.fetch_message.await_count == int(reason == 'fetch_failed')
+        assert rt.quota.counts(303) == (0, 0)
+        target.attachments[0].read.assert_not_awaited()
+        fetch.assert_not_awaited()
+    finally:
+        await client.close()
+
+
+@pytest.mark.parametrize('change', ['hidden', 'read_only', 'role', 'system', 'source_read_only'])
+async def test_silent_wrong_channel_when_unusable(config, monkeypatch, change):
+    fake_discord(monkeypatch)
+    cfg = replace(config, allow_members=True, allowed_role_id=606)
+    rt = Runtime(cfg, FakeProvider(), quota=Quota(':memory:'))
+    client = build_client(cfg, rt)
+    m = Message(uid=707, cid=808, roles=(606,))
+    m.is_system = lambda: change == 'system'
+    if change == 'role':
+        m.guild.get_member = lambda uid: NS(id=707, roles=[], bot=False)
+    if change == 'source_read_only':
+        m.channel.permissions_for = lambda actor: NS(view_channel=True, send_messages=False)
+    m.guild.get_channel = lambda cid: NS(id=cid, permissions_for=lambda actor: NS(
+        view_channel=change != 'hidden', send_messages=change != 'read_only'))
+    try:
+        await client.on_message(m)
+        m.reply.assert_not_awaited()
+        assert not rt.provider.calls and rt.quota.counts(707) == (0, 0)
+    finally:
+        await client.close()

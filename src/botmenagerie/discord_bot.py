@@ -13,9 +13,9 @@ from .assets import InputFile, MAX_ATTACHMENTS, MAX_FILE_BYTES
 from .channel_policy import native_channel_allowed, policy_for
 from .shutdown import close_once
 from .request_safety import check_access
-from .public_links import links_in
 from .routing import (ChannelScope, HintCooldown, hint_destination, resolve_channel_scope,
-                      strip_bot_mentions, resolve_reply_message, quote_payload, quote_readable, managed_bot_role_mentions)
+                      strip_bot_mentions, resolve_reply_message, quote_payload, quote_readable,
+                      managed_bot_role_mentions, directly_mentioned, is_own_message)
 from .web_evidence import evidence_json
 from .output import discord_tables, split_discord
 from .ui import ui, provider_failure, provider_error_text, validation_text
@@ -111,19 +111,32 @@ def _role_ids(user):
 
 def visible_hint(cfg: Config, guild, channel_id, user, *, parent_id=None) -> str | None:
     """Don't disclose a target channel the actor cannot actually view/use in Discord."""
-    if guild is None or getattr(user, 'bot', False):
+    if guild is None or getattr(guild, 'unavailable', False):
+        return None
+    lookup = getattr(guild, 'get_member', None)
+    if callable(lookup):
+        try:
+            latest = lookup(user.id)
+            if latest is not None:
+                if latest.id != user.id:
+                    return None
+                user = latest
+        except Exception:
+            return None
+    if getattr(user, 'bot', False):
         return None
     destination = hint_destination(cfg, guild.id, channel_id, user.id, _role_ids(user), parent_id=parent_id)
     if destination is None:
         return None
     target = guild.get_channel(destination)
-    if target is None:
-        return None
     try:
+        if (target is None or getattr(target, 'id', destination) != destination
+                or getattr(getattr(target, 'guild', guild), 'id', None) != guild.id):
+            return None
         perms = target.permissions_for(user)
+        if not perms.view_channel or not perms.send_messages:
+            return None
     except (AttributeError, TypeError):
-        return None
-    if not perms.view_channel or not perms.send_messages:
         return None
     template = cfg.wrong_channel_hint_template
     if template == DEFAULT_HINT:
@@ -134,7 +147,7 @@ def visible_hint(cfg: Config, guild, channel_id, user, *, parent_id=None) -> str
 async def reply_to_this_bot(message, bot_id: int, *, message_type, http_exception) -> bool:
     """Follow only a same-channel explicit reply reference; never read another channel."""
     target = await resolve_reply_message(message, message_type=message_type)
-    return target is not None and target.author.id == bot_id
+    return is_own_message(target, bot_id)
 
 
 def _matches_ask(interaction, command, public):
@@ -295,12 +308,24 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             gid, cid, uid = message.guild.id, message.channel.id, message.author.id
             roles = _role_ids(message.author)
             role_mentions = managed_bot_role_mentions(message, self.user.id, content_enabled=cfg.message_content_intent)
-            mentioned = bool(role_mentions) or any(m.id == self.user.id for m in message.mentions)
+            mentioned = bool(role_mentions) or directly_mentioned(message, self.user.id)
+            reply_candidate = (message.reference and cfg.reply_to_bot_enabled and cfg.message_content_intent
+                               and (message.content or '').strip())
+            if not (mentioned or reply_candidate):
+                return
             scope = channel_scope(message.channel, gid, cid, message.author)
             if scope is None:
                 return  # Never send public guidance into an unusable thread.
             if not runtime.authorized(gid, cid, uid, roles, scope=scope):
                 if mentioned:
+                    if scope.parent_channel_id is None:
+                        try:
+                            for member in (message.author, message.guild.me):
+                                perms = message.channel.permissions_for(member)
+                                if not perms.view_channel or not getattr(perms, 'send_messages', True):
+                                    return
+                        except (AttributeError, TypeError):
+                            return
                     hint = visible_hint(cfg, message.guild, cid, message.author, parent_id=scope.parent_channel_id)
                     if hint and hint_cd.allow(gid, cid, uid):
                         try:
@@ -312,15 +337,13 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             if not permitted():
                 return
             target = None
-            if message.reference and ((mentioned and cfg.reply_context_enabled) or
-                    (not mentioned and cfg.reply_to_bot_enabled and cfg.message_content_intent
-                     and (message.content or message.attachments))):
-                if permitted(quote=True):
-                    target = await resolve_reply_message(message, message_type=discord.Message)
+            needs_reference = cfg.reply_context_enabled if mentioned else reply_candidate
+            if message.reference and needs_reference and permitted(quote=True):
+                target = await resolve_reply_message(message, message_type=discord.Message)
             can_deliver = lambda: permitted(quote=target is not None)
             if not can_deliver():
                 return
-            replying = target is not None and target.author.id == self.user.id
+            replying = is_own_message(target, self.user.id)
             if not (mentioned or replying):
                 return
             question = strip_bot_mentions(message.content or '', self.user.id, role_mentions)
@@ -329,7 +352,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             quoted_context = None
             if message.reference and cfg.reply_context_enabled:
                 quoted_context = quote_payload(message, target)
-                if quoted_context is None and not replying and not (auto_links and links_in(question, 1)):
+                if quoted_context is None and not replying:
                     if can_deliver():
                         try:
                             await message.reply(tr('I cannot read the referenced message text. Please paste the text and ask again.', '目前無法讀取你引用的訊息文字，請貼上原文後再問。'),
