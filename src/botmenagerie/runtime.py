@@ -275,7 +275,7 @@ class Runtime:
                   files: tuple[InputFile, ...] = (), web: str = "auto", progress=None, load_files=None,
                   scope: ChannelScope | None = None, quoted_context: str | None = None,
                   read_links: bool = False, auto_links: bool = False,
-                  link_quote: bool = False, link_access_check=None) -> Reply:
+                  link_quote: bool = False, link_access_check=None, on_admitted=None) -> Reply:
         # Scope is internal transport metadata; history always uses the actual channel_id.
         if not self.authorized(guild_id, channel_id, user_id, role_ids or set(), scope=scope):
             raise AccessError("Not authorized")
@@ -334,6 +334,14 @@ class Runtime:
         self._active.add(user_id)
         meter_token = None
         try:
+            if on_admitted is not None:
+                # A read-only early refusal. The transaction after file validation
+                # remains the only reservation, including when concurrent users race.
+                own, total = self.quota.counts(user_id)
+                if ((self.cfg.user_daily_limit and own >= self.cfg.user_daily_limit)
+                        or (self.cfg.group_daily_limit and total >= self.cfg.group_daily_limit)):
+                    raise QuotaError("Daily request limit reached")
+                await on_admitted()
             # The Discord transport supplies a loader so attachment downloads are also
             # subject to the request concurrency gate, not just parsing and generation.
             if load_files is not None:

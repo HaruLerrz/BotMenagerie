@@ -134,6 +134,38 @@ async def reply_to_this_bot(message, bot_id: int, *, message_type, http_exceptio
     return target is not None and target.author.id == bot_id
 
 
+def _matches_ask(interaction, command, public):
+    """Reject unrecognised or ambiguous options before applying a public default.
+
+    discord.py transforms known options but can silently discard unknown ones.
+    Check the original group payload against this deployment's registered schema.
+    """
+    if type(public) is not bool:
+        return False
+    if not hasattr(interaction, 'data'):  # Direct callback without a Discord payload.
+        return True
+    try:
+        data = interaction.data
+        subcommand, = data['options']
+        if (data['name'] != command.parent.name or subcommand['name'] != command.name
+                or subcommand['type'] != 1):
+            return False
+        schema = {param.name: param.type.value for param in command.parameters}
+        seen = set()
+        for option in subcommand['options']:
+            key = option['name']
+            if key in seen or key not in schema or option['type'] != schema[key]:
+                return False
+            if schema[key] == 5 and type(option['value']) is not bool:
+                return False
+            if key == 'public' and option['value'] is not public:
+                return False
+            seen.add(key)
+        return 'question' in seen
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def build_client(cfg: Config, runtime: Runtime | None = None):
     try:
         import discord
@@ -351,8 +383,12 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                                       ephemeral=True, allowed_mentions=mention_policy)
         return None
 
+    default_public = str(cfg.public_default).lower()
+
     @group.command(name='ask', description=tr('Ask the configured AI provider', '詢問 AI；請勿提交敏感資料'))
-    @app_commands.describe(question=tr('Your question', '你的問題'), private=tr('Only you can see this reply', '僅自己可見的回覆'),
+    @app_commands.describe(question=tr('Your question', '你的問題'),
+                           public=tr(f'Show the reply publicly in this channel? Default: {default_public}',
+                                     f'在頻道公開回覆嗎？省略時為 {default_public}'),
                            json_output=tr('Return a validated JSON object as an attachment', '輸出經驗證的 JSON 物件附件'),
                            attachment=tr('Optional image, document, spreadsheet or text file', '圖片、文件、試算表或文字附件（依供應商能力）'),
                            attachment2=tr('Optional second attachment', '第二份附件（選填）'), web=tr('Search mode: auto, on or off', '搜尋模式：自動、強制、不搜尋'),
@@ -361,24 +397,37 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                                app_commands.Choice(name=tr('Force search', '強制搜尋'), value='on'),
                                app_commands.Choice(name=tr('No search', '不搜尋'), value='off')])
     async def ask(i: discord.Interaction, question: app_commands.Range[str, 1, cfg.question_max_chars],
-                  private: bool = (not cfg.public_default), json_output: bool = False,
+                  public: bool = cfg.public_default,
                   attachment: discord.Attachment | None = None,
-                  attachment2: discord.Attachment | None = None, web: str = 'auto', read_links: bool = False):
+                  attachment2: discord.Attachment | None = None, web: str = 'auto',
+                  json_output: bool = False, read_links: bool = False):
         scope = await allowed(i)
         if scope is None:
             return
         can_deliver = lambda: still_allowed(getattr(i, 'channel', None), i.guild_id, i.channel_id, i.user, scope)
         if read_links:
             can_deliver = link_permission(i.channel, i.guild, i.user, scope)
-        await i.response.defer(ephemeral=private, thinking=True)
-        try:
+        if not _matches_ask(i, ask, public):
+            await i.response.send_message(
+                tr('Reopen the command and confirm visibility.', '請重新開啟指令並確認回覆可見性。'),
+                ephemeral=True, allowed_mentions=mention_policy)
+            return
+        private = not public
+        deferred = False
+
+        async def admit():
+            nonlocal deferred
             if not can_deliver():
-                return
+                raise AccessError('Not authorized')
+            await i.response.defer(ephemeral=private, thinking=True)
+            deferred = True
+            if not can_deliver():
+                raise AccessError('Not authorized')
+
+        try:
             supplied = [f for f in (attachment, attachment2) if f is not None]
-            if supplied and not (cfg.extra_enabled and cfg.attachments_enabled):
-                raise RequestError('Attachments are disabled by the administrator')
             result = await runtime.ask(guild_id=i.guild_id, channel_id=i.channel_id,
-                user_id=i.user.id, private=private, question=question,
+                user_id=i.user.id, private=private, question=question, on_admitted=admit,
                 json_output=json_output, web=web, read_links=read_links, role_ids=_role_ids(i.user), scope=scope,
                 link_access_check=can_deliver if read_links else None,
                 load_files=(lambda: read_files(supplied, cfg)) if supplied else None,
@@ -394,17 +443,19 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                 if not can_deliver():
                     return
                 await i.followup.send(content, ephemeral=private, allowed_mentions=mention_policy)
+            return
         except (BusyError, QuotaError, RequestError, AccessError) as exc:
-            if can_deliver():
-                await i.edit_original_response(content=validation_text(exc, cfg.ui_locale), allowed_mentions=mention_policy)
+            error = validation_text(exc, cfg.ui_locale)
         except ProviderError as exc:
             error = describe_provider_error(exc)
-            if can_deliver():
-                await i.edit_original_response(content=error, allowed_mentions=mention_policy)
         except Exception as exc:
             log.warning('Slash request failed type=%s', type(exc).__name__)
-            if can_deliver():
-                await i.edit_original_response(content=tr('Service error.', '服務發生錯誤，請稍後再試。'), allowed_mentions=mention_policy)
+            error = tr('Service error.', '服務發生錯誤，請稍後再試。')
+        if can_deliver():
+            if deferred:
+                await i.edit_original_response(content=error, allowed_mentions=mention_policy)
+            else:
+                await i.response.send_message(error, ephemeral=True, allowed_mentions=mention_policy)
 
     @group.command(name='reset', description=tr('Delete your local context in this channel', '清除自己在本頻道的本機對話'))
     async def reset(i: discord.Interaction):
