@@ -2,11 +2,13 @@
 
 **[Start with your first private reply](QUICKSTART.en.md)** · [繁中教學](GETTING-STARTED.zh-TW.md)
 
-**[Download and verify](https://github.com/HaruLerrz/BotMenagerie/releases)** · [v0.3.0 release notes](release-0.3.0/RELEASE.md#english) · [Windows ZIP](WINDOWS-UPDATE.md#kit-en) · [Rebuild and verify](release-0.3.0/README.md)
+**[Download and verify](https://github.com/HaruLerrz/BotMenagerie/releases)** · [v0.3.1 release notes](release-0.3.1/RELEASE.md#english) · [Windows ZIP](WINDOWS-UPDATE.md#kit-en) · [Rebuild and verify](release-0.3.1/README.md)
 
-**v0.3.0 `ask` accepts only `public` for visibility.** Choose `public=False` for a private Discord answer or `public=True` for a channel reply. Omission follows `PUBLIC_DEFAULT`, which ships as public. Providers can still receive private requests. Start with a single owner-only channel, `PUBLIC_DEFAULT=false`, a limit of three attempts per person and service, and advanced features off. See [factory, trial and daily choices](CONFIGURATION.md#daily).
+**Updating from v0.3.0?** [Install alongside it](WINDOWS-UPDATE.md#english) and keep your profile. This patch rechecks access, stops known oversized requests earlier, separates videos from articles, keeps complete links in truncated quotes and improves persona recovery. Commands, defaults and data formats stay the same.
 
-After switching or rolling back, [check sync on every server](WINDOWS-UPDATE.md#english) when authorized to connect. Reopen the form and cancel on any mismatch. `private=True` identifies v0.2.0 only. The [v0.2.0 live trial](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978) covered one private text answer on an existing account and a Windows reconnect. v0.3.0 verification is offline.
+**v0.3.1 `ask` accepts only `public` for visibility.** Choose `public=False` for a private Discord answer or `public=True` for a channel reply. Omission follows `PUBLIC_DEFAULT`, which ships as public. Providers can still receive private requests. Start with a single owner-only channel, `PUBLIC_DEFAULT=false`, a limit of three attempts per person and service, and advanced features off. See [factory, trial and daily choices](CONFIGURATION.md#daily).
+
+After switching or rolling back, [check sync on every server](WINDOWS-UPDATE.md#english) when authorized to connect. Reopen the form and cancel on any mismatch. `private=True` identifies v0.2.0 only. The [v0.2.0 live trial](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978) covered one private text answer on an existing account and a Windows reconnect. v0.3.1 verification is offline.
 
 ## Setup
 
@@ -44,7 +46,7 @@ The Docker image includes only baseline dependencies by default. Set `INSTALL_EX
 
 ## Configuration
 
-Edit `persona.txt` to customize the character, and `.env` to set `BOT_NAME` and `COMMAND_GROUP`. Commands are `/<group> ask`, `reset`, `usage`, owner-only `usage_stats`, `help` and `about`. Direct mentions get channel replies. A verified unmentioned text reply needs both reply and message-content permission. Attachment-only replies without an explicit mention do not trigger v0.3.0. Each guild in `GUILDS_JSON` has independent access; `allow_members` defaults to true, `allowed_role_id` to 0. Set a nonzero role ID to restrict members, or `allow_members: false` for owner-only. Explicit existing values are preserved.
+Edit `persona.txt` to customize the character, and `.env` to set `BOT_NAME` and `COMMAND_GROUP`. Commands are `/<group> ask`, `reset`, `usage`, owner-only `usage_stats`, `help` and `about`. Direct mentions get channel replies. A verified unmentioned text reply needs both reply and message-content permission. Attachment-only replies without an explicit mention do not trigger v0.3.1. Each guild in `GUILDS_JSON` has independent access; `allow_members` defaults to true, `allowed_role_id` to 0. Set a nonzero role ID to restrict members, or `allow_members: false` for owner-only. Explicit existing values are preserved.
 
 Provider presets: `openai`, `onemin`, `azure`, `gemini`, `vertex`, `anthropic`, `bedrock`, `openrouter`, `deepseek`, `groq`, `ollama`, `lmstudio`, and `openai_compatible`. See [provider details](PROVIDERS.md) for endpoint and credential requirements. The `openai_compatible` option uses a user-configured API URL, not a promise of compatibility with every model.
 
