@@ -12,7 +12,7 @@ from botmenagerie.setup_wizard import Profile, Session, desktop, mena_profile
 class LocaleResourcesTests(unittest.TestCase):
     def test_all_formal_mena_fields_and_categories_have_both_languages(self):
         fields = mena_profile().fields()
-        self.assertEqual(len(fields), 80)
+        self.assertEqual(len(fields), 77)
         self.assertFalse({f.key for f in fields} - HELP.keys())
         self.assertFalse({f.section for f in fields} - SECTIONS.keys())
         for field in fields:

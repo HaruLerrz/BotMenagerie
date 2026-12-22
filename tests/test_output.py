@@ -24,9 +24,8 @@ def simulated_converter(monkeypatch):
 
 
 def output_config(config):
-    return replace(config, bot_name='小葉', output_locale='zh-TW', prose_cleanup_enabled=True,
-                   output_terms=(('小叶', '小葉'), ('葉子', '葉子')),
-                   collapse_emoji=('🌱',), remove_emoji=('💦',), discord_table_format=True)
+    return replace(config, bot_name='小葉', output_locale='zh-TW',
+                   output_terms=(('小叶', '小葉'), ('葉子', '葉子')), discord_table_format=True)
 
 
 def test_default_no_conversion(config):
@@ -34,15 +33,15 @@ def test_default_no_conversion(config):
     assert TextNormalizer(config).normalize(original) == original
 
 
-def test_language_alias_cleanup_literals_and_idempotence(config, monkeypatch):
+def test_language_alias_preserves_repetitions_literals_and_idempotence(config, monkeypatch):
     simulated_converter(monkeypatch)
     norm=TextNormalizer(output_config(config))
     raw='小叶 小葉 葉子 软件。频道里聊天，对不起对不起!!!! 🌱🌱 💦💦\n`软件 小叶` https://example.invalid/软件 <@123>\n```py\nprint("软件 小叶")\n```\n~~~txt\n频道里'
-    expected='小葉 小葉 葉子 軟體。頻道裡聊天，對不起！ 🌱\n`软件 小叶` https://example.invalid/软件 <@123>\n```py\nprint("软件 小叶")\n```\n~~~txt\n频道里'
+    expected='小葉 小葉 葉子 軟體。頻道裡聊天，對不起對不起!!!! 🌱🌱 💦💦\n`软件 小叶` https://example.invalid/软件 <@123>\n```py\nprint("软件 小叶")\n```\n~~~txt\n频道里'
     assert norm.normalize(raw)==expected
     assert norm.normalize(expected)==expected
     assert norm.normalize(raw,json_output=True)==raw
-    assert norm.normalize('💦')=='💦'  # no empty reply caused solely by cleanup
+    assert norm.normalize('💦')=='💦'
 
 
 def test_tw_context_is_narrow(config, monkeypatch):
@@ -64,11 +63,22 @@ def test_real_opencc_when_available(config):
 @pytest.mark.parametrize('key,value', [
     ('OUTPUT_LOCALE','invalid'), ('OUTPUT_TERMS_JSON','[]'), ('OUTPUT_TERMS_JSON','{"x":"y","x":"z"}'),
     ('OUTPUT_TERMS_JSON','{"x":"y","y":"z"}'), ('OUTPUT_TERMS_JSON','{"x":""}'),
-    ('COLLAPSE_EMOJI_JSON','["🌱","🌱"]'), ('REMOVE_EMOJI_JSON','[3]'),
-    ('PROSE_CLEANUP_ENABLED','maybe'), ('DISCORD_TABLE_FORMAT','maybe'), ('ONEMIN_MODEL_CHECK_ENABLED','maybe'),
+    ('DISCORD_TABLE_FORMAT','maybe'), ('ONEMIN_MODEL_CHECK_ENABLED','maybe'),
 ])
 def test_invalid_output_settings(tmp_path,key,value):
     with pytest.raises(ValueError): Config.from_env(make_env(tmp_path)|{key:value},root=tmp_path)
+
+
+@pytest.mark.parametrize('key,value', [
+    ('COLLAPSE_EMOJI_JSON', '["🌱","🌱"]'), ('REMOVE_EMOJI_JSON', '[3]'),
+    ('PROSE_CLEANUP_ENABLED', 'maybe'),
+])
+def test_unregistered_output_settings_are_inert(tmp_path, key, value):
+    env = make_env(tmp_path)
+    cfg = Config.from_env(env | {key: value}, root=tmp_path)
+    assert cfg == Config.from_env(env, root=tmp_path)
+    raw = '請不要合併。對不起對不起!!!! 🌱🌱 💦💦'
+    assert TextNormalizer(cfg).normalize(raw) == raw
 
 
 def test_literal_terms_without_locale(tmp_path):
@@ -122,7 +132,7 @@ async def test_runtime_normalizes_preview_final_history_and_preserves_metadata(c
     args=dict(guild_id=101,channel_id=202,user_id=303,private=False,question='hi',progress=progress)
     try:
         reply=await r.ask(**args)
-        assert reply.text=='頻道裡，軟體！' and reply.tokens_in==3 and reply.tokens_out==5 and reply.truncated
+        assert reply.text=='頻道裡，軟體!!!!' and reply.tokens_in==3 and reply.tokens_out==5 and reply.truncated
         assert previews==[reply.text]
         assert r.history.get((101,202,303,False))[-1].content==reply.text
         raw=(await r.ask(**(args|{'json_output':True}))).text
@@ -192,7 +202,7 @@ async def test_all_provider_routes_use_same_normalization(config,monkeypatch,adv
     p=Adapter();r=Runtime(cfg,p,quota=Quota(':memory:'))
     try:
         reply=await r.ask(guild_id=101,channel_id=202,user_id=303,private=True,question='hi',web='on' if advanced else 'off')
-        assert reply.text=='頻道裡，軟體！'
+        assert reply.text=='頻道裡，軟體!!!!'
         if advanced:
             assert reply.sources==('https://example.invalid/软件',) and reply.search_entries==1
             p.complete.assert_not_awaited()

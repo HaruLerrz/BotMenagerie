@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .assets import NATIVE_MEDIA_TYPES, MAX_NATIVE_TOTAL_BYTES
-from .output import parse_locale, parse_terms, parse_emoji
+from .output import parse_locale, parse_terms
 from .ui import parse_ui_locale
 from .setup_model import behavior_defaults
 from .setup_persona import effective_prompt, official_name
@@ -188,9 +188,6 @@ class Config:
     ui_locale: str = "zh-TW"
     output_locale: str = "none"
     output_terms: tuple[tuple[str, str], ...] = ()
-    prose_cleanup_enabled: bool = False
-    collapse_emoji: tuple[str, ...] = ()
-    remove_emoji: tuple[str, ...] = ()
     discord_table_format: bool = False
     onemin_model_check_enabled: bool = False
     url_read_enabled: bool = False
@@ -357,9 +354,6 @@ class Config:
             ui_locale=parse_ui_locale(read("UI_LOCALE")),
             output_locale=parse_locale(read("OUTPUT_LOCALE")),
             output_terms=parse_terms(read("OUTPUT_TERMS_JSON")),
-            prose_cleanup_enabled=_bool(read("PROSE_CLEANUP_ENABLED"), "PROSE_CLEANUP_ENABLED"),
-            collapse_emoji=parse_emoji(read("COLLAPSE_EMOJI_JSON"), "COLLAPSE_EMOJI_JSON"),
-            remove_emoji=parse_emoji(read("REMOVE_EMOJI_JSON"), "REMOVE_EMOJI_JSON"),
             discord_table_format=_bool(read("DISCORD_TABLE_FORMAT"), "DISCORD_TABLE_FORMAT"),
             onemin_model_check_enabled=_bool(read("ONEMIN_MODEL_CHECK_ENABLED"), "ONEMIN_MODEL_CHECK_ENABLED"),
             url_read_enabled=_bool(read("URL_READ_ENABLED"), "URL_READ_ENABLED"),

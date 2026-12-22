@@ -12,7 +12,7 @@ After switching or rolling back, [check sync on every server](WINDOWS-UPDATE.md#
 
 ## Setup
 
-The shared [GUI/TUI/CLI setup wizard](SETUP-PROMPT.md) covers 80 settings, Prompt editing and backups. The GUI opens in Traditional Chinese by default and offers English. The terminal wizard uses English. The Windows installer’s `new` command initializes the folder automatically. For a manual package installation, use `botmenagerie init --apply` once in a new working directory. It creates `.env` and `persona.txt` there, preserving an existing persona and refusing to replace an existing `.env`. Run `python -m botmenagerie.setup_wizard gui` or `tui` before `botmenagerie check`. The repository utility `organize-env` also requires `.env.example`, which initialization does not create. The steps below are for development in a source checkout.
+The shared [GUI/TUI/CLI setup wizard](SETUP-PROMPT.md) in this checkout covers 77 settings, Prompt editing and backups. The GUI opens in Traditional Chinese by default and offers English. The terminal wizard uses English. The Windows installer’s `new` command initializes the folder automatically. For a manual package installation, use `botmenagerie init --apply` once in a new working directory. It creates `.env` and `persona.txt` there, preserving an existing persona and refusing to replace an existing `.env`. Run `python -m botmenagerie.setup_wizard gui` or `tui` before `botmenagerie check`. The repository utility `organize-env` also requires `.env.example`, which initialization does not create. The steps below are for development in a source checkout.
 
 Requires Python 3.11+ and a Discord bot application.
 
@@ -72,7 +72,7 @@ The response layer splits compatible plain text without dropping content and att
 
 ## Optional output formatting
 
-Set `OUTPUT_LOCALE=zh-TW` for OpenCC Taiwanese Traditional Chinese prose normalization, `PROSE_CLEANUP_ENABLED=true` for repeated apology/punctuation/emoji cleanup, and `DISCORD_TABLE_FORMAT=true` for readable lists instead of ordinary pipe tables. `OUTPUT_TERMS_JSON` defines literal spellings and canonical replacements; the configured bot name is protected. JSON mode, fenced/inline code and URLs stay intact. The default keeps the model's original language. Optional 1min.AI model-list startup check and one bounded JSON formatting pass after tool-mode text completion are available; consult [configuration](CONFIGURATION.md).
+By default, replies keep the original language, repeated words, punctuation, emoji and line breaks. Set `OUTPUT_LOCALE=zh-TW` for OpenCC Taiwanese Traditional Chinese, or use `OUTPUT_TERMS_JSON` to specify preferred spellings. The configured bot name, fenced and inline code, URLs and JSON mode remain protected. Set `DISCORD_TABLE_FORMAT=true` to display ordinary pipe tables as lists. Old profiles can keep retired settings in place. The program ignores them even after restoring a backup. For the optional 1min.AI startup check and JSON formatting pass, see [configuration](CONFIGURATION.md).
 
 ### Managed role mentions
 

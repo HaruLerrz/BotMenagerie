@@ -64,7 +64,7 @@ The virtual environment holds the application. `init --apply` creates `.env` and
 
 **Trial settings** differ from the factory defaults. Keep the first run private, owner-only and low quota. Choose [daily settings](CONFIGURATION.md#daily) separately after the trial.
 
-The 80-field GUI starts in Traditional Chinese. Select **English** in **語言 / Language** and use **Category** to move between sections. Save to retain your language choice.
+The GUI starts in Traditional Chinese. The current source tree provides 77 settings. Select **English** in **語言 / Language** and use **Category** to move between sections. Save to retain your language choice.
 
 - **Identity** → replace the entire masked `DISCORD_TOKEN` value. Enter your own user ID as `OWNER_USER_ID`. Keep `BOT_NAME=Menagerie`, `COMMAND_GROUP=menagerie` and `PROMPT_FILE=persona.txt`. The application ID is separate.
 - **Edit servers** → enter your server ID, mode `single` and the single channel ID. Set **Allow members** to `false` and **Allowed role ID** to `0`. Leave the hint blank. Choose **Stage add / update**, then **Done (save later)**.

@@ -1,6 +1,6 @@
 # Setup wizard and current Prompt / 共用設定精靈與角色設定
 
-BotMenagerie uses a common local editor for the desktop GUI, terminal TUI and scriptable CLI. v0.3.1 covers [80 shared settings](OPERATOR-REFERENCE.md) with local validation and 13 provider choices. See [trial and daily values](CONFIGURATION.md#daily). Editing settings does not start the bot or contact a model.
+BotMenagerie uses a common local editor for the desktop GUI, terminal TUI and scriptable CLI. This checkout covers [77 shared settings](OPERATOR-REFERENCE.md) with local validation and 13 provider choices. See [trial and daily values](CONFIGURATION.md#daily). Editing settings does not start the bot or contact a model.
 
 **從原設定目錄開啟 / Open from your profile folder**　[首次安裝](GETTING-STARTED.zh-TW.md#install) · [First install](QUICKSTART.en.md#2-install-in-an-empty-folder) · [更新、重裝與切回 / Update and rollback](WINDOWS-UPDATE.md)。
 
@@ -8,7 +8,7 @@ BotMenagerie uses a common local editor for the desktop GUI, terminal TUI and sc
 
 若要修復舊版誤存的空白 BOM 角色檔，先保留原檔與備份，再按[角色復原說明](#bom-recovery)操作。切回舊版前先用目前的精靈確認角色內容有效。
 
-Windows 依教學安裝後，每次只開一個編輯器。以下三行分別開啟視窗、打開英文終端選單、列出 80 個欄位的設定狀態。請選一行。重裝至第二個環境時改用 `.venv-0.3.1-b`。
+Windows 依教學安裝後，每次只開一個編輯器。以下三行分別開啟視窗、打開英文終端選單、列出 77 個欄位的設定狀態。請選一行。重裝至第二個環境時改用 `.venv-0.3.1-b`。
 
 ```powershell
 .\.venv-0.3.1\Scripts\python.exe -m botmenagerie.setup_wizard gui

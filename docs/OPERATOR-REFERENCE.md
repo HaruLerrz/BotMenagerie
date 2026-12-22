@@ -1,8 +1,8 @@
 # 操作對照 / Operator reference
 
-本表適用於 v0.3.1。由套件範本、精靈說明、程式直接讀取位置和離線 discord.py 指令樹產生。指令群與公開預設使用出廠值，實際部署請看 `help`。未啟動 Bot，未讀取操作者的設定。
+本表反映這份原始碼（套件版本 v0.3.1）。由套件範本、精靈說明、程式直接讀取位置和離線 discord.py 指令樹產生。指令群與公開預設使用出廠值，實際部署請看 `help`。未啟動 Bot，未讀取操作者的設定。
 
-Generated for v0.3.1. Run `python tests/test_operator_reference.py --write` from the checkout after an editable install. Run without `--write` to check. The index shows direct Config reads. Adapter and model support can differ.
+Generated from this checkout (package version v0.3.1). Run `python tests/test_operator_reference.py --write` from the checkout after an editable install. Run without `--write` to check. The index shows direct Config reads. Adapter and model support can differ.
 
 `ask` 只接受 `public`。私人選 `public=False`，公開選 `public=True`。省略時依 `PUBLIC_DEFAULT`，出廠公開。換版或切回後，獲准連線時逐伺服器確認同步並重開表單。欄位不符就取消。私人只限制 Discord 顯示。
 
@@ -29,7 +29,7 @@ Use `public=False` for private Discord visibility and `public=True` for channel 
 | `/menagerie help` | — | 操作指南與隱私提醒 | Commands, options and privacy |
 | `/menagerie about` | — | 認識 Bot 及目前可用功能 | Bot and provider capabilities |
 
-## 80 個設定 / 80 settings
+## 77 個設定 / 77 settings
 
 GUI、TUI 和 CLI 共用設定欄位與驗證。機密、範例及占位內容不列為預設。`GUILDS_JSON=[]` 需補授權路由。API 憑證及內建網址依服務商決定。
 
@@ -114,9 +114,6 @@ All editors share field definitions and validation. Blank defaults can be condit
 | `UI_LOCALE` | `zh-TW` | 精靈與 Bot 介面及新草稿可選 zh-TW 或 en。終端操作為英文，既有角色與輸出轉換分開。<br>Choose zh-TW or en for the GUI, bot and new drafts. Terminals stay in English. Existing roles and output conversion are separate. | `ui_locale`<br>discord_bot.py, discord_guide.py, runtime.py |
 | `OUTPUT_LOCALE` | `none` | 選用本機輸出轉換；JSON、程式碼與 URL 保持原樣。<br>Opt-in local output conversion; preserve JSON, code and URLs. | `output_locale`<br>discord_bot.py, output.py |
 | `OUTPUT_TERMS_JSON` | `{}` | 文字別名／替換的 JSON；BOT_NAME 會自動受到保護。<br>JSON literal aliases/replacements; BOT_NAME is protected automatically. | `output_terms`<br>output.py |
-| `PROSE_CLEANUP_ENABLED` | `false` | 啟用本機文章格式整理。<br>Enable local prose cleanup. | `prose_cleanup_enabled`<br>output.py |
-| `COLLAPSE_EMOJI_JSON` | `[]` | 要合併重複的表情符號 JSON 清單。<br>JSON list of emoji whose repetitions are collapsed. | `collapse_emoji`<br>output.py |
-| `REMOVE_EMOJI_JSON` | `[]` | 要移除的表情符號 JSON 清單。<br>JSON list of emoji to remove. | `remove_emoji`<br>output.py |
 | `DISCORD_TABLE_FORMAT` | `false` | 使用適合 Discord 的表格輸出格式。<br>Use Discord-oriented table output formatting. | `discord_table_format`<br>discord_bot.py |
 
 ### 進階能力 / Features

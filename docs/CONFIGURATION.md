@@ -1,12 +1,12 @@
 # Configuration and local testing / 設定與本機測試
 
-[80 欄與六指令對照 / Generated reference](OPERATOR-REFERENCE.md) · [出廠、試跑與日常 / Daily settings](#daily)
+[77 欄與六指令對照 / Generated reference](OPERATOR-REFERENCE.md) · [出廠、試跑與日常 / Daily settings](#daily)
 
-[GUI, TUI and CLI](SETUP-PROMPT.md) share **80 fields** in v0.3.1, including the Docker build setting and two public link controls. Use the [v0.3.1 quickstart](QUICKSTART.en.md) for a fresh profile.
+[GUI, TUI and CLI](SETUP-PROMPT.md) share **77 fields** in this checkout, including the Docker build setting and two public link controls. Use the [v0.3.1 quickstart](QUICKSTART.en.md) for a fresh profile.
 
 從 v0.3.0 更新時，沿用原本的設定、角色與用量帳本。請[並存安裝](WINDOWS-UPDATE.md#protect)，不用重新初始化。
 
-共用精靈有 80 欄。`UI_LOCALE` 控制桌面與 Bot 介面，預設 `zh-TW`，可選 `en`。終端導引使用英文。模型回覆的 OpenCC 轉換由 `OUTPUT_LOCALE` 另行設定，預設 `none`。
+此版原始碼的共用精靈有 77 欄。`UI_LOCALE` 控制桌面與 Bot 介面，預設 `zh-TW`，可選 `en`。終端導引使用英文。模型回覆的 OpenCC 轉換由 `OUTPUT_LOCALE` 另行設定，預設 `none`。
 
 The package template and `.env.example` contain the field catalog. Keep your own `.env` private and preserve it when changing environments. All defaults below are for the generic framework. Values beyond a validated range fail startup rather than silently changing behavior.
 
@@ -124,25 +124,23 @@ Quota limits count attempts, not provider credits. `TIMEZONE` controls quota res
 | `UI_LOCALE` | `zh-TW` | `zh-TW` or `en`; bot messages, commands, usage reports and default wrong-channel hint. Independent of model output; custom hint text is preserved. |
 | `OUTPUT_LOCALE` | `none` | `none` or `zh-TW`; OpenCC s2twp with a narrow channel-locative correction |
 | `OUTPUT_TERMS_JSON` | `{}` | Up to 32 literal-to-canonical string pairs; same-value pairs protect spelling; BOT_NAME is always protected when transforms run |
-| `PROSE_CLEANUP_ENABLED` | `false` | Collapse repeated Chinese apologies and three or more exclamation marks; enable configured emoji cleanup |
-| `COLLAPSE_EMOJI_JSON` | `[]` | Up to 16 unique literal emoji strings to collapse when repeated |
-| `REMOVE_EMOJI_JSON` | `[]` | Up to 16 unique literal emoji strings to remove |
 | `DISCORD_TABLE_FORMAT` | `false` | Convert ordinary pipe tables to readable lists; retain literal code and attachment fallback |
 
-Example for an invented character; use your own canonical name and variants:
+Example settings for a fictional bot name and its spelling variants
 
 ```dotenv
 BOT_NAME=小葉
 UI_LOCALE=zh-TW
 OUTPUT_LOCALE=zh-TW
 OUTPUT_TERMS_JSON='{"小叶":"小葉","葉子":"葉子"}'
-PROSE_CLEANUP_ENABLED=true
-COLLAPSE_EMOJI_JSON='["🌱"]'
-REMOVE_EMOJI_JSON='["💦"]'
 DISCORD_TABLE_FORMAT=true
 ```
 
-Output normalization is local and does not call an AI model. `zh-TW` uses the installed OpenCC dictionary; it is a Chinese orthography conversion, not translation or language detection. Only natural prose is transformed; code fences, inline code, URLs, Discord entities, and protected literal terms are retained. The model's previews, final text and assistant history are normalized consistently. JSON mode bypasses text conversion and table formatting. Formatting of Discord message bodies does not rewrite history, and oversized content uses the full text attachment. A missing OpenCC dependency when `zh-TW` is selected causes configuration failure. Existing explicit settings remain unchanged.
+串流預覽、完整回答及一般記憶沿用相同的語系與明示詞語設定。系統保留重複字句、標點、表情與換行。Discord 的表格排版和分段不會回寫記憶。舊環境檔中的停用欄位可留在原處，升級、整理或還原後仍會忽略。無須刪除既有記憶或編輯舊值。
+
+Output conversion runs locally. The optional `zh-TW` mode requires OpenCC and converts Chinese orthography. Previews, answers and new history use the same language and explicit term settings. Repeated words, punctuation, emoji and line breaks are preserved. Fenced and inline code, URLs, Discord entities and protected terms stay literal. JSON mode bypasses conversion and table formatting. Discord layout does not change history. Long content can be delivered as a full text attachment.
+
+Old profiles can keep retired settings in place. The program ignores them after upgrades, reorganization and backup restoration. Existing history needs no changes.
 
 ## Advanced provider behavior / 進階供應商行為
 

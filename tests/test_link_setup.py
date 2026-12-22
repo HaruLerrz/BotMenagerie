@@ -33,7 +33,7 @@ def test_template_and_legacy(legacy, tmp_path, capsys):
     fresh.mkdir()
     assert wizard.main(["init", "--root", str(fresh), "--apply"]) == 0
     new = wizard.Session(fresh, legacy.profile)
-    assert len(new.fields) == 80
+    assert len(new.fields) == 77
     assert new.document.values()[FLAG] == "false"
     assert new.document.values()[LIMIT] == "8"
     assert (legacy.value(FLAG), legacy.value(LIMIT)) == ("false", "8")

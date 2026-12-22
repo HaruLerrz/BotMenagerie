@@ -22,7 +22,7 @@
 | --- | --- |
 | 第一次安裝 | [Windows 安裝與開啟精靈](docs/GETTING-STARTED.zh-TW.md#install)。Windows 包的 `new` 自動初始化。手動安裝 wheel 或 sdist 才在空白設定目錄執行一次 `init --apply`。 |
 | 已有設定或需要重裝 | 先停舊程序，照[並存更新與切回](docs/WINDOWS-UPDATE.md)安裝。保留舊環境與用量，不重跑初始化。 |
-| 編輯或救回設定 | 從原設定目錄開啟[精靈、角色與備份](docs/SETUP-PROMPT.md)。GUI 預設繁中，可切英文。TUI 與 CLI 共用 [80 欄](docs/OPERATOR-REFERENCE.md)。儲存後執行 `check`。 |
+| 編輯或救回設定 | 從原設定目錄開啟[精靈、角色與備份](docs/SETUP-PROMPT.md)。GUI 預設繁中，可切英文。TUI 與 CLI 共用 [77 欄](docs/OPERATOR-REFERENCE.md)。儲存後執行 `check`。 |
 | 核對來源 | [v0.3.1 重建與離線驗證](docs/release-0.3.1/README.md) · [v0.3.0 封存](docs/release-0.3.0/README.md) · [v0.2.0 歷史校驗](docs/release-0.2.0/README.md) |
 
 [English overview](docs/README.en.md) · [Provider matrix](docs/PROVIDERS.md) · [Architecture](docs/ARCHITECTURE.md) · [Deployment](docs/DEPLOY.md) · [Roadmap](docs/ROADMAP.md)
@@ -75,17 +75,14 @@ NATIVE_MEDIA_MAX_TOTAL_BYTES=8388608
 
 完整設定及驗證方式見 [設定與本機測試](docs/CONFIGURATION.md)。
 
-**可選文字處理**　可選 OpenCC 台灣繁體轉換、限域用字補正、名稱／詞語保護、自訂表情符號及重複標點整理、Discord 表格列表化與完整程式碼區塊分段。JSON 模式維持原字串；文字預覽、最終回覆及本機記憶採相同轉換。另補齊 1min.AI 可選啟動模型清單檢查、每輪能力提示及工具模式的一次 JSON 整理，並保留已回傳的 token 統計。
+**可選文字處理**　一般回覆保留重複字句、標點、表情與換行。可選擇 OpenCC 臺灣繁體轉換及指定詞語寫法。文字預覽、最終回覆和新寫入的本機記憶採用相同轉換，既有記憶保持原樣。Discord 表格列表化及程式碼區塊分段只影響顯示。JSON 模式保留原字串。另可選用 1min.AI 啟動模型清單檢查、每輪能力提示及工具模式的一次 JSON 整理，並保留已回傳的 token 統計。
 
 ```dotenv
 UI_LOCALE=zh-TW
 OUTPUT_LOCALE=zh-TW
-PROSE_CLEANUP_ENABLED=true
 DISCORD_TABLE_FORMAT=true
-# 可依自訂角色設定名稱變體、保護詞語及表情符號。
+# 可依自訂角色設定名稱變體與保護詞語。
 OUTPUT_TERMS_JSON={}
-COLLAPSE_EMOJI_JSON=[]
-REMOVE_EMOJI_JSON=[]
 # 一般互動工具與需身分驗證的模型清單查詢，分別決定是否開啟。
 ONEMIN_INTERACTIVE_ENABLED=false
 ONEMIN_MODEL_CHECK_ENABLED=false

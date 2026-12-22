@@ -212,8 +212,8 @@ class OneminAdapter(OpenAICompatible):
         if (record.get('status') != 'SUCCESS' or not isinstance(result, list)
                 or not result or not all(isinstance(x, str) for x in result)):
             raise ProviderError('1min.AI Unified response unavailable')
-        answer = '\n'.join(result).strip()
-        if not answer:
+        answer = '\n'.join(result)
+        if not answer.strip():
             raise ProviderError('1min.AI Unified response empty')
         sources: tuple[str, ...] = ()
         status = None
