@@ -8,7 +8,7 @@ from .config import Config
 from .discord_guide import display_name, about_text, help_text
 from .usage_meter import format_report
 from .providers import ProviderError, Reply, create_provider
-from .runtime import AccessError, BusyError, QuotaError, RequestError, Runtime
+from .runtime import AccessError, BusyError, QuotaError, RequestError, Runtime, VideoProviderError
 from .assets import AttachmentError, InputFile, MAX_ATTACHMENTS, MAX_FILE_BYTES, attachment_suffix
 from .channel_policy import native_channel_allowed, policy_for
 from .shutdown import close_once
@@ -58,6 +58,7 @@ def render_reply(cfg: Config, reply: Reply, *, json_output: bool = False) -> tup
     # Header length (including astral characters/escaping) is measured in UTF-16.
     limit = min(cfg.reply_chunk_units, 2000 - _utf16units(header) - 24)
     evidence = search_note(cfg.ui_locale, reply.search_status)
+    video = reply.video_note + '\n' if reply.video_note else ''
     if json_output:
         if reply.truncated:
             raise ProviderError('Incomplete JSON response')
@@ -72,7 +73,7 @@ def render_reply(cfg: Config, reply: Reply, *, json_output: bool = False) -> tup
         suffix = '\n\n' + evidence if evidence else ''
         if reply.sources and evidence:
             suffix += '\n' + '\n'.join(f'<{url}>' for url in reply.sources)
-        chunks = _split_text(display + suffix, limit, cfg.reply_max_parts) if limit > 0 else None
+        chunks = _split_text(video + display + suffix, limit, cfg.reply_max_parts) if limit > 0 else None
         if chunks:
             return ([f'{header}\n{chunk}' if len(chunks) == 1 else
                      f'{header} · {n}/{len(chunks)}\n{chunk}' for n, chunk in enumerate(chunks, 1)], [])
@@ -82,7 +83,11 @@ def render_reply(cfg: Config, reply: Reply, *, json_output: bool = False) -> tup
         files = [('answer.txt', (reply.text + suffix).encode('utf-8'))]
     if any(len(data) > cfg.reply_file_max_bytes for _, data in files):
         raise RequestError('Reply exceeds the configured attachment limit; ask for a smaller output.')
-    return [header + '\n' + content], files
+    # Keep status and verified links visible even for JSON or a long answer.
+    summary = header + '\n' + video + content
+    if _utf16units(summary) > 2000:
+        raise RequestError('Reply exceeds the configured attachment limit; ask for a smaller output.')
+    return [summary], files
 
 
 def validate_attachments(attachments, cfg: Config | None = None):
@@ -309,9 +314,13 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
         return [discord.File(io.BytesIO(data), filename=filename) for filename, data in files]
 
     def describe_provider_error(exc):
+        note = ''
+        if isinstance(exc, VideoProviderError):
+            note = exc.note + '\n\n'
+            exc = exc.failure
         code, status = provider_failure(exc)
         log.warning('Provider request failed; code=%s status=%s; content redacted', code, status)
-        return provider_error_text(exc, cfg.ui_locale)
+        return note + provider_error_text(exc, cfg.ui_locale)
 
     class Client(discord.Client):
         def __init__(self):

@@ -6,7 +6,7 @@
 
 | Service / 服務 | `PROVIDER` | Transport / 方式 | Configuration / 設定 | Status / 狀態 |
 | --- | --- | --- | --- | --- |
-| 1min.AI | `onemin` | Chat Completions plus optional Unified and asset endpoints | `API_KEY`, `MODEL` | Offline adapters and limited earlier live link cases below. Remote uploads, search, YouTube and billing still need separate checks |
+| 1min.AI | `onemin` | Chat Completions plus optional Unified and asset endpoints | `API_KEY`, `MODEL` | [逐片狀態、說明摘要與數字時間碼 / Video evidence](YOUTUBE.md) tested offline. Remote uploads, search, YouTube and billing still need separate live checks |
 | OpenAI | `openai` | Chat Completions | `API_KEY`, `MODEL` | Text adapter mock-tested |
 | Azure AI Foundry / Azure OpenAI | `azure` | Foundry/OpenAI v1 Chat Completions | `BASE_URL` to `/openai/v1`, API key, **deployment name** as `MODEL` | Text adapter mock-tested |
 | AWS / Amazon Bedrock | `bedrock` | Boto3 `bedrock-runtime.converse` | `AWS_REGION`, model ID, AWS credential chain, `[bedrock]` extra | Mock client tested; live IAM pending |
@@ -42,7 +42,11 @@
 3. Bedrock reads regional IAM credentials and Vertex AI uses Application Default Credentials. Leave the generic `API_KEY` empty for these profiles. Containers need their own narrowly scoped identity.
 4. `BASE_URL` requires HTTPS by default. Plain HTTP is allowed on loopback for self-hosted providers. To use a Docker host's local Ollama/LM Studio server at `host.docker.internal`, set `ALLOW_INSECURE_HTTP=true` deliberately and **never** transmit internet API credentials over plaintext HTTP.
 5. `onemin` alone uses its additional `/api/assets` and `/api/chat-with-ai` endpoints for supported remote media, search and YouTube URLs. It never fetches URLs supplied by a model. Enabling web search or uploading remote assets may add cost. Automatic web mode uses freshness-keyword routing by default. Compatible models can opt into `ONEMIN_INTERACTIVE_ENABLED=true` and `AUTO_SEARCH_TOOL_ENABLED=true` to request at most one Unified search from the ordinary text route. `web=off` blocks the search tool. Public link selection has its own controls. Native tool calling and SSE are model-dependent, not blanket 1min.AI guarantees.
-6. Native inline media is disabled by default; enable only verified MIME formats for the selected model and endpoint as described below. `json_output=true` rejects invalid/duplicate-key objects. For `onemin` Unified mode only, a valid object is returned as-is; otherwise at most one additional JSON-formatting API call is made. It is not schema enforcement or a full semantic guarantee. Search-source metadata is a separate Discord attachment in JSON mode.
+6. Native inline media is disabled by default; enable only verified MIME formats for the selected model and endpoint as described below. `json_output=true` rejects invalid/duplicate-key objects. For `onemin` Unified mode, invalid output permits at most one extra formatting call. Video responses screen model claims and unverified timestamps locally. Other valid objects pass through unchanged. It is not schema enforcement or a full semantic guarantee. Search-source metadata is a separate Discord attachment in JSON mode.
+
+**YouTube** 由 `onemin` 的影片能力與管理員開關共同控制。上游只回文字時，程式逐片標示未確認。公開說明與授權轉錄使用獨立資料途徑，搜尋結果不能當作影片來源。
+
+Only a YouTube-capable adapter with both gates enabled can reach the [video evidence path](YOUTUBE.md#english-guide). The optional Google metadata lookup remains off by default. It provides public descriptions and titles only. All other adapters keep their existing behaviour.
 
 ## Native inline media / 原生附件
 

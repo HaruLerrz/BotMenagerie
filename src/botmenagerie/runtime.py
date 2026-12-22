@@ -16,6 +16,8 @@ from .config import Config
 from .providers import InputLimitError, LinkReading, Message, Provider, ProviderError, Reply
 from .assets import InputFile, prepare_files, AttachmentError
 from .web_evidence import web_requested, FRESH, YOUTUBE
+from .video_sources import destinations
+from .video_evidence import supplied_material, upstream_answer, video_notes
 from .public_links import (LinkSafetyError, link_candidates, link_report, link_status_summary,
                            quoted_link_prefix, read_public_links, redact_links, retrieval_facts, url_spans)
 from .request_safety import AccessRevoked, check_access, request_access
@@ -113,6 +115,15 @@ class RequestError(Exception):
     pass
 
 
+class VideoProviderError(ProviderError):
+    """Keep the transport note out of the exception's loggable arguments."""
+
+    def __init__(self, failure, note):
+        super().__init__('Video provider request failed')
+        self.failure = failure
+        self.note = note
+
+
 _FORMATTED_LIMIT = ("Request too long after formatting. Shorten the question or attachments, "
                     "or reset the conversation and try again.")
 
@@ -127,10 +138,6 @@ def _preflight(validate, *args, **kwargs):
 
 
 _LINK_CONFLICT = "Ask separately about links, attachments, JSON, search and YouTube"
-
-
-def _has_video(text: str) -> bool:
-    return any(YOUTUBE.match(url) for _, _, url in url_spans(text, reading=False))
 
 
 def _link_inputs(question: str, quote: str | None, limit: int, *, explicit: bool, youtube: bool):
@@ -387,7 +394,10 @@ class Runtime:
             raise RequestError("Attachments are disabled by the administrator")
         # A slash flag applies to the question alone. Only the gateway can mark a
         # resolved human quote as eligible, with a live permission check.
-        youtube = _has_video(question)
+        # Use only the current literal destinations, before attachments, quotes or history.
+        urls = [url for _, _, url in url_spans(question, reading=False)]
+        videos = destinations(url for url in urls if YOUTUBE.match(url))
+        youtube = bool(videos)
         candidates = None
         if read_links or (auto_links and self.cfg.url_read_enabled and self.cfg.extra_enabled):
             quote = quoted_context if not read_links and link_quote and access_check is not None else None
@@ -407,6 +417,8 @@ class Runtime:
             raise RequestError("This provider does not support web search")
         if youtube and not features.youtube:
             raise RequestError("This provider does not support YouTube processing")
+        if len(videos) > 3:
+            raise RequestError("Ask about at most three YouTube videos at once")
         if not features.json_output and json_output:
             raise RequestError("This provider does not support validated JSON")
         # Auto is capability-gated; when search is unavailable it remains a text request.
@@ -423,6 +435,7 @@ class Runtime:
         def still_allowed():
             return (self.authorized(guild_id, channel_id, user_id, role_ids or set(), scope=scope)
                     and (not candidates or (self.cfg.extra_enabled and self.cfg.url_read_enabled))
+                    and (not youtube or self.features.youtube)
                     and (access_check is None or access_check() is True))
 
         try:
@@ -547,9 +560,17 @@ class Runtime:
                 if candidates:
                     return await self._answer_links(candidates, explicit=read_links, system=system)
                 if use_advanced:
-                    answer = await self.provider.complete_advanced(
-                        system, context, combined,
-                        web=use_web, files=prepared.remote, json_output=json_output)
+                    try:
+                        answer = await self.provider.complete_advanced(
+                            system, context, combined,
+                            web=use_web, files=prepared.remote, json_output=json_output)
+                    except ProviderError as exc:
+                        if not youtube:
+                            raise
+                        check_access()
+                        note = await video_notes(videos, self.usage_meter, en=self.cfg.ui_locale == 'en',
+                                                 supplied=supplied_material(question, bool(files)), failed=True)
+                        raise VideoProviderError(exc, note) from None
                 else:
                     if interactive:
                         async def normalized_progress(text):
@@ -567,6 +588,14 @@ class Runtime:
                 log.info("Generation finished; truncated=%s reported_input_tokens=%s reported_output_tokens=%s",
                          answer.truncated, answer.tokens_in if type(answer.tokens_in) is int else "unknown",
                          answer.tokens_out if type(answer.tokens_out) is int else "unknown")
+                if youtube:
+                    en = self.cfg.ui_locale == 'en'
+                    note = await video_notes(videos, self.usage_meter, en=en,
+                                             supplied=supplied_material(question, bool(files)))
+                    check_access()
+                    # A model's account of a video must not become evidence on a later turn.
+                    return replace(answer, video_note=note,
+                                   text=upstream_answer(answer.text, json_output=json_output, en=en))
                 if self.cfg.history_enabled:
                     check_access()
                     self.history.add(history_key, history_question +

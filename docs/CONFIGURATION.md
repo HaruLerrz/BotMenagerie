@@ -146,6 +146,10 @@ Output normalization is local and does not call an AI model. `zh-TW` uses the in
 
 ## Advanced provider behavior / 進階供應商行為
 
+影片證據可由管理員指定 `YOUTUBE_EVIDENCE_DIR`。公開說明查詢預設關閉，需同時設定 `YOUTUBE_PUBLIC_METADATA=true` 和 `YOUTUBE_DATA_API_KEY`。這些為程序環境選項，使用前請確認資料外送、授權及配額。[來源契約](YOUTUBE.md)
+
+Optional [video evidence settings](YOUTUBE.md#english-guide) are process environment variables outside the wizard. Do not place exports or keys in the repository. The bot never downloads captions.
+
 [Public link reading / 公開網址讀取](PUBLIC-LINKS.md) requires both `EXTRA_ENABLED=true` and `URL_READ_ENABLED=true`. The default is off. Set the limit to 1–8 targets (default 8). Each batch permits 2 concurrent reads and 12 seconds including queueing and redirects. The per-page limits are 1 MiB and 1,800 excerpt characters. The explicit `ask` flag is `read_links=true`. See [provider gates](PROVIDERS.md) for restricted automatic selection.
 
 網址讀取與供應商搜尋分開。`web=off` 只停用搜尋。要禁止讀取，保留 `URL_READ_ENABLED=false`。設定變更需重啟服務。

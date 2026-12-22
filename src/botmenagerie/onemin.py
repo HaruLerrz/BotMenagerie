@@ -104,7 +104,7 @@ class OneminAdapter(OpenAICompatible):
             raise ProviderError(f'1min.AI HTTP {r.status_code}')
         try:
             data = r.json()
-        except ValueError as exc:
+        except (ValueError, RecursionError) as exc:
             raise ProviderError('1min.AI returned malformed JSON') from exc
         if not isinstance(data, dict):
             raise ProviderError('1min.AI unexpected response')
@@ -206,8 +206,10 @@ class OneminAdapter(OpenAICompatible):
         check_access()
         response = await self._post_extra('chat-with-ai', payload=payload)
         check_access()
-        record = response.get('aiRecord') or {}
-        detail = record.get('aiRecordDetail') or {}
+        record = response.get('aiRecord')
+        detail = record.get('aiRecordDetail') if isinstance(record, dict) else None
+        if not isinstance(detail, dict):
+            raise ProviderError('1min.AI Unified response unavailable')
         result = detail.get('resultObject')
         if (record.get('status') != 'SUCCESS' or not isinstance(result, list)
                 or not result or not all(isinstance(x, str) for x in result)):

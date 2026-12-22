@@ -69,6 +69,7 @@ class Reply:
     search_status: str | None = None
     search_entries: int = 0
     truncated: bool = False
+    video_note: str = field(default="", repr=False)
 
 
 class Provider(Protocol):
