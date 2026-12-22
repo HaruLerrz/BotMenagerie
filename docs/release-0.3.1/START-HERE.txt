@@ -1,0 +1,79 @@
+BotMenagerie 0.3.1 • Windows（繁中 / English）
+
+版本、來源、六份附件大小與 SHA-256 / Version, source, sizes and SHA-256
+https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.3.1
+https://github.com/HaruLerrz/BotMenagerie/blob/v0.3.1/docs/WINDOWS-UPDATE.md
+
+先從發行頁核對 SHA256SUMS 自己的摘要，再依清單核對整個 ZIP。缺檔或不符就停。
+SOURCE.txt 列出該提交、提交 ZIP、根清單及內附 wheel 的校驗資料。
+需要有安全更新的 Python 3.11 以上、py、venv，圖形介面另需 Tcl/Tk。
+範例用 Windows PowerShell 5.1 及 Python 3.12。安裝時會下載 pip 及相依套件。
+安裝器不會啟動 Bot。請勿把設定、帳本、金鑰或備份交給他人。
+
+1. 停止現有程式、自動重啟及精靈。已有設定先私下完整備份，包含 .env、角色、
+   備份檔、整個 SQLite 資料夾及外部路徑。保留舊環境，切勿覆蓋或重做初始化。
+2. 安裝包放在 MenaKit。另在同層空白的 MenaFirst 或原有 .env 所在目錄開 PowerShell。
+   只選一行。預設等於 new，在空目錄建立 .env 和 persona.txt。更新、重裝使用原設定。
+
+   新裝 / New (empty folder)
+   py -3.12 -I -B ..\MenaKit\install.py new
+
+   更新 / Upgrade (existing profile)
+   py -3.12 -I -B ..\MenaKit\install.py upgrade
+
+   同版另裝 / Reinstall (second environment)
+   py -3.12 -I -B ..\MenaKit\install.py reinstall
+
+3. 看到兩個 0.3.1（見指南步驟 C）並核對模組位置和雜湊。重裝後將下文的
+   .venv-0.3.1 改為 .venv-0.3.1-b。新裝在精靈填好資料並儲存，更新者核對即可。
+   若需終端選單，把 gui 換成 tui。關閉精靈後再檢查。
+
+   .\.venv-0.3.1\Scripts\python.exe -m pip check
+   .\.venv-0.3.1\Scripts\python.exe -m botmenagerie.setup_wizard gui
+   .\.venv-0.3.1\Scripts\botmenagerie.exe check
+
+4. 首次採私人頻道、限本人、個人和全服務各 3 次、PUBLIC_DEFAULT=false、
+   ABOUT_PUBLIC=false，關閉進階功能。ask 只認 public。私人選 public=False，
+   公開選 public=True，省略依 PUBLIC_DEFAULT（出廠公開）。私人只限制 Discord
+   顯示，服務商仍可能收到內容。private=True 僅供辨認 v0.2.0。
+5. Configuration OK 只代表本機通過。已獲連線許可且確認權限、預算後才執行
+   .\.venv-0.3.1\Scripts\botmenagerie.exe run
+   只執行一份。每次換版或切回都要逐一核對各伺服器同步、help、about 與 usage。
+   重開 ask 表單，欄位不符先取消。首次選 public=False、web=off，不附檔。
+6. 用 Ctrl+C 停止。要切回時保留最新資料，從原目錄改用原執行檔檢查。
+   從第二份環境回到第一份時用 .\.venv-0.3.1\Scripts\botmenagerie.exe check
+   若切回 0.3.0，請依該版指南使用原有 .venv-0.3.0 檢查同一資料夾。
+   核准後才重新啟動並核對同步。請勿覆蓋 SQLite。任何錯誤先停下。
+
+English
+
+Check SHA256SUMS against its own hash on the release page, then verify the
+ZIP against that list. Stop on any mismatch. SOURCE.txt identifies the commit,
+commit ZIP, root manifest and wheel. Use maintained Python 3.11+ with py, venv
+and Tcl/Tk for the GUI. The examples use PowerShell 5.1 and Python 3.12.
+Setup downloads pip and dependencies. It does not start the bot.
+
+1. Stop the service, automatic restarts and editor. Back up the entire profile,
+   hidden files, persona, backups, database directory with sidecars and external
+   paths privately. Keep the old environment. Never initialize existing data.
+2. Put the kit in MenaKit. Open PowerShell in the sibling empty MenaFirst or
+   original profile directory. Choose one command in step 2 above. Default new
+   initializes once. Upgrade keeps the existing profile. Reinstall uses a second
+   environment. Existing targets are refused.
+3. Check both versions (0.3.1), paths and hashes per guide C. Use the commands
+   in step 3. For reinstall change .venv-0.3.1 to .venv-0.3.1-b. Save the new
+   settings or review existing ones. Use tui instead of gui for terminal setup.
+   Close the editor and run check. Stop on errors.
+4. Start owner-only in one private channel with personal and service limits of
+   three, PUBLIC_DEFAULT=false, ABOUT_PUBLIC=false and advanced features off.
+   Only public controls ask visibility. Use public=False for private Discord
+   display or public=True for the channel. Omission follows PUBLIC_DEFAULT
+   (factory public). Providers may receive input. Only v0.2.0 used private=True.
+5. After Configuration OK, start one instance with step 5 only when authorized
+   and after reviewing access and costs. On each switch or rollback, verify
+   sync, help, about and usage in every server. Reopen ask. Cancel on a mismatch.
+   Use public=False, web=off and no attachments for the trial.
+6. Stop with Ctrl+C. To switch back, keep current data and run the previous
+   executable's check in the same directory. Step 6 shows the primary 0.3.1
+   environment. For 0.3.0 use its original environment and version guide.
+   Never overwrite SQLite. Recheck sync on authorized restart.

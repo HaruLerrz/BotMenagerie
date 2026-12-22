@@ -6,26 +6,28 @@
 
 [English quickstart](docs/QUICKSTART.en.md) · [免費方案、資格與備援](docs/FREE-PROVIDERS.zh-TW.md) · [八個 Discord AI Bot 的使用方式](docs/OSS-COMPARISON.zh-TW.md)
 
-**[下載與校驗](https://github.com/HaruLerrz/BotMenagerie/releases)** · [v0.3.0 變更及安裝來源](docs/release-0.3.0/RELEASE.md) · [Windows 安裝包](docs/WINDOWS-UPDATE.md#kit) · [更新與切回](docs/WINDOWS-UPDATE.md#rollback)
+**[下載與校驗](https://github.com/HaruLerrz/BotMenagerie/releases)** · [v0.3.1 變更及安裝來源](docs/release-0.3.1/RELEASE.md) · [Windows 安裝包](docs/WINDOWS-UPDATE.md#kit) · [更新與切回](docs/WINDOWS-UPDATE.md#rollback)
+
+**從 v0.3.0 更新**　保留現有設定與資料，依[並存更新步驟](docs/WINDOWS-UPDATE.md#protect)安裝。這次修正撤權後的回覆、過長請求的計量、影片與文章分流、截斷引用和角色備份復原。指令、預設值與資料格式維持不變。
 
 ### 先選回答的可見範圍
 
-**v0.3.0 的 `ask` 只認 `public`。** 私人選 `public=False`，公開選 `public=True`。省略時依 `PUBLIC_DEFAULT`，**出廠公開**。私人只限制 Discord 顯示，供應商仍可能收到問題和角色內容。直接提及及訊息回覆會公開。
+**v0.3.1 的 `ask` 只認 `public`。** 私人選 `public=False`，公開選 `public=True`。省略時依 `PUBLIC_DEFAULT`，**出廠公開**。私人只限制 Discord 顯示，供應商仍可能收到問題和角色內容。直接提及及訊息回覆會公開。
 
 首次請限定擁有者及一個私人頻道，將個人與全服務每日上限各設為 3，設 `PUBLIC_DEFAULT=false`、`ABOUT_PUBLIC=false`，關閉進階功能。先用 `public=False`、`web=off`，不要附檔。日常再按[出廠、首次、日常對照](docs/CONFIGURATION.md#daily)逐項選用。
 
-換版或切回後，獲准連線時請[逐伺服器核對同步](docs/WINDOWS-UPDATE.md#sync)，重開表單。若欄位不符請取消。`private=True` 僅供辨認 v0.2.0，沒有自動轉換。[v0.2.0 真人紀錄](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978)限當時既有帳戶的一次私人文字回答與重連。v0.3.0 僅作本機離線驗收。
+換版或切回後，獲准連線時請[逐伺服器核對同步](docs/WINDOWS-UPDATE.md#sync)，重開表單。若欄位不符請取消。`private=True` 僅供辨認 v0.2.0，沒有自動轉換。[v0.2.0 真人紀錄](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978)限當時既有帳戶的一次私人文字回答與重連。v0.3.1 僅作本機離線驗收。
 
 | 你的情況 | 從這裡開始 |
 | --- | --- |
 | 第一次安裝 | [Windows 安裝與開啟精靈](docs/GETTING-STARTED.zh-TW.md#install)。Windows 包的 `new` 自動初始化。手動安裝 wheel 或 sdist 才在空白設定目錄執行一次 `init --apply`。 |
 | 已有設定或需要重裝 | 先停舊程序，照[並存更新與切回](docs/WINDOWS-UPDATE.md)安裝。保留舊環境與用量，不重跑初始化。 |
 | 編輯或救回設定 | 從原設定目錄開啟[精靈、角色與備份](docs/SETUP-PROMPT.md)。GUI 預設繁中，可切英文。TUI 與 CLI 共用 [80 欄](docs/OPERATOR-REFERENCE.md)。儲存後執行 `check`。 |
-| 核對來源 | [v0.3.0 重建與離線驗證](docs/release-0.3.0/README.md) · [v0.2.0 歷史校驗](docs/release-0.2.0/README.md) |
+| 核對來源 | [v0.3.1 重建與離線驗證](docs/release-0.3.1/README.md) · [v0.3.0 封存](docs/release-0.3.0/README.md) · [v0.2.0 歷史校驗](docs/release-0.2.0/README.md) |
 
 [English overview](docs/README.en.md) · [Provider matrix](docs/PROVIDERS.md) · [Architecture](docs/ARCHITECTURE.md) · [Deployment](docs/DEPLOY.md) · [Roadmap](docs/ROADMAP.md)
 
-> **v0.3.0** · [English quickstart](docs/QUICKSTART.en.md#2-install-in-an-empty-folder) · [Windows checksums](docs/WINDOWS-UPDATE.md#kit-en) · [Update and rollback](docs/WINDOWS-UPDATE.md#english). Use `public=False` for a private Discord reply. Omission is public at factory settings. Confirm the form after syncing each server. Providers may still receive input.
+> **v0.3.1** · [English quickstart](docs/QUICKSTART.en.md#2-install-in-an-empty-folder) · [Windows checksums](docs/WINDOWS-UPDATE.md#kit-en) · [Update and rollback](docs/WINDOWS-UPDATE.md#english). Use `public=False` for a private Discord reply. Omission is public at factory settings. Confirm the form after syncing each server. Providers may still receive input.
 
 ## 設計目的
 

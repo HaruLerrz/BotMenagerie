@@ -1,8 +1,10 @@
 # Your first reply with BotMenagerie
 
-**[Published releases](https://github.com/HaruLerrz/BotMenagerie/releases)** · [v0.3.0 source and file hashes](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.3.0) · [Windows verification](WINDOWS-UPDATE.md#kit-en). If v0.3.0 is missing, wait or follow the [v0.2.0 instructions for that release](https://github.com/HaruLerrz/BotMenagerie/blob/v0.2.0/docs/QUICKSTART.en.md).
+**[Published releases](https://github.com/HaruLerrz/BotMenagerie/releases)** · [v0.3.1 source and file hashes](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.3.1) · [Windows verification](WINDOWS-UPDATE.md#kit-en). If v0.3.1 is missing, wait or follow the [v0.3.0 instructions for that release](https://github.com/HaruLerrz/BotMenagerie/blob/v0.3.0/docs/QUICKSTART.en.md).
 
-**v0.3.0 `ask` accepts only `public` for visibility.** Select `public=False` for a private Discord reply and `public=True` for the channel. Omission follows `PUBLIC_DEFAULT`, **public out of the box**. Providers can still receive private requests. `private=True` identifies v0.2.0 only. After switching or rolling back, [verify sync in every server](WINDOWS-UPDATE.md#english) when authorized to connect. Reopen the form and cancel if the fields differ.
+Already have a `.env` file? Use the [update and rollback guide](WINDOWS-UPDATE.md#english) and skip initialization.
+
+**v0.3.1 `ask` accepts only `public` for visibility.** Select `public=False` for a private Discord reply and `public=True` for the channel. Omission follows `PUBLIC_DEFAULT`, **public out of the box**. Providers can still receive private requests. `private=True` identifies v0.2.0 only. After switching or rolling back, [verify sync in every server](WINDOWS-UPDATE.md#english) when authorized to connect. Reopen the form and cancel if the fields differ.
 
 **Already have a profile?** Follow [Windows update, reinstall and rollback](WINDOWS-UPDATE.md#english). Keep your accounts, environment and data. Never run `init` again.
 
@@ -26,7 +28,7 @@ New-Item -ItemType Directory -Path MenaFiles -ErrorAction Stop
 Set-Location -LiteralPath MenaFiles
 ```
 
-Download `BotMenagerie-0.3.0-Windows.zip` and `SHA256SUMS` from v0.3.0 into `MenaFiles`. [Verify the checksum list and ZIP, then extract](WINDOWS-UPDATE.md#kit-en) into the sibling `MenaKit`. From `MenaFiles` run the next two commands once. Skip them if you have already run `new`.
+Download `BotMenagerie-0.3.1-Windows.zip` and `SHA256SUMS` from v0.3.1 into `MenaFiles`. [Verify the checksum list and ZIP, then extract](WINDOWS-UPDATE.md#kit-en) into the sibling `MenaKit`. From `MenaFiles` run the next two commands once. Skip them if you have already run `new`.
 
 ```powershell
 Set-Location -LiteralPath ..\MenaFirst
@@ -36,24 +38,24 @@ py -3.12 -I -B ..\MenaKit\install.py new
 Check [both versions, paths and hashes](WINDOWS-UPDATE.md#identity). `new` already created `.env` and `persona.txt`. For a **manual wheel or sdist** installation instead, follow [B and C](WINDOWS-UPDATE.md#manual) including the single fresh initialization. From the profile directory choose one editor. Close one before opening another.
 
 ```powershell
-.\.venv-0.3.0\Scripts\python.exe -m botmenagerie.setup_wizard gui
-.\.venv-0.3.0\Scripts\python.exe -m botmenagerie.setup_wizard tui
+.\.venv-0.3.1\Scripts\python.exe -m botmenagerie.setup_wizard gui
+.\.venv-0.3.1\Scripts\python.exe -m botmenagerie.setup_wizard tui
 ```
 
-On Linux or macOS with Python 3.11+ and Tk, use the following instead. Some Linux distributions package venv separately, for example as `python3.12-venv` for Python 3.12. On a headless terminal replace `gui` with `tui`. Download `botmenagerie-0.3.0-py3-none-any.whl` into `$HOME/MenaFiles`. At the prompt enter the version page's **wheel** SHA-256. Stop on any failure. Check both versions, your environment path and the [two module hashes](WINDOWS-UPDATE.md#identity) before initialization.
+On Linux or macOS with Python 3.11+ and Tk, use the following instead. Some Linux distributions package venv separately, for example as `python3.12-venv` for Python 3.12. On a headless terminal replace `gui` with `tui`. Download `botmenagerie-0.3.1-py3-none-any.whl` into `$HOME/MenaFiles`. At the prompt enter the version page's **wheel** SHA-256. Stop on any failure. Check both versions, your environment path and the [two module hashes](WINDOWS-UPDATE.md#identity) before initialization.
 
 ```sh
 mkdir -m 700 "$HOME/MenaFirst"
 cd "$HOME/MenaFirst"
-python3 -m venv .venv-0.3.0
-.venv-0.3.0/bin/python -m pip install --only-binary=:all: "pip>=26.3.1"
-.venv-0.3.0/bin/python -I -B -c 'from pathlib import Path; import hashlib, re; h=input("Wheel SHA-256: ").strip().lower(); f=Path("../MenaFiles/botmenagerie-0.3.0-py3-none-any.whl"); raise SystemExit(0 if re.fullmatch("[0-9a-f]{64}",h) and hashlib.sha256(f.read_bytes()).hexdigest()==h else "STOP: wheel mismatch")'
-.venv-0.3.0/bin/python -m pip install ../MenaFiles/botmenagerie-0.3.0-py3-none-any.whl
-.venv-0.3.0/bin/python -m pip check
-.venv-0.3.0/bin/python -m pip show botmenagerie
-.venv-0.3.0/bin/python -I -B -c "import botmenagerie as b; from pathlib import Path; from importlib.metadata import version; from hashlib import sha256; from botmenagerie import page_text as p, setup_wizard as w; print(version('botmenagerie'), b.__version__, p.__file__); print(*(sha256(Path(m.__file__).read_bytes()).hexdigest() for m in (p,w)), sep=chr(10))"
-.venv-0.3.0/bin/botmenagerie init --apply
-.venv-0.3.0/bin/python -m botmenagerie.setup_wizard gui
+python3 -m venv .venv-0.3.1
+.venv-0.3.1/bin/python -m pip install --only-binary=:all: "pip>=26.3.1"
+.venv-0.3.1/bin/python -I -B -c 'from pathlib import Path; import hashlib, re; h=input("Wheel SHA-256: ").strip().lower(); f=Path("../MenaFiles/botmenagerie-0.3.1-py3-none-any.whl"); raise SystemExit(0 if re.fullmatch("[0-9a-f]{64}",h) and hashlib.sha256(f.read_bytes()).hexdigest()==h else "STOP: wheel mismatch")'
+.venv-0.3.1/bin/python -m pip install ../MenaFiles/botmenagerie-0.3.1-py3-none-any.whl
+.venv-0.3.1/bin/python -m pip check
+.venv-0.3.1/bin/python -m pip show botmenagerie
+.venv-0.3.1/bin/python -I -B -c "import botmenagerie as b; from pathlib import Path; from importlib.metadata import version; from hashlib import sha256; from botmenagerie import page_text as p, setup_wizard as w; print(version('botmenagerie'), b.__version__, p.__file__); print(*(sha256(Path(m.__file__).read_bytes()).hexdigest() for m in (p,w)), sep=chr(10))"
+.venv-0.3.1/bin/botmenagerie init --apply
+.venv-0.3.1/bin/python -m botmenagerie.setup_wizard gui
 ```
 
 The virtual environment holds the application. `init --apply` creates `.env` and `persona.txt` in the current directory. Run it once. If `.env` already exists, keep it and reopen the wizard. Protect this folder, including backups.
@@ -82,16 +84,16 @@ The 80-field GUI starts in Traditional Chinese. Select **English** in **語言 /
 
 ## 4. Connect and send one question
 
-Close the wizard and run the local check from your data folder. If you changed `COMMAND_GROUP`, substitute the new group for `menagerie` throughout. On Linux or macOS replace `.\.venv-0.3.0\Scripts\botmenagerie.exe` with `.venv-0.3.0/bin/botmenagerie`.
+Close the wizard and run the local check from your data folder. If you changed `COMMAND_GROUP`, substitute the new group for `menagerie` throughout. On Linux or macOS replace `.\.venv-0.3.1\Scripts\botmenagerie.exe` with `.venv-0.3.1/bin/botmenagerie`.
 
 ```powershell
-.\.venv-0.3.0\Scripts\botmenagerie.exe check
+.\.venv-0.3.1\Scripts\botmenagerie.exe check
 ```
 
 Continue only after `Configuration OK` and a review of permissions and costs. Stop any old process before starting this one.
 
 ```powershell
-.\.venv-0.3.0\Scripts\botmenagerie.exe run
+.\.venv-0.3.1\Scripts\botmenagerie.exe run
 ```
 
 1. `Configuration OK` confirms local validation only. A compatible endpoint can pass without a key, so check that you filled `API_KEY`. After authorized startup wait for `Bot connected`. Confirm sync in every guild, close any old form and reopen `ask`. Cancel if `public` is missing.
@@ -101,6 +103,6 @@ Continue only after `Configuration OK` and a review of permissions and costs. St
 
 Missing commands? Check Guild Install, the application, server ID and channel permissions. Sync runs per server. Failure on the first server stops startup. An additional server can log `Additional guild command sync failed` with only a status code while others continue. Check every server. For API errors, verify token and account (401/403), model and base URL (404) or available quota (429). Keep IDs, local paths, tokens, chat text and account URLs private. Rotate exposed keys at their issuer, update the wizard and restart.
 
-**Verification scope**　The [v0.2.0 R3 release receipt](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978) records one private text response with an existing test account. Usage moved from 0/1 to 1/1 and remained 1/1 after a Windows stop and reconnect. This guide suggests a cap of three. v0.3.0 checks are offline. New accounts, general free access, final billing, live page reading, other providers and platforms still need separate checks.
+**Verification scope**　The [v0.2.0 R3 release receipt](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978) records one private text response with an existing test account. Usage moved from 0/1 to 1/1 and remained 1/1 after a Windows stop and reconnect. This guide suggests a cap of three. v0.3.1 checks are offline. New accounts, general free access, final billing, live page reading, other providers and platforms still need separate checks.
 
 [繁中完整教學](GETTING-STARTED.zh-TW.md) · [Free plans and Groq fallback (繁中)](FREE-PROVIDERS.zh-TW.md#groq-備援) · [Advanced configuration](CONFIGURATION.md) · [Provider adapters](PROVIDERS.md) · [Backup and restore](SETUP-PROMPT.md)
