@@ -7,8 +7,8 @@ import pytest
 
 from botmenagerie import runtime
 from botmenagerie.discord_bot import build_client
-from botmenagerie.public_links import LinkResult
-from link_fixtures import answer, selection
+from botmenagerie.public_links import LinkResult, link_candidates
+from link_fixtures import USER, answer, selection
 from test_access_reply import reference
 from test_parity import Message, fake_discord
 from test_search_modes import service
@@ -295,3 +295,134 @@ async def test_automatic_read_with_url_label(config_factory, monkeypatch, case):
         assert rt.usage_meter.report()['calls'] == 2 and rt.quota.counts(303) == (1, 1)
     finally:
         await bot.close()
+
+
+@pytest.mark.parametrize('limit', [1, 8])
+@pytest.mark.parametrize('entry', ['slash', 'mention', 'reply'])
+@pytest.mark.parametrize('separator', ['與', '：', ' 與 ', '，'], ids=['word', 'colon', 'space', 'comma'])
+@pytest.mark.parametrize('first', ['article', 'video'])
+async def test_bare_before_markdown(config_factory, monkeypatch, limit, entry, separator, first):
+    if entry != 'slash':
+        fake_discord(monkeypatch)
+    # A misrouted selector must choose a real index. Otherwise the first
+    # completion belongs to the independent, valid request below.
+    def responses():
+        if selector.await_count:
+            yield selection((1,))
+        yield answer()
+
+    settings = OPTIONS | dict(url_read_max_links=limit, history_enabled=True, cooldown_seconds=60)
+    rt, calls = service(config_factory, stream=responses(), **settings)
+    reader = AsyncMock(return_value=(LinkResult('example.org', 'text', 'Example article'),))
+    selector = AsyncMock(wraps=rt.provider.complete_links)
+    upload = AsyncMock(wraps=rt.provider._upload)
+    monkeypatch.setattr(runtime, 'read_public_links', reader)
+    monkeypatch.setattr(rt.provider, 'complete_links', selector)
+    monkeypatch.setattr(rt.provider, '_upload', upload)
+    bot = build_client(rt.cfg, rt)
+    try:
+        assert rt.features.auto_links and rt.features.youtube
+        parts = (PAGE, f'[影片]({VIDEO})') if first == 'article' else (VIDEO, f'[文章]({PAGE})')
+        question = '請比較 ' + separator.join(parts)
+        if entry == 'slash':
+            event = interaction()
+            await submit(bot, event, ('read_links', True), question=question)
+        else:
+            reply = entry == 'reply'
+            msg = Message(content=question if reply else '<@999> ' + question, mentioned=not reply)
+            if reply:
+                reference(msg, uid=999, bot=True, text='context only')
+            await bot.on_message(msg)
+        check_route(rt, calls, (reader, selector, upload), None)
+        if entry == 'slash':
+            event.response.defer.assert_not_awaited()
+            assert event.response.send_message.await_args.kwargs['ephemeral']
+            notice = event.response.send_message.await_args.args[0]
+        else:
+            notice = msg.original.edit.await_args.kwargs['content']
+        assert 'separately' in notice and 'https://' not in notice
+        await rt.ask(**USER, question='ordinary question', web='off')
+        check_route(rt, calls, (reader, selector, upload), 'completions')
+        assert not rt._active and rt.usage_meter.report()['questions'] == 1
+    finally:
+        await bot.close()
+
+
+@pytest.mark.parametrize('limit', [1, 8])
+async def test_destination_boundary_with_an_inline_label(config_factory, monkeypatch, limit):
+    fake_discord(monkeypatch)
+    bare = PAGE + '/研究(上)?filters[0]=學習&note=[片段](' + VIDEO + ')&next=' + VIDEO
+    other = 'https://example.net/參與'
+    urls = (bare, other)[:limit]
+    decisions = tuple(range(1, len(urls) + 1))
+    rt, calls = service(config_factory, stream=[selection(decisions), answer()],
+                        **(OPTIONS | dict(url_read_max_links=limit)))
+    reader = AsyncMock(return_value=tuple(LinkResult('example.org', 'text', 'Article') for _ in urls))
+    monkeypatch.setattr(runtime, 'read_public_links', reader)
+    bot = build_client(rt.cfg, rt)
+    try:
+        await bot.on_message(Message(content=f'<@999> {bare}：[{VIDEO}]({other}) {other}'))
+        reader.assert_awaited_once_with(urls)
+        assert len(calls) == 2 and not rt.history.items
+        masked = json.loads(calls[0][1]['messages'][1]['content'])
+        assert len(masked['sources']) == len(urls)
+        assert masked['question'].count('[URL 1]') == 1
+        assert masked['question'].count('[URL 2]') == (2 if limit == 8 else 0)
+        assert all(token not in str(calls) for token in ('https://', '研究', '參與', 'youtu', 'filters'))
+    finally:
+        await bot.close()
+
+
+@pytest.mark.parametrize('use_reader', [True, False])
+async def test_unclear_word_between_pages_only_blocks_reading(config_factory, monkeypatch, use_reader):
+    rt, calls = service(config_factory, stream=[answer()], **OPTIONS)
+    guards = no_pages(monkeypatch, rt)
+    bot = build_client(rt.cfg, rt)
+    try:
+        question = f'摘要 {PAGE}/參與[摘要](https://example.net/第二頁)'
+        event = interaction()
+        await submit(bot, event, ('read_links', use_reader), question=question)
+        check_route(rt, calls, guards, None if use_reader else 'completions')
+        if use_reader:
+            assert 'separately' in event.response.send_message.await_args.args[0]
+        else:
+            assert question in calls[0][1]['messages'][-1]['content']
+    finally:
+        await bot.close()
+
+
+@pytest.mark.parametrize('tail', ['label', 'destination', 'complete'])
+async def test_truncated_reference_cannot_expose_a_label(config_factory, monkeypatch, tail):
+    fake_discord(monkeypatch)
+    rt, calls = service(config_factory, stream=[selection(), answer()],
+                        **(OPTIONS | dict(url_read_max_links=8)))
+    reader = AsyncMock(return_value=(LinkResult('example.org', 'text', 'Article'),))
+    monkeypatch.setattr(runtime, 'read_public_links', reader)
+    bot = build_client(rt.cfg, rt)
+    try:
+        msg = Message(content='<@999> 請讀取引用的文章')
+        shown = 'https://example.net/display'
+        label = f'[{shown} visible label]'
+        # The quoted message ends at character 2,000. Keep the complete
+        # first link and never read a label whose target has been cut off.
+        if tail == 'complete':
+            contents = f'{label}({PAGE}) ' + 'x' * 2000
+        else:
+            prefix = PAGE + '\n'
+            cut = f'[{shown} visible' if tail == 'label' else f'{label}(https://example.org/c'
+            rest = ' label](https://example.org/cut)' if tail == 'label' else 'ut)'
+            contents = prefix + 'p' * (1999 - len(prefix + cut)) + ' ' + cut + rest
+        reference(msg, text=contents)
+        await bot.on_message(msg)
+        reader.assert_awaited_once_with((PAGE,))
+        assert len(calls) == 2 and 'example.net' not in str(calls)
+        assert len(json.loads(calls[0][1]['messages'][1]['content'])['sources']) == 1
+    finally:
+        await bot.close()
+
+
+def test_query_value_at_end_of_bare_target():
+    url = f'{PAGE}/參與(上)?item[0]=[資料]({VIDEO})'
+    urls, labels, masked = link_candidates(f'讀 {url} {url}', '', 8)
+    assert urls == (url,) and labels == ('current: example.org',)
+    assert masked == '讀 [URL 1] [URL 1]'

@@ -12,6 +12,9 @@ GUILD_REPAIR = (
 )
 
 STRINGS = {
+    'no_desktop': ('無法開啟桌面介面。請在設定目錄的終端機執行 python -m botmenagerie.setup_wizard tui',
+                   'Unable to open the desktop UI. In a terminal in the profile directory, '
+                   'run python -m botmenagerie.setup_wizard tui'),
     'title': ('{product}｜機器人設定', '{product} | Bot settings'),
     'fixed_title': ('{product}｜設定', '{product} | Settings'),
     'category': ('設定類別', 'Category'),

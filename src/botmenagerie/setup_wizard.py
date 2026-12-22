@@ -19,7 +19,7 @@ from .setup_i18n import GUILD_REPAIR
 from .setup_state import ROUTES, describe, validation_error
 from .setup_persona import draft_persona, effective_prompt, official_name
 from .setup_guilds import GuildEditError, read_registry, unique_fields, update_registry
-from .setup_prompt import PromptEditError, read_current, write_current, restore_current
+from .setup_prompt import PromptEditError, read_current, write_current, restore_current, validated_text
 from .setup_backups import BackupError, list_backups, read_backup_preview, read_verified_backup
 
 
@@ -48,6 +48,13 @@ def mena_profile():
         TextNormalizer(Config.from_env(values, root=root))
     return Profile(template_bytes(), validate, frozenset({'API_KEY', 'DISCORD_TOKEN'}),
                    guild_validator=parse_guilds, provider_options=tuple(SUPPORTED), mena_defaults=True)
+
+
+def _draft_bytes(text):
+    try:
+        return validated_text(text)
+    except PromptEditError as exc:
+        raise SetupError(str(exc)) from None
 
 
 class Session:
@@ -164,6 +171,7 @@ class Session:
                 current = read_current(self.root, target).encode('utf-8')
                 old_text, new_text = current.decode('utf-8'), payload.decode('utf-8')
                 changes = {}
+                validated_text(new_text)
                 old_lines, new_lines = old_text.splitlines(), new_text.splitlines()
                 diff = '\n'.join(difflib.unified_diff(old_lines, new_lines,
                     fromfile='current/'+target, tofile='backup/'+target, lineterm=''))
@@ -303,9 +311,7 @@ class Session:
     def export_prompt(self, text):
         # A new file only; never replace a tracked or existing prompt. Both
         # repositories must ignore .env.* in Git and Docker.
-        payload = text.encode("utf-8")
-        if not text.strip() or b"\x00" in payload or len(payload) > 65536:
-            raise SetupError("Invalid or oversized prompt")
+        payload = _draft_bytes(text)
         directory = self.root / ".env.private"
         if self.root.is_symlink():
             raise SetupError("Expected regular profile directory")
@@ -347,8 +353,9 @@ class Session:
                 original = read_registry(values.get('GUILDS_JSON') or '[]', self.profile.guild_validator)
                 if not original or not entries:
                     raise FieldError('GUILDS_JSON', (
-                        '另有分列路由。請先核對 migrate-guilds，避免覆蓋或重新啟用。',
-                        'Check migrate-guilds before replacing or reactivating separate routes.'))
+                        '另有分列路由。請先在設定目錄執行 botmenagerie migrate-guilds 預覽並核對權限。',
+                        'Separate routes exist. Run botmenagerie migrate-guilds in the profile directory '
+                        'to preview and verify access first.'))
             return entries
         except GuildEditError:
             raise FieldError('GUILDS_JSON', GUILD_REPAIR) from None
@@ -1000,16 +1007,14 @@ def desktop_guilds(session, root, variable, status, locale=None):
 
 def desktop(session):
     from .setup_i18n import LANGUAGES, text, section, field_help, error_message
+    locale = 'en' if session.value('UI_LOCALE').strip().lower() == 'en' else 'zh-TW'
+    t = lambda key, **v: text(key, locale, **v)
     try:
         import tkinter as tk
         from tkinter import ttk
         root = tk.Tk()
-    except (ImportError, RuntimeError):
-        raise SetupError('Desktop UI unavailable. Run python -m botmenagerie.setup_wizard tui') from None
     except Exception:
-        raise SetupError('Unable to open desktop UI. Run python -m botmenagerie.setup_wizard tui') from None
-    locale = 'en' if session.value('UI_LOCALE').strip().lower() == 'en' else 'zh-TW'
-    t = lambda key, **v: text(key, locale, **v)
+        raise SetupError(t('no_desktop')) from None
     root.geometry('780x660')
     root.minsize(440, 360)
     bindings = []
@@ -1506,8 +1511,7 @@ def main(argv=None, *, profile=None):
                 else:
                     print('Local role draft saved:', session.export_prompt(text), '(not selected)')
             else:
-                if not text.strip() or len(text.encode('utf-8')) > 65536 or '\x00' in text:
-                    raise SetupError('Invalid or oversized prompt')
+                _draft_bytes(text)
                 print('Prompt draft valid; use --apply to save')
         elif args.action == 'init':
             if session.original is not None:

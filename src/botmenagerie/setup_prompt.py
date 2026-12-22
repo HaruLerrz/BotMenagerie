@@ -45,10 +45,7 @@ def _bytes(path: Path) -> bytes:
     try:
         if not path.is_file() or path.stat().st_size > MAX_PROMPT_BYTES:
             raise PromptEditError('Prompt file missing or oversized')
-        payload = path.read_bytes()
-        if not payload or b'\x00' in payload or not payload.decode('utf-8').strip():
-            raise PromptEditError('Prompt must contain non-empty UTF-8 text')
-        return payload
+        return validated_text(path.read_bytes().decode('utf-8'))
     except (OSError, UnicodeError):
         raise PromptEditError('Unable to read UTF-8 prompt file') from None
 
@@ -60,7 +57,8 @@ def validated_text(text: str) -> bytes:
         data = text.encode('utf-8')
     except UnicodeError:
         raise PromptEditError('Prompt must be UTF-8 text') from None
-    if not data or len(data) > MAX_PROMPT_BYTES or b'\x00' in data or not text.strip():
+    # Ignore BOMs only when checking for content. Keep the original bytes.
+    if len(data) > MAX_PROMPT_BYTES or b'\x00' in data or not text.replace('\ufeff', '').strip():
         raise PromptEditError('Prompt must be non-empty UTF-8 text up to 64 KiB')
     return data
 

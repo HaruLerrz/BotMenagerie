@@ -6,6 +6,7 @@ its actual aiohttp connector. Untrusted page text must never become instructions
 from __future__ import annotations
 
 import asyncio
+from bisect import bisect_right
 from collections.abc import Iterator
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -27,7 +28,8 @@ MAX_REDIRECTS = 4
 MAX_BATCH_SECONDS = 12
 _SCHEME = re.compile(r'https?://', re.I)
 _BREAKS = r'\s<>"\x00-\x1f'
-URL_PATTERN = re.compile(rf'{_SCHEME.pattern}[^{_BREAKS}，。！？；、]+', re.I)
+_BARE_TEXT = re.compile(rf'[^{_BREAKS}，。！？；、]+')
+URL_PATTERN = re.compile(rf'{_SCHEME.pattern}{_BARE_TEXT.pattern}', re.I)
 _LINK_OR_URL = re.compile(rf'\[|{URL_PATTERN.pattern}', re.I)
 _VISIBLE_URL = re.compile(rf'{_SCHEME.pattern}[^{_BREAKS}]+', re.I)
 _DELIMITER = re.compile(rf'\\[\\()\[\]]|\]\(|[\[\](){_BREAKS}]')
@@ -92,14 +94,73 @@ def _inline_destinations(text: str) -> dict[int, tuple[int, int | None]]:
     return links
 
 
-def _url_parts(text: str) -> Iterator[tuple[int, int, str | None]]:
+def quoted_link_prefix(text: str) -> str:
+    """Limit link discovery to complete tokens in a truncated human quote."""
+    prefix = re.sub(r'\S+\Z', '', text)
+    # Discarding the last token can remove the end of a multiword label
+    # and its destination. A URL inside that label is still display text.
+    open_labels = []
+    for mark in _DELIMITER.finditer(prefix):
+        if mark[0] == '[':
+            open_labels.append(mark.start())
+        elif mark[0] in (']', '](') and open_labels:
+            open_labels.pop()
+        elif mark[0] in ('\r', '\n'):
+            open_labels.clear()
+    if open_labels:
+        prefix = re.sub(r'\S+\Z', '', prefix[:open_labels[0]])
+    return prefix
+
+
+def _strip_punctuation(url: str) -> str:
+    """Do not strip balanced delimiters belonging to the URL itself."""
+    pairs = {')': '(', '）': '（', ']': '[', '}': '{'}
+    unmatched = {right: url.count(right) - url.count(left) for right, left in pairs.items()}
+    length = len(url)
+    while length and url[length - 1] in _TRAILING:
+        last = url[length - 1]
+        if last in unmatched:
+            if unmatched[last] <= 0:
+                break
+            unmatched[last] -= 1
+        length -= 1
+    return url[:length]
+
+
+def _url_parts(text: str, *, reading: bool = False) -> Iterator[tuple[int, int, str | None]]:
     """Yield (start, end, target). Display-only URLs are masked but have no target."""
     links = _inline_destinations(text)
+    # Only Markdown openers stop a bare match. Keep query keys like data[1]
+    # and let the destination parser consume a nested URL as one unit.
+    starts = sorted(links) + [len(text)]
+
+    def next_opening(offset):
+        return starts[bisect_right(starts, offset)]
+
     pos = 0
-    while match := _LINK_OR_URL.search(text, pos):
+    while pos < len(text):
+        stop = next_opening(pos)
+        match = _LINK_OR_URL.search(text, pos, stop)
+        if match is None:
+            pos = stop
+            continue
         pos = match.end()
         if match[0] != '[':
-            yield match.start(), pos, match[0].rstrip(_TRAILING)
+            # A complete Markdown expression assigned to a query parameter
+            # belongs to that parameter, including its nested destination.
+            if '?' in match[0]:
+                while pos in links and text[pos - 1] == '=':
+                    close = links[pos][1]
+                    if close is None:
+                        break
+                    value = _BARE_TEXT.match(text, pos, next_opening(close))
+                    if not value or value.end() <= close:
+                        break
+                    pos = value.end()
+            if reading and pos in links and text[pos - 1] != '：':
+                # A character such as 與 may be the final character of a path.
+                raise LinkSafetyError('Ambiguous Markdown boundary')
+            yield match.start(), pos, _strip_punctuation(text[match.start():pos])
             continue
         if match.start() not in links:
             continue
@@ -118,9 +179,9 @@ def _url_parts(text: str) -> Iterator[tuple[int, int, str | None]]:
         pos = end + 1
 
 
-def url_spans(text: str) -> Iterator[tuple[int, int, str]]:
+def url_spans(text: str, *, reading: bool = True) -> Iterator[tuple[int, int, str]]:
     """Yield literal destinations in source order before deduplication or capping."""
-    for start, end, target in _url_parts(text):
+    for start, end, target in _url_parts(text, reading=reading):
         if target is not None:
             yield start, end, target
 
