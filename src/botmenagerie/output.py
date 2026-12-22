@@ -150,6 +150,13 @@ class TextNormalizer:
     def normalize(self, text: str, *, json_output=False) -> str:
         if json_output or not self.active or not isinstance(text, str):
             return text
+        # A model can also return a whole JSON document in ordinary text mode.
+        if text.lstrip().startswith(('{', '[')):
+            try:
+                if isinstance(json.loads(text), (dict, list)):
+                    return text
+            except (ValueError, RecursionError):
+                pass
         result = ''.join(part if fenced else self._prose(part)
                          for fenced, part, _ in fenced_parts(text))
         # A cleanup-only reply must not turn a previously nonempty answer into an empty message.

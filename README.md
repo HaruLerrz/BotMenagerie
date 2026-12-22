@@ -6,18 +6,26 @@
 
 [English quickstart](docs/QUICKSTART.en.md) · [免費方案、資格與備援](docs/FREE-PROVIDERS.zh-TW.md) · [八個 Discord AI Bot 的使用方式](docs/OSS-COMPARISON.zh-TW.md)
 
-**[v0.2.0 發行頁](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0)** · [Windows ZIP 的校驗與安裝](docs/WINDOWS-UPDATE.md#kit)。若頁面或附件尚未開放，請走原始碼安裝。原始碼教學固定使用 [`82532fe`](https://github.com/HaruLerrz/BotMenagerie/tree/82532fe8f84bed8ec131d56ea619717edd8c1513)，含正文萃取修正及桌面精靈的終端備援提示。兩個較早的 `0.2.0.dev12` 版本內容不同。Windows 已完成隔離安裝與升級，新帳號首次使用與免費資格仍須另外確認。
+**[下載與校驗](https://github.com/HaruLerrz/BotMenagerie/releases)** · [v0.3.0 變更及安裝來源](docs/release-0.3.0/RELEASE.md) · [Windows 安裝包](docs/WINDOWS-UPDATE.md#kit) · [更新與切回](docs/WINDOWS-UPDATE.md#rollback)
+
+### 先選回答的可見範圍
+
+**v0.3.0 的 `ask` 只認 `public`。** 私人選 `public=False`，公開選 `public=True`。省略時依 `PUBLIC_DEFAULT`，**出廠公開**。私人只限制 Discord 顯示，供應商仍可能收到問題和角色內容。直接提及及訊息回覆會公開。
+
+首次請限定擁有者及一個私人頻道，將個人與全服務每日上限各設為 3，設 `PUBLIC_DEFAULT=false`、`ABOUT_PUBLIC=false`，關閉進階功能。先用 `public=False`、`web=off`，不要附檔。日常再按[出廠、首次、日常對照](docs/CONFIGURATION.md#daily)逐項選用。
+
+換版或切回後，獲准連線時請[逐伺服器核對同步](docs/WINDOWS-UPDATE.md#sync)，重開表單。若欄位不符請取消。`private=True` 僅供辨認 v0.2.0，沒有自動轉換。[v0.2.0 真人紀錄](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978)限當時既有帳戶的一次私人文字回答與重連。v0.3.0 僅作本機離線驗收。
 
 | 你的情況 | 從這裡開始 |
 | --- | --- |
-| 第一次安裝 | 先看[Windows 安裝與啟動精靈](docs/GETTING-STARTED.zh-TW.md#install)。Windows 安裝包的 `new` 會自動初始化。原始碼安裝才需在空白設定目錄執行一次 `init --apply`。 |
+| 第一次安裝 | [Windows 安裝與開啟精靈](docs/GETTING-STARTED.zh-TW.md#install)。Windows 包的 `new` 自動初始化。手動安裝 wheel 或 sdist 才在空白設定目錄執行一次 `init --apply`。 |
 | 已有設定或需要重裝 | 先停舊程序，照[並存更新與切回](docs/WINDOWS-UPDATE.md)安裝。保留舊環境與用量，不重跑初始化。 |
-| 編輯或救回設定 | 從原設定目錄開啟[精靈、角色與備份](docs/SETUP-PROMPT.md)。GUI 預設繁中，可切英文。TUI 與 CLI 共用 80 欄。儲存後執行 `check`。 |
-| 核對送驗範圍 | [候選來源、雜湊和限制](docs/release-0.2.0/README.md) · [上次驗收](docs/READINESS-2026-12-19.md) · [前期紀錄](docs/PUBLIC-READINESS-2026-12-17.md) |
+| 編輯或救回設定 | 從原設定目錄開啟[精靈、角色與備份](docs/SETUP-PROMPT.md)。GUI 預設繁中，可切英文。TUI 與 CLI 共用 [80 欄](docs/OPERATOR-REFERENCE.md)。儲存後執行 `check`。 |
+| 核對來源 | [v0.3.0 重建與離線驗證](docs/release-0.3.0/README.md) · [v0.2.0 歷史校驗](docs/release-0.2.0/README.md) |
 
-進階設定與開發文件 · [English overview](docs/README.en.md) | [Provider matrix](docs/PROVIDERS.md) | [Architecture](docs/ARCHITECTURE.md) | [Deployment](docs/DEPLOY.md) | [Roadmap](docs/ROADMAP.md)
+[English overview](docs/README.en.md) · [Provider matrix](docs/PROVIDERS.md) · [Architecture](docs/ARCHITECTURE.md) · [Deployment](docs/DEPLOY.md) · [Roadmap](docs/ROADMAP.md)
 
-> **[v0.2.0](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0)** · [Windows ZIP and checksums](docs/WINDOWS-UPDATE.md#kit-en). Start with the [pinned installation](docs/QUICKSTART.en.md#2-install-in-an-empty-folder) or [upgrade an existing Windows profile](docs/WINDOWS-UPDATE.md#english). Provider, optional media and tool availability depend on your account, model and region. See the [offline results and remaining checks](docs/release-0.2.0/README.md).
+> **v0.3.0** · [English quickstart](docs/QUICKSTART.en.md#2-install-in-an-empty-folder) · [Windows checksums](docs/WINDOWS-UPDATE.md#kit-en) · [Update and rollback](docs/WINDOWS-UPDATE.md#english). Use `public=False` for a private Discord reply. Omission is public at factory settings. Confirm the form after syncing each server. Providers may still receive input.
 
 ## 設計目的
 
@@ -25,14 +33,14 @@
 
 **這版已具備：**
 
-- `/menagerie ask`（可改指令群組）、`reset`、`usage`、`about`、`help`；斜線指令可選私人回覆、經驗證的 JSON 物件、`web=auto/on/off`、兩份附件；直接 @ Bot 也可公開提問並附檔。
+- `/menagerie ask`（可改指令群組）、`reset`、`usage`、擁有者限定的 `usage_stats`、`help`、`about`；斜線指令可選私人回覆、經驗證的 JSON 物件、`web=auto/on/off`、兩份附件；直接 @ Bot 也可公開提問並附檔。
 - 對話依伺服器、頻道、使用者與公開或私人回覆區分，短期記憶重啟即消失。SQLite 保存含使用者 ID 的每日提問計數，另有 API 用量紀錄，不保存對話本文。請保護資料庫與備份。
 - 每個伺服器預設開放一般成員（`allow_members: true`、`allowed_role_id: 0`）；可在 `GUILDS_JSON` 中獨立限制角色或僅擁有者。既有明確設定保留。
 - 13 個供應商設定選項，透過四種通訊方式實作文字聊天。僅有特定模型的歷史網址測試通過，詳見[能力與實測範圍](docs/PROVIDERS.md)。依實際 model、區域、部署及驗證情況，支援性不同；對話 API 失敗不自動重試。
 - Windows、macOS、Linux、Linux VPS、一般雲端 VM、Raspberry Pi 64 位元及 Docker 的建置方式。這些是部署路徑，不代表已在每種設備實機測試。
 - **預設不需要聲音／攝影機權限、不抓取任意連結、不開放 Shell 或遠端程式執行。**
 
-**v0.2 的可選能力**
+**可選能力**
 
 - 所有文字供應商可處理本機擷取的文字、程式碼、CSV 與 XLSX；Excel 使用受限制的解壓量、列數、工作表數及字元預算，超出時明確標示截斷。
 - `PROVIDER=onemin` 專用 Unified API：可上傳 PNG/JPG/WEBP/GIF、PDF、Word，支援強制搜尋、根據時效性關鍵字觸發的自動搜尋、YouTube 網址逐字稿嘗試，以及與 JSON 輸出的組合。來源 metadata 由供應商回傳並獨立存放；格式整理最多增加一次相容 API 呼叫。實際支援和費用取決於服務商、模型與帳號。
@@ -46,7 +54,7 @@
 - `BOT_NAME` 是正式自稱。頻道提醒、指令群組說明、進度及有署名的固定回覆均使用它。角色檔只展開 `{{BOT_NAME}}`，送出時在結尾加上以正式名稱為準的指示，保留其他文字與原檔。模型仍可能答錯，請移除互相衝突的指示。`COMMAND_GROUP`、Discord 帳號名稱與伺服器暱稱各自獨立。
 - `GUILDS_JSON` 集中設定所有伺服器、成員／角色權限與 single、allowlist、all、denylist 模式。既有部署可用 `botmenagerie migrate-guilds --apply` 安全遷移。詳見 [頻道政策](docs/CHANNEL-POLICIES.md)。
 - 錯誤頻道直接提及時，以本地固定文字指引授權且實際可檢視／傳訊的指定頻道。每個使用者、來源頻道與伺服器各自計算 CD，不使用 AI 或扣本機提問額度。錯誤頻道的 slash 指令提示為私人訊息，獨立於公開提示 CD。
-- 指定頻道支援直接提及及同頻道回覆 Bot；未提及的回覆需 `MESSAGE_CONTENT_INTENT=true`（同時在 Discord Developer Portal 啟用）和 `REPLY_TO_BOT_ENABLED=true`。
+- 指定頻道支援直接提及及同頻道回覆 Bot；未提及時須以文字回覆可核實的本 Bot 訊息，只附檔不會啟動。另需 `MESSAGE_CONTENT_INTENT=true`（同時在 Discord Developer Portal 啟用）和 `REPLY_TO_BOT_ENABLED=true`。
 - `REPLY_CONTEXT_ENABLED=true`（預設）：回覆同頻道訊息並提及 Bot 時，僅讀取明確引用的可見文字；上限 2,000 字元且 JSON 資料塊最多 2,400 字元。引用文字可能送往 AI，不下載引用附件，不直接保存引用原文。無法取得時提示貼上原文，不呼叫 AI。
 - `THREADS_ENABLED=true`（預設）允許指定頻道下可驗證授權的活躍討論串；實際討論串 ID 各自保存記憶、reset 與提醒 CD。需 Bot 及使用者具備 View Channel、Send Messages in Threads，Bot 另需 Read Message History。私人串需要可驗證的成員資格或管理討論串權限；缺少快取證據時拒絕。程式不主動加入或解封討論串。
 - 長回覆依 UTF-16 安全分段；無法保留完整格式時附原始文字檔。普通文字達輸出上限時保留已取得的內容並提示可追問；不完整 JSON 不作成功檔案交付。
@@ -76,9 +84,9 @@ DISCORD_TABLE_FORMAT=true
 OUTPUT_TERMS_JSON={}
 COLLAPSE_EMOJI_JSON=[]
 REMOVE_EMOJI_JSON=[]
-# 若使用相容的 1min.AI 模型，可開啟原有互動工具路徑及啟動檢查。
-ONEMIN_INTERACTIVE_ENABLED=true
-ONEMIN_MODEL_CHECK_ENABLED=true
+# 一般互動工具與需身分驗證的模型清單查詢，分別決定是否開啟。
+ONEMIN_INTERACTIVE_ENABLED=false
+ONEMIN_MODEL_CHECK_ENABLED=false
 ```
 
 各項能力的支援範圍見[供應商表](docs/PROVIDERS.md)。實際 Gateway、第三方帳戶、模型與裝置的可用性仍須依各自的環境驗證。
@@ -98,7 +106,7 @@ ONEMIN_MODEL_CHECK_ENABLED=true
    ```
 
 3. 在這個目錄開啟[設定精靈](docs/GETTING-STARTED.zh-TW.md#wizard)，填妥 `DISCORD_TOKEN`、`GUILDS_JSON`、`OWNER_USER_ID`、`PROVIDER`、`MODEL` 及服務商所需的 `API_KEY` 和 `BASE_URL`，驗證並儲存。`persona.txt` 存放角色 Prompt。也可在本機用純文字編輯器設定。
-4. 依[邀請與權限步驟](docs/GETTING-STARTED.zh-TW.md#discord)將 Bot 安裝到測試伺服器。讓 Bot 看得到指定頻道且能發言，確認擁有者可使用應用程式指令。確認安裝完成後，逐行檢查、測試及啟動。
+4. 依[邀請與權限步驟](docs/GETTING-STARTED.zh-TW.md#discord)將 Bot 安裝到測試伺服器。讓 Bot 看得到指定頻道且能發言，確認擁有者可使用應用程式指令。先以 `allow_members=false` 限擁有者使用，依[首次試跑](docs/CONFIGURATION.md#daily)關閉進階功能。逐行檢查及測試，最後一行會連線，須先確認授權和預算。
 
    ```powershell
    .\.venv\Scripts\botmenagerie.exe check
@@ -106,7 +114,7 @@ ONEMIN_MODEL_CHECK_ENABLED=true
    .\.venv\Scripts\botmenagerie.exe run
    ```
 
-5. 先由擁有者測試 `/<COMMAND_GROUP> ask`。引用、討論串、檔案與搜尋另有權限或供應商條件。
+5. 擁有者先核對 `help`、`about`、`usage`，重開表單，確認欄位相符，再以 `/<COMMAND_GROUP> ask` 選 `public=False`。引用、討論串、檔案與搜尋另有權限或供應商條件。
 
 `/menagerie usage` 顯示本機今日提問嘗試次數。模型額度與帳單請到供應商的控制台查看。
 
@@ -152,7 +160,7 @@ botmenagerie run
 
 一般成員僅可於管理員指定的頻道及已授權討論串使用。在 `GUILDS_JSON` 中將該伺服器設為 `allow_members=false` 即可限擁有者使用。更新程式會保留明確設定。開放班群或公眾前先確認服務商條款、費用上限、隱私告知與 Discord 權限。不要提交個資、API Key、Discord Token、私有 `.env`、對話資料、SQLite 檔案或金鑰備份。對話內容僅保留在受限制的程序記憶體中，**模型供應商與 Discord 可能依各自政策儲存資料**。
 
-[MIT 授權](LICENSE)。對外正式發布前，仍需進行一次人工程式碼、依賴授權及秘密掃描。本版本的程式打包與單元測試不代表該公開發布稽核已完成。
+[MIT 授權](LICENSE)。後續版本正式發布前，須針對該版程式、相依套件與成品重新檢查授權、機密及公告。
 
 ### 受管理身分組標註
 
@@ -163,4 +171,4 @@ botmenagerie run
 
 只有擁有者可用 `/menagerie usage_stats` 查看 API 統計，`days` 可填 1、7 或 30（UTC）。`detailed=true` 可看百分位和功能分類，`export=true` 可匯出每日彙總 CSV。`usage` 依設定時區計算提問次數。未知用量保留空值，實際扣款以供應商帳務為準。詳見[用量紀錄](docs/USAGE-ACCOUNTING.md)。
 
-介面語言預設為 `UI_LOCALE=zh-TW`，也可設為 `en`。指令名稱、參數值、模型 ID、JSON 和 CSV 欄位保持相容。`OUTPUT_LOCALE` 獨立控制模型輸出的本機文字轉換。Cloudflare `@cf/組織/模型` ID 可正常記錄；舊的遮蔽資料保留原值。
+介面語言預設為 `UI_LOCALE=zh-TW`，也可設為 `en`。切換語言不改變指令選項、模型 ID、JSON 或 CSV 欄位。`OUTPUT_LOCALE` 獨立控制模型輸出的本機文字轉換。Cloudflare `@cf/組織/模型` ID 可正常記錄；舊的遮蔽資料保留原值。

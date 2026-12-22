@@ -82,7 +82,7 @@ async def exercise_message(config_factory, monkeypatch, message, selected):
     quote = None if current else json.dumps(dict(author='another_member', text='quoted-only ' + quoted))
     try:
         response = await rt.ask(**USER, question=message, auto_links=True, link_quote=bool(quote),
-                                quoted_context=quote, link_access_check=lambda: True)
+                                quoted_context=quote, access_check=lambda: True)
         assert len(sent) == 1 + int(selected)
         assert sent[0]['tool_choice'] == 'auto'
         user = json.loads(sent[0]['messages'][1]['content'])

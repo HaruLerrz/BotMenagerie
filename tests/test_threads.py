@@ -152,7 +152,7 @@ async def test_discord_thread_mentions_slash_reset_and_hints(config, monkeypatch
         assert a.original.edit.await_count == b.original.edit.await_count == 1
         assert not provider.calls[-1][1]
         i = interaction(a)
-        await commands['ask'](i, 'private', private=True)
+        await commands['ask'](i, 'private', public=False)
         i.response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
         i.edit_original_response.assert_awaited_once()
         assert not provider.calls[-1][1]
@@ -213,6 +213,7 @@ async def test_disabled_threads_and_archive_during_answer(config, monkeypatch):
         m.channel.archived = True
         provider.wait.set()
         await task
+        assert not rt.history.items and not rt._active and rt.quota.counts(303) == (1, 1)
         m.original.edit.assert_not_awaited()
         m.channel.send.assert_not_awaited()
     finally:

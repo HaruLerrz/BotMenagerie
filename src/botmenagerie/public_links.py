@@ -6,6 +6,7 @@ its actual aiohttp connector. Untrusted page text must never become instructions
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterator
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 import ipaddress
@@ -24,7 +25,12 @@ MAX_URL_LENGTH = 2048
 MAX_RESPONSE_BYTES = 1024 * 1024
 MAX_REDIRECTS = 4
 MAX_BATCH_SECONDS = 12
-URL_PATTERN = re.compile(r'https?://[^\s<>\"\x00-\x1f，。！？；、]+', re.I)
+_SCHEME = re.compile(r'https?://', re.I)
+_BREAKS = r'\s<>"\x00-\x1f'
+URL_PATTERN = re.compile(rf'{_SCHEME.pattern}[^{_BREAKS}，。！？；、]+', re.I)
+_LINK_OR_URL = re.compile(rf'\[|{URL_PATTERN.pattern}', re.I)
+_VISIBLE_URL = re.compile(rf'{_SCHEME.pattern}[^{_BREAKS}]+', re.I)
+_DELIMITER = re.compile(rf'\\[\\()\[\]]|\]\(|[\[\](){_BREAKS}]')
 _TRAILING = '.,!?;:，。！？；：）)]}、'
 # Explicit credential fields sometimes accompany a URL outside its query.
 # Mask them in model-facing text only. Never rewrite the literal fetch target.
@@ -51,17 +57,82 @@ class LinkSafetyError(ValueError):
     """Unsafe or malformed link, with no sensitive URL in the error message."""
 
 
+def _inline_destinations(text: str) -> dict[int, tuple[int, int | None]]:
+    """Index the destination of each [label](...) by its opening '[' in one pass."""
+    links = {}
+    if '](' not in text:
+        return links
+    brackets = []
+    parentheses = []
+    for token in _DELIMITER.finditer(text):
+        mark = token[0]
+        if mark.startswith('\\'):
+            continue  # Escaped punctuation is literal.
+        if mark == '[':
+            brackets.append(token.start())
+        elif mark == ']':
+            if brackets:
+                brackets.pop()
+        elif mark in ('(', ']('):
+            label = brackets.pop() if mark == '](' and brackets else None
+            parentheses.append((label, token.end()))
+            if label is not None:
+                # Even if the destination is incomplete, never promote its label.
+                links[label] = (token.end(), None)
+        elif mark == ')':
+            if parentheses:
+                label, start = parentheses.pop()
+                if label is not None:
+                    links[label] = (start, token.start())
+        else:
+            # Whitespace can occur in a label, but not in a literal destination.
+            parentheses.clear()
+            if mark in '\r\n':
+                brackets.clear()
+    return links
+
+
+def _url_parts(text: str) -> Iterator[tuple[int, int, str | None]]:
+    """Yield (start, end, target). Display-only URLs are masked but have no target."""
+    links = _inline_destinations(text)
+    pos = 0
+    while match := _LINK_OR_URL.search(text, pos):
+        pos = match.end()
+        if match[0] != '[':
+            yield match.start(), pos, match[0].rstrip(_TRAILING)
+            continue
+        if match.start() not in links:
+            continue
+        start, end = links[match.start()]
+        for visible in _VISIBLE_URL.finditer(text, pos, start - 2):
+            yield visible.start(), visible.end(), None
+        if end is None:
+            pos = start
+            continue
+        # A complete destination owns the whole query, including any nested URL.
+        if _SCHEME.match(text, start, end):
+            yield start, end, text[start:end]
+        else:
+            for embedded in _VISIBLE_URL.finditer(text, start, end):
+                yield embedded.start(), embedded.end(), None
+        pos = end + 1
+
+
+def url_spans(text: str) -> Iterator[tuple[int, int, str]]:
+    """Yield literal destinations in source order before deduplication or capping."""
+    for start, end, target in _url_parts(text):
+        if target is not None:
+            yield start, end, target
+
+
 def _masked(text: str, numbers: dict[str, int]) -> str:
     parts = []
     offset = 0
-    for match in URL_PATTERN.finditer(text):
-        parts.append(text[offset:match.start()])
-        raw = match.group(0)
-        url = raw.rstrip(_TRAILING)
-        number = numbers.get(url)
-        marker = f'[URL {number}]' if number is not None else '[URL]'
-        parts.append(marker + raw[len(url):])
-        offset = match.end()
+    for start, end, url in _url_parts(text):
+        parts.append(text[offset:start])
+        number = numbers.get(url) if url is not None else None
+        parts.append(f'[URL {number}]' if number is not None else '[URL]')
+        offset = start + len(url) if url is not None else end
     parts.append(text[offset:])
     masked = _COOKIE_HEADER.sub('[REDACTED]', ''.join(parts))
     return _SECRET_VALUE.sub('[REDACTED]', masked)
@@ -77,10 +148,9 @@ def links_in(text: str, limit: int = MAX_URLS) -> tuple[str, ...]:
     if type(limit) is not int or limit < 1:
         return ()
     found = []
-    for match in URL_PATTERN.finditer(text):
-        if match.end() > 25000:
+    for _, end, url in url_spans(text):
+        if end > 25000:
             break  # Never create a partial target by slicing through an address.
-        url = match.group(0).rstrip(_TRAILING)
         if url not in found:
             found.append(url)
             if len(found) >= min(limit, MAX_URLS):

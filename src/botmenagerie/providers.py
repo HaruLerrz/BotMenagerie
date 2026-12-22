@@ -15,7 +15,7 @@ from urllib.parse import quote
 import httpx
 
 from .config import Config
-from .request_safety import check_access
+from .request_safety import AccessRevoked, check_access
 from .usage_meter import Call, CONTEXT
 
 from .assets import InputFile, MediaPolicy, AttachmentError, MAX_FILE_BYTES
@@ -23,6 +23,10 @@ from .assets import InputFile, MediaPolicy, AttachmentError, MAX_FILE_BYTES
 
 class ProviderError(Exception):
     """Sanitized provider failure; secrets and response bodies are never logged."""
+
+
+class InputLimitError(ProviderError):
+    """Local input-size guard, also enforced after a request has started."""
 
 
 class UnsupportedFeature(Exception):
@@ -112,7 +116,9 @@ class InteractiveProvider(Provider, Protocol):
                                    progress: Callable[[str], Awaitable[None]] | None = None) -> Reply: ...
 
 
-def _ensure_answer(text: object, usage: dict | None = None) -> Reply:
+def _ensure_answer(text: object, usage: dict | None = None, *, truncated: bool = False) -> Reply:
+    if truncated and (text is None or isinstance(text, str) and not text.strip()):
+        raise ProviderError("Output limit reached before visible text was returned")
     if not isinstance(text, str) or not text.strip():
         raise ProviderError("Provider returned an empty response")
     usage = usage if isinstance(usage, dict) else {}
@@ -206,6 +212,7 @@ class HttpAdapter:
             response = await self.client.post(url, headers=headers, json=payload)
         except httpx.HTTPError as exc:
             raise ProviderError("Provider network request failed") from exc
+        check_access()
         if not 200 <= response.status_code < 300:
             # Deliberately omit provider response bodies: they sometimes include PII.
             raise ProviderError(f"Provider HTTP {response.status_code}")
@@ -261,9 +268,7 @@ class OpenAICompatible(HttpAdapter):
             if finish not in (None, "stop", "length") or choice["message"].get("tool_calls") or choice["message"].get("refusal"):
                 raise ProviderError("Provider did not return a complete text response")
             content = choice["message"].get("content")
-            if finish == "length" and (content is None or isinstance(content, str) and not content.strip()):
-                raise ProviderError("Output limit reached before visible text was returned")
-            reply = _ensure_answer(content, data.get("usage"))
+            reply = _ensure_answer(content, data.get("usage"), truncated=finish == "length")
         except (KeyError, IndexError, TypeError) as exc:
             raise ProviderError("Unexpected chat/completions response") from exc
         return _final_reply(reply, truncated=finish == "length", json_output=json_output)
@@ -303,7 +308,7 @@ class AnthropicMessages(HttpAdapter):
             if stop not in (None, "end_turn", "stop_sequence", "max_tokens"):
                 raise ProviderError("Provider did not return a complete text response")
             blocks = [x.get("text", "") for x in data["content"] if x.get("type") == "text"]
-            return _final_reply(_ensure_answer("\n".join(blocks), data.get("usage")),
+            return _final_reply(_ensure_answer("\n".join(blocks), data.get("usage"), truncated=stop == "max_tokens"),
                                 truncated=stop == "max_tokens", json_output=json_output)
         except (KeyError, TypeError) as exc:
             raise ProviderError("Unexpected Anthropic Messages response") from exc
@@ -339,12 +344,16 @@ class GeminiAPI(HttpAdapter):
             raise ProviderError("Vertex AI requires pip install 'botmenagerie[vertex]'") from exc
 
         def load():
+            check_access()
             creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
             if not creds.valid:
+                check_access()
                 creds.refresh(Request())
             return creds.token
         try:
             return await asyncio.to_thread(load)
+        except AccessRevoked:
+            raise
         except Exception as exc:
             raise ProviderError("Vertex AI Application Default Credentials unavailable") from exc
 
@@ -360,6 +369,7 @@ class GeminiAPI(HttpAdapter):
     async def _request(self, system, history, parts, *, json_output=False) -> Reply:
         contents = [{"role": "model" if m.role == "assistant" else "user", "parts": [{"text": m.content}]} for m in history]
         contents.append({"role": "user", "parts": parts})
+        check_access()
         headers = {"x-goog-api-key": self.cfg.api_key} if self.cfg.provider == "gemini" else {"Authorization": f"Bearer {await self._token()}"}
         data = await self._post(self._url(), headers,
             {"systemInstruction": {"parts": [{"text": _json_instruction(system, json_output)}]},
@@ -372,7 +382,8 @@ class GeminiAPI(HttpAdapter):
             parts = candidate["content"]["parts"]
             usage = data.get("usageMetadata") or {}
             translated = {"prompt_tokens": usage.get("promptTokenCount"), "completion_tokens": usage.get("candidatesTokenCount")}
-            return _final_reply(_ensure_answer("\n".join(x.get("text", "") for x in parts), translated),
+            return _final_reply(_ensure_answer("\n".join(x.get("text", "") for x in parts), translated,
+                                                truncated=finish == "MAX_TOKENS"),
                                 truncated=finish == "MAX_TOKENS", json_output=json_output)
         except (KeyError, IndexError, TypeError) as exc:
             raise ProviderError("Unexpected Gemini response") from exc
@@ -422,12 +433,21 @@ class BedrockConverse:
             ctx = CONTEXT.get()
             call = Call(getattr(self, 'usage_meter', None), self.cfg.provider, self.cfg.model,
                         {'text'} | (set(ctx[1]) if ctx else set()), 'chat')
-            try:
-                response = await asyncio.to_thread(
-                    self.client.converse, modelId=self.cfg.model,
+            started = False
+
+            def converse():
+                nonlocal started
+                # The thread pool can queue a job after the original check.
+                check_access()
+                started = True
+                return self.client.converse(
+                    modelId=self.cfg.model,
                     system=[{"text": _json_instruction(system, json_output)}],
                     messages=messages, inferenceConfig={"maxTokens": self.cfg.max_output_tokens},
                 )
+
+            try:
+                response = await asyncio.to_thread(converse)
                 call.observe(response)
                 call.outcome = 'error' if call.error else 'ok'
             except BaseException as exc:
@@ -435,11 +455,13 @@ class BedrockConverse:
                 call.outcome = 'cancelled' if isinstance(exc, asyncio.CancelledError) else 'error'
                 raise
             finally:
-                call.save()
-        except ProviderError:
+                if started:
+                    call.save()
+        except (ProviderError, AccessRevoked):
             raise
         except Exception as exc:
             raise ProviderError("Bedrock Converse request failed") from exc
+        check_access()
         try:
             stop = response.get("stopReason")
             if stop not in (None, "end_turn", "stop_sequence", "max_tokens"):
@@ -447,7 +469,8 @@ class BedrockConverse:
             blocks = response["output"]["message"]["content"]
             usage = response.get("usage") or {}
             translated = {"input_tokens": usage.get("inputTokens"), "output_tokens": usage.get("outputTokens")}
-            return _final_reply(_ensure_answer("\n".join(x.get("text", "") for x in blocks), translated),
+            return _final_reply(_ensure_answer("\n".join(x.get("text", "") for x in blocks), translated,
+                                                truncated=stop == "max_tokens"),
                                 truncated=stop == "max_tokens", json_output=json_output)
         except (KeyError, TypeError) as exc:
             raise ProviderError("Unexpected Bedrock Converse response") from exc

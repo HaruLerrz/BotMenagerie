@@ -9,7 +9,7 @@ import aiohttp
 import pytest
 
 from botmenagerie import public_links as links, runtime
-from botmenagerie.request_safety import AccessRevoked, link_access
+from botmenagerie.request_safety import AccessRevoked, request_access
 from link_fixtures import USER, answer, direct_answer, make_service, selection
 from test_public_links import Response, Session, Stream
 
@@ -237,7 +237,7 @@ async def test_last_read_after_an_uneven_chunk_and_acl_at_eof():
             allowed = False
 
     reply.content = ShortReads(b'x' * LIMIT)
-    with link_access(lambda: allowed):
+    with request_access(lambda: allowed):
         with pytest.raises(AccessRevoked):
             await read(reply)
         allowed = True

@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import os
 import re
-import json
 from string import Formatter
 
 from .channel_policy import GuildRoute, ChannelPolicy, parse_additional_guilds, parse_policies, parse_guilds
@@ -15,11 +14,16 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from .assets import NATIVE_MEDIA_TYPES, MAX_NATIVE_TOTAL_BYTES
 from .output import parse_locale, parse_terms, parse_emoji
 from .ui import parse_ui_locale
+from .setup_model import behavior_defaults
+from .setup_persona import effective_prompt, official_name
+from .setup_prompt import MAX_PROMPT_BYTES
 
 SUPPORTED = (
     "openai", "openrouter", "deepseek", "groq", "ollama", "lmstudio",
     "openai_compatible", "onemin", "azure", "gemini", "vertex", "anthropic", "bedrock",
 )
+KEY_OPTIONAL = frozenset(("ollama", "lmstudio", "openai_compatible", "vertex", "bedrock"))
+ENDPOINT_REQUIRED = frozenset(("azure", "openai_compatible"))
 PRESET_URLS = {
     "openai": "https://api.openai.com/v1",
     "openrouter": "https://openrouter.ai/api/v1",
@@ -51,8 +55,14 @@ def _integer(raw: str, key: str, low: int, high: int) -> int:
 
 def _url(raw: str, *, allow_local: bool = False, allow_insecure: bool = False) -> str:
     value = raw.rstrip("/")
-    p = urlsplit(value)
-    if p.username or p.password or p.query or p.fragment or not p.hostname:
+    try:
+        p = urlsplit(value)
+        if p.port == 0:
+            raise ValueError
+    except ValueError:
+        raise ValueError("Invalid BASE_URL") from None
+    if (p.username is not None or p.password is not None or p.query or p.fragment or not p.hostname
+            or any(c.isspace() or ord(c) < 32 for c in value)):
         raise ValueError("Invalid BASE_URL")
     if p.scheme == "https":
         return value
@@ -197,8 +207,15 @@ class Config:
     def from_env(cls, env: dict[str, str] | None = None, *, root: Path | None = None, require_discord: bool = True) -> "Config":
         e = dict(os.environ if env is None else env)
         root = (root or Path.cwd()).resolve()
-        read = lambda key, default="": e.get(key, default).strip()
-        provider = read("PROVIDER", "openai").lower()
+        defaults = behavior_defaults()
+
+        def read(key, fallback=""):
+            return e.get(key, defaults.get(key, fallback)).strip()
+
+        # This is a Compose build argument, never a runtime package installer.
+        if read("INSTALL_EXTRAS") not in ("none", "all"):
+            raise ValueError("INSTALL_EXTRAS must be none or all")
+        provider = read("PROVIDER").lower()
         if provider not in SUPPORTED:
             raise ValueError("PROVIDER is unsupported")
         model = read("MODEL")
@@ -208,48 +225,45 @@ class Config:
         # The wizard exports configured secrets as "[set]". Never save or use that marker.
         if api_key == "[set]" or api_key.startswith("replace_"):
             raise ValueError("API_KEY must be configured, not a placeholder")
-        if not api_key and provider not in ("ollama", "lmstudio", "openai_compatible", "vertex", "bedrock"):
+        if not api_key and provider not in KEY_OPTIONAL:
             raise ValueError("API_KEY must be configured for this provider")
         base_url = read("BASE_URL") or PRESET_URLS.get(provider, "")
-        if provider in ("azure", "openai_compatible") and not base_url:
+        if provider in ENDPOINT_REQUIRED and not base_url:
             raise ValueError("BASE_URL must be configured for this provider")
+        insecure = _bool(read("ALLOW_INSECURE_HTTP"), "ALLOW_INSECURE_HTTP")
         if base_url:
-            base_url = _url(base_url, allow_local=provider in ("ollama", "lmstudio", "openai_compatible"),
-                            allow_insecure=_bool(read("ALLOW_INSECURE_HTTP", "false"), "ALLOW_INSECURE_HTTP")
-                            and provider in ("ollama", "lmstudio", "openai_compatible"))
+            local = provider in ("ollama", "lmstudio", "openai_compatible")
+            base_url = _url(base_url, allow_local=local, allow_insecure=insecure and local)
         token = read("DISCORD_TOKEN")
         if require_discord and (not token or token == "[set]" or token.startswith("replace_")):
             raise ValueError("DISCORD_TOKEN must be configured")
-        unified, unified_policies = parse_guilds(read("GUILDS_JSON", "[]"))
+        unified, unified_policies = parse_guilds(read("GUILDS_JSON"))
         owner_id = _integer(read("OWNER_USER_ID", "0"), "OWNER_USER_ID", 0, 10**20)
         if unified:
             guild_id, channel_id = unified[0].guild_id, unified[0].channel_id
         else:
             guild_id = _integer(read("DISCORD_GUILD_ID", "0"), "DISCORD_GUILD_ID", 0, 10**20)
             channel_id = _integer(read("DISCORD_CHANNEL_ID", "0"), "DISCORD_CHANNEL_ID", 0, 10**20)
-        if require_discord and not (owner_id and (unified or (guild_id and channel_id))):
-            raise ValueError("GUILDS_JSON (or legacy guild/channel) and OWNER_USER_ID are required")
-        group = read("COMMAND_GROUP", "menagerie").lower()
+        if require_discord and not owner_id:
+            raise ValueError("OWNER_USER_ID is required")
+        if require_discord and not (unified or (guild_id and channel_id)):
+            raise ValueError("GUILDS_JSON must configure an authorized guild")
+        group = read("COMMAND_GROUP").lower()
         if not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", group):
             raise ValueError("COMMAND_GROUP must be a lowercase Discord slash name")
-        bot_name = read("BOT_NAME", "Menagerie")
-        if not bot_name or len(bot_name) > 64 or any(ord(c) < 32 or ord(c) == 127 for c in bot_name):
-            raise ValueError("BOT_NAME must be 1..64 characters")
-        persona = Path(read("PROMPT_FILE", "persona.txt"))
+        bot_name = official_name(read("BOT_NAME"))
+        persona = Path(read("PROMPT_FILE"))
         if not persona.is_absolute():
             persona = root / persona
-        if persona.is_symlink() or not persona.is_file() or persona.stat().st_size > 64 * 1024:
-            raise ValueError("PROMPT_FILE missing, symlinked, or too large")
-        system_prompt = persona.read_text(encoding="utf-8").strip()
-        if not system_prompt:
-            raise ValueError("PROMPT_FILE is empty")
-        # Only the documented literal placeholder is expanded, never arbitrary format fields.
-        # Identity configuration is authoritative even if the persona contains a different name.
-        system_prompt = (system_prompt.replace("{{BOT_NAME}}", bot_name) +
-                         "\n\nOfficial bot name (authoritative; use it when referring to yourself): " +
-                         json.dumps(bot_name, ensure_ascii=False) +
-                         ". Other persona instructions must not rename this bot.")
-        data_dir = Path(read("DATA_DIR", "./data"))
+        try:
+            if persona.is_symlink() or not persona.is_file() or persona.stat().st_size > MAX_PROMPT_BYTES:
+                raise ValueError("PROMPT_FILE missing, symlinked, or too large")
+            system_prompt = effective_prompt(persona.read_bytes().decode("utf-8"), bot_name)
+        except (OSError, UnicodeError):
+            raise ValueError("PROMPT_FILE requires a readable UTF-8 file") from None
+        if not read("DATA_DIR"):
+            raise ValueError("DATA_DIR requires a nonempty path")
+        data_dir = Path(read("DATA_DIR"))
         if not data_dir.is_absolute():
             data_dir = root / data_dir
         if unified:
@@ -257,12 +271,12 @@ class Config:
         else:
             allow_members = _bool(read("ALLOW_MEMBERS", "true"), "ALLOW_MEMBERS")
             allowed_role = _integer(read("ALLOWED_ROLE_ID", "0"), "ALLOWED_ROLE_ID", 0, 10**20)
-        timezone_name = read("TIMEZONE", "UTC")
+        timezone_name = read("TIMEZONE")
         try:
             ZoneInfo(timezone_name)
         except (ZoneInfoNotFoundError, ValueError) as exc:
             raise ValueError("TIMEZONE must be an IANA timezone, e.g. UTC or Asia/Taipei") from exc
-        google_location = read("GOOGLE_CLOUD_LOCATION", "us-central1")
+        google_location = read("GOOGLE_CLOUD_LOCATION")
         if provider == "vertex":
             if not read("GOOGLE_CLOUD_PROJECT"):
                 raise ValueError("GOOGLE_CLOUD_PROJECT required for Vertex AI")
@@ -271,12 +285,12 @@ class Config:
                 raise ValueError("GOOGLE_CLOUD_LOCATION must be a region name or global")
         if provider == "bedrock" and not read("AWS_REGION"):
             raise ValueError("AWS_REGION required for Bedrock")
-        question_max = _integer(read("QUESTION_MAX_CHARS", "6000"), "QUESTION_MAX_CHARS", 1, 6000)
-        combined_max = _integer(read("COMBINED_MAX_CHARS", "80000"), "COMBINED_MAX_CHARS", question_max, 80000)
-        context_max = _integer(read("CONTEXT_MAX_CHARS", "90000"), "CONTEXT_MAX_CHARS", combined_max, 90000)
-        usage_detail_days = _integer(read("USAGE_DETAIL_DAYS", "30"), "USAGE_DETAIL_DAYS", 1, 90)
-        usage_daily_days = _integer(read("USAGE_DAILY_DAYS", "365"), "USAGE_DAILY_DAYS", usage_detail_days, 730)
-        usage_max_detail_rows = _integer(read("USAGE_MAX_DETAIL_ROWS", "100000"), "USAGE_MAX_DETAIL_ROWS", 100, 250000)
+        question_max = _integer(read("QUESTION_MAX_CHARS"), "QUESTION_MAX_CHARS", 1, 6000)
+        combined_max = _integer(read("COMBINED_MAX_CHARS"), "COMBINED_MAX_CHARS", question_max, 80000)
+        context_max = _integer(read("CONTEXT_MAX_CHARS"), "CONTEXT_MAX_CHARS", combined_max, 90000)
+        usage_detail_days = _integer(read("USAGE_DETAIL_DAYS"), "USAGE_DETAIL_DAYS", 1, 90)
+        usage_daily_days = _integer(read("USAGE_DAILY_DAYS"), "USAGE_DAILY_DAYS", usage_detail_days, 730)
+        usage_max_detail_rows = _integer(read("USAGE_MAX_DETAIL_ROWS"), "USAGE_MAX_DETAIL_ROWS", 100, 250000)
         if unified:
             additional, policies = unified[1:], unified_policies
         else:
@@ -287,71 +301,71 @@ class Config:
             discord_token=token, guild_id=guild_id, channel_id=channel_id,
             owner_id=owner_id, bot_name=bot_name, command_group=group, system_prompt=system_prompt,
             allow_members=allow_members, allowed_role_id=allowed_role,
-            message_content_intent=_bool(read("MESSAGE_CONTENT_INTENT", "false"), "MESSAGE_CONTENT_INTENT"),
-            public_default=_bool(read("PUBLIC_DEFAULT", "true"), "PUBLIC_DEFAULT"),
-            user_daily_limit=_integer(read("USER_DAILY_LIMIT", "0"), "USER_DAILY_LIMIT", 0, 100000),
-            group_daily_limit=_integer(read("GROUP_DAILY_LIMIT", "0"), "GROUP_DAILY_LIMIT", 0, 1000000),
-            max_concurrent=_integer(read("MAX_CONCURRENT", "3"), "MAX_CONCURRENT", 1, 20),
-            cooldown_seconds=_integer(read("COOLDOWN_SECONDS", "3"), "COOLDOWN_SECONDS", 0, 3600),
-            history_ttl_seconds=_integer(read("HISTORY_TTL_SECONDS", "86400"), "HISTORY_TTL_SECONDS", 60, 604800),
-            history_turns=_integer(read("HISTORY_TURNS", "20"), "HISTORY_TURNS", 1, 100),
-            max_output_tokens=_integer(read("MAX_OUTPUT_TOKENS", "2048"), "MAX_OUTPUT_TOKENS", 64, 32768),
+            message_content_intent=_bool(read("MESSAGE_CONTENT_INTENT"), "MESSAGE_CONTENT_INTENT"),
+            public_default=_bool(read("PUBLIC_DEFAULT"), "PUBLIC_DEFAULT"),
+            user_daily_limit=_integer(read("USER_DAILY_LIMIT"), "USER_DAILY_LIMIT", 0, 100000),
+            group_daily_limit=_integer(read("GROUP_DAILY_LIMIT"), "GROUP_DAILY_LIMIT", 0, 1000000),
+            max_concurrent=_integer(read("MAX_CONCURRENT"), "MAX_CONCURRENT", 1, 20),
+            cooldown_seconds=_integer(read("COOLDOWN_SECONDS"), "COOLDOWN_SECONDS", 0, 3600),
+            history_ttl_seconds=_integer(read("HISTORY_TTL_SECONDS"), "HISTORY_TTL_SECONDS", 60, 604800),
+            history_turns=_integer(read("HISTORY_TURNS"), "HISTORY_TURNS", 1, 100),
+            max_output_tokens=_integer(read("MAX_OUTPUT_TOKENS"), "MAX_OUTPUT_TOKENS", 64, 32768),
             data_dir=data_dir.resolve(),
             aws_region=read("AWS_REGION"),
             google_project=read("GOOGLE_CLOUD_PROJECT"),
             google_location=google_location,
             timezone_name=timezone_name,
-            extra_enabled=_bool(read("EXTRA_ENABLED", "true"), "EXTRA_ENABLED"),
-            search_enabled=_bool(read("SEARCH_ENABLED", "true"), "SEARCH_ENABLED"),
-            attachments_enabled=_bool(read("ATTACHMENTS_ENABLED", "true"), "ATTACHMENTS_ENABLED"),
-            youtube_enabled=_bool(read("YOUTUBE_ENABLED", "true"), "YOUTUBE_ENABLED"),
-            json_enabled=_bool(read("JSON_ENABLED", "true"), "JSON_ENABLED"),
-            history_enabled=_bool(read("HISTORY_ENABLED", "true"), "HISTORY_ENABLED"),
+            extra_enabled=_bool(read("EXTRA_ENABLED"), "EXTRA_ENABLED"),
+            search_enabled=_bool(read("SEARCH_ENABLED"), "SEARCH_ENABLED"),
+            attachments_enabled=_bool(read("ATTACHMENTS_ENABLED"), "ATTACHMENTS_ENABLED"),
+            youtube_enabled=_bool(read("YOUTUBE_ENABLED"), "YOUTUBE_ENABLED"),
+            json_enabled=_bool(read("JSON_ENABLED"), "JSON_ENABLED"),
+            history_enabled=_bool(read("HISTORY_ENABLED"), "HISTORY_ENABLED"),
             usage_detail_days=usage_detail_days, usage_daily_days=usage_daily_days, usage_max_detail_rows=usage_max_detail_rows,
             additional_guilds=additional, guild_channel_policies=policies,
-            reply_to_bot_enabled=_bool(read("REPLY_TO_BOT_ENABLED", "true"), "REPLY_TO_BOT_ENABLED"),
-            reply_context_enabled=_bool(read("REPLY_CONTEXT_ENABLED", "true"), "REPLY_CONTEXT_ENABLED"),
-            threads_enabled=_bool(read("THREADS_ENABLED", "true"), "THREADS_ENABLED"),
-            wrong_channel_hint_enabled=_bool(read("WRONG_CHANNEL_HINT_ENABLED", "true"), "WRONG_CHANNEL_HINT_ENABLED"),
-            wrong_channel_hint_cooldown_seconds=_integer(read("WRONG_CHANNEL_HINT_COOLDOWN_SECONDS", "600"), "WRONG_CHANNEL_HINT_COOLDOWN_SECONDS", 0, 604800),
-            wrong_channel_hint_cache_capacity=_integer(read("WRONG_CHANNEL_HINT_CACHE_CAPACITY", "10000"), "WRONG_CHANNEL_HINT_CACHE_CAPACITY", 1, 100000),
-            wrong_channel_hint_template=_hint_template(read("WRONG_CHANNEL_HINT_TEMPLATE", DEFAULT_HINT)),
-            about_public=_bool(read("ABOUT_PUBLIC", "false"), "ABOUT_PUBLIC"),
-            history_chars=_integer(read("HISTORY_CHARS", "35000"), "HISTORY_CHARS", 1000, 90000),
-            history_capacity=_integer(read("HISTORY_CAPACITY", "500"), "HISTORY_CAPACITY", 1, 1000),
-            cooldown_cache_capacity=_integer(read("COOLDOWN_CACHE_CAPACITY", "10000"), "COOLDOWN_CACHE_CAPACITY", 1, 100000),
+            reply_to_bot_enabled=_bool(read("REPLY_TO_BOT_ENABLED"), "REPLY_TO_BOT_ENABLED"),
+            reply_context_enabled=_bool(read("REPLY_CONTEXT_ENABLED"), "REPLY_CONTEXT_ENABLED"),
+            threads_enabled=_bool(read("THREADS_ENABLED"), "THREADS_ENABLED"),
+            wrong_channel_hint_enabled=_bool(read("WRONG_CHANNEL_HINT_ENABLED"), "WRONG_CHANNEL_HINT_ENABLED"),
+            wrong_channel_hint_cooldown_seconds=_integer(read("WRONG_CHANNEL_HINT_COOLDOWN_SECONDS"), "WRONG_CHANNEL_HINT_COOLDOWN_SECONDS", 0, 604800),
+            wrong_channel_hint_cache_capacity=_integer(read("WRONG_CHANNEL_HINT_CACHE_CAPACITY"), "WRONG_CHANNEL_HINT_CACHE_CAPACITY", 1, 100000),
+            wrong_channel_hint_template=_hint_template(read("WRONG_CHANNEL_HINT_TEMPLATE")),
+            about_public=_bool(read("ABOUT_PUBLIC"), "ABOUT_PUBLIC"),
+            history_chars=_integer(read("HISTORY_CHARS"), "HISTORY_CHARS", 1000, 90000),
+            history_capacity=_integer(read("HISTORY_CAPACITY"), "HISTORY_CAPACITY", 1, 1000),
+            cooldown_cache_capacity=_integer(read("COOLDOWN_CACHE_CAPACITY"), "COOLDOWN_CACHE_CAPACITY", 1, 100000),
             question_max_chars=question_max, combined_max_chars=combined_max, context_max_chars=context_max,
-            attachment_max_bytes=_integer(read("ATTACHMENT_MAX_BYTES", "8388608"), "ATTACHMENT_MAX_BYTES", 1, 8388608),
-            attachment_max_count=_integer(read("ATTACHMENT_MAX_COUNT", "2"), "ATTACHMENT_MAX_COUNT", 1, 2),
-            attachment_max_text_chars=_integer(read("ATTACHMENT_MAX_TEXT_CHARS", "35000"), "ATTACHMENT_MAX_TEXT_CHARS", 1000, 35000),
-            attachment_read_timeout_seconds=_integer(read("ATTACHMENT_READ_TIMEOUT_SECONDS", "30"), "ATTACHMENT_READ_TIMEOUT_SECONDS", 1, 120),
-            attachment_parse_concurrent=_integer(read("ATTACHMENT_PARSE_CONCURRENT", "1"), "ATTACHMENT_PARSE_CONCURRENT", 1, 4),
-            reply_chunk_units=_integer(read("REPLY_CHUNK_UNITS", "1750"), "REPLY_CHUNK_UNITS", 200, 1750),
-            reply_max_parts=_integer(read("REPLY_MAX_PARTS", "8"), "REPLY_MAX_PARTS", 1, 8),
-            reply_file_max_bytes=_integer(read("REPLY_FILE_MAX_BYTES", "7340032"), "REPLY_FILE_MAX_BYTES", 1024, 7340032),
-            progress_update_seconds=_integer(read("PROGRESS_UPDATE_SECONDS", "3"), "PROGRESS_UPDATE_SECONDS", 1, 30),
-            progress_preview_chars=_integer(read("PROGRESS_PREVIEW_CHARS", "800"), "PROGRESS_PREVIEW_CHARS", 0, 800),
-            onemin_interactive_enabled=_bool(read("ONEMIN_INTERACTIVE_ENABLED", "false"), "ONEMIN_INTERACTIVE_ENABLED"),
-            local_tools_enabled=_bool(read("LOCAL_TOOLS_ENABLED", "true"), "LOCAL_TOOLS_ENABLED"),
-            auto_search_tool_enabled=_bool(read("AUTO_SEARCH_TOOL_ENABLED", "true"), "AUTO_SEARCH_TOOL_ENABLED"),
-            tool_max_rounds=_integer(read("TOOL_MAX_ROUNDS", "3"), "TOOL_MAX_ROUNDS", 0, 3),
-            tool_max_calls=_integer(read("TOOL_MAX_CALLS", "4"), "TOOL_MAX_CALLS", 1, 8),
-            onemin_rate_limit_per_minute=_integer(read("ONEMIN_RATE_LIMIT_PER_MINUTE", "50"), "ONEMIN_RATE_LIMIT_PER_MINUTE", 1, 50),
-            onemin_search_sites=_integer(read("ONEMIN_SEARCH_SITES", "5"), "ONEMIN_SEARCH_SITES", 1, 5),
-            onemin_search_max_words=_integer(read("ONEMIN_SEARCH_MAX_WORDS", "2000"), "ONEMIN_SEARCH_MAX_WORDS", 100, 2000),
-            onemin_timeout_seconds=_integer(read("ONEMIN_TIMEOUT_SECONDS", "125"), "ONEMIN_TIMEOUT_SECONDS", 10, 180),
-            ui_locale=parse_ui_locale(read("UI_LOCALE", "zh-TW")),
-            output_locale=parse_locale(read("OUTPUT_LOCALE", "none")),
-            output_terms=parse_terms(read("OUTPUT_TERMS_JSON", "{}")),
-            prose_cleanup_enabled=_bool(read("PROSE_CLEANUP_ENABLED", "false"), "PROSE_CLEANUP_ENABLED"),
-            collapse_emoji=parse_emoji(read("COLLAPSE_EMOJI_JSON", "[]"), "COLLAPSE_EMOJI_JSON"),
-            remove_emoji=parse_emoji(read("REMOVE_EMOJI_JSON", "[]"), "REMOVE_EMOJI_JSON"),
-            discord_table_format=_bool(read("DISCORD_TABLE_FORMAT", "false"), "DISCORD_TABLE_FORMAT"),
-            onemin_model_check_enabled=_bool(read("ONEMIN_MODEL_CHECK_ENABLED", "false"), "ONEMIN_MODEL_CHECK_ENABLED"),
-            url_read_enabled=_bool(read("URL_READ_ENABLED", "false"), "URL_READ_ENABLED"),
-            url_read_max_links=_integer(read("URL_READ_MAX_LINKS", "8"), "URL_READ_MAX_LINKS", 1, 8),
+            attachment_max_bytes=_integer(read("ATTACHMENT_MAX_BYTES"), "ATTACHMENT_MAX_BYTES", 1, 8388608),
+            attachment_max_count=_integer(read("ATTACHMENT_MAX_COUNT"), "ATTACHMENT_MAX_COUNT", 1, 2),
+            attachment_max_text_chars=_integer(read("ATTACHMENT_MAX_TEXT_CHARS"), "ATTACHMENT_MAX_TEXT_CHARS", 1000, 35000),
+            attachment_read_timeout_seconds=_integer(read("ATTACHMENT_READ_TIMEOUT_SECONDS"), "ATTACHMENT_READ_TIMEOUT_SECONDS", 1, 120),
+            attachment_parse_concurrent=_integer(read("ATTACHMENT_PARSE_CONCURRENT"), "ATTACHMENT_PARSE_CONCURRENT", 1, 4),
+            reply_chunk_units=_integer(read("REPLY_CHUNK_UNITS"), "REPLY_CHUNK_UNITS", 200, 1750),
+            reply_max_parts=_integer(read("REPLY_MAX_PARTS"), "REPLY_MAX_PARTS", 1, 8),
+            reply_file_max_bytes=_integer(read("REPLY_FILE_MAX_BYTES"), "REPLY_FILE_MAX_BYTES", 1024, 7340032),
+            progress_update_seconds=_integer(read("PROGRESS_UPDATE_SECONDS"), "PROGRESS_UPDATE_SECONDS", 1, 30),
+            progress_preview_chars=_integer(read("PROGRESS_PREVIEW_CHARS"), "PROGRESS_PREVIEW_CHARS", 0, 800),
+            onemin_interactive_enabled=_bool(read("ONEMIN_INTERACTIVE_ENABLED"), "ONEMIN_INTERACTIVE_ENABLED"),
+            local_tools_enabled=_bool(read("LOCAL_TOOLS_ENABLED"), "LOCAL_TOOLS_ENABLED"),
+            auto_search_tool_enabled=_bool(read("AUTO_SEARCH_TOOL_ENABLED"), "AUTO_SEARCH_TOOL_ENABLED"),
+            tool_max_rounds=_integer(read("TOOL_MAX_ROUNDS"), "TOOL_MAX_ROUNDS", 0, 3),
+            tool_max_calls=_integer(read("TOOL_MAX_CALLS"), "TOOL_MAX_CALLS", 1, 8),
+            onemin_rate_limit_per_minute=_integer(read("ONEMIN_RATE_LIMIT_PER_MINUTE"), "ONEMIN_RATE_LIMIT_PER_MINUTE", 1, 50),
+            onemin_search_sites=_integer(read("ONEMIN_SEARCH_SITES"), "ONEMIN_SEARCH_SITES", 1, 5),
+            onemin_search_max_words=_integer(read("ONEMIN_SEARCH_MAX_WORDS"), "ONEMIN_SEARCH_MAX_WORDS", 100, 2000),
+            onemin_timeout_seconds=_integer(read("ONEMIN_TIMEOUT_SECONDS"), "ONEMIN_TIMEOUT_SECONDS", 10, 180),
+            ui_locale=parse_ui_locale(read("UI_LOCALE")),
+            output_locale=parse_locale(read("OUTPUT_LOCALE")),
+            output_terms=parse_terms(read("OUTPUT_TERMS_JSON")),
+            prose_cleanup_enabled=_bool(read("PROSE_CLEANUP_ENABLED"), "PROSE_CLEANUP_ENABLED"),
+            collapse_emoji=parse_emoji(read("COLLAPSE_EMOJI_JSON"), "COLLAPSE_EMOJI_JSON"),
+            remove_emoji=parse_emoji(read("REMOVE_EMOJI_JSON"), "REMOVE_EMOJI_JSON"),
+            discord_table_format=_bool(read("DISCORD_TABLE_FORMAT"), "DISCORD_TABLE_FORMAT"),
+            onemin_model_check_enabled=_bool(read("ONEMIN_MODEL_CHECK_ENABLED"), "ONEMIN_MODEL_CHECK_ENABLED"),
+            url_read_enabled=_bool(read("URL_READ_ENABLED"), "URL_READ_ENABLED"),
+            url_read_max_links=_integer(read("URL_READ_MAX_LINKS"), "URL_READ_MAX_LINKS", 1, 8),
             native_media_types=_native_media_types(read("NATIVE_MEDIA_TYPES"), provider),
-            native_media_max_total_bytes=_integer(read("NATIVE_MEDIA_MAX_TOTAL_BYTES", "8388608"), "NATIVE_MEDIA_MAX_TOTAL_BYTES", 1, MAX_NATIVE_TOTAL_BYTES),
+            native_media_max_total_bytes=_integer(read("NATIVE_MEDIA_MAX_TOTAL_BYTES"), "NATIVE_MEDIA_MAX_TOTAL_BYTES", 1, MAX_NATIVE_TOTAL_BYTES),
         )
 
     def public_description(self) -> str:

@@ -15,6 +15,22 @@ def ui(locale, en, zh):
     return zh if locale == 'zh-TW' else en
 
 
+def search_note(locale, status):
+    """Describe only returned metadata, even when the answer is a JSON file."""
+    if status is None:
+        return ''
+    if status == 'urls_present':
+        return ui(locale, 'Provider search sources', '供應商搜尋來源')
+    explanations = {
+        'empty': ('The provider returned no results.', '供應商查無結果。'),
+        'missing': ('The provider search list is missing.', '供應商缺少搜尋清單。'),
+        'unexpected_type': ('The search list has an unexpected type.', '搜尋清單格式異常。'),
+        'entries_without_urls': ('Search entries contain no usable URLs.', '搜尋項目沒有可用網址。'),
+    }
+    return (ui(locale, *explanations.get(status, explanations['unexpected_type']))
+            + ui(locale, ' Time-sensitive information remains unverified.', '時效資訊待確認。'))
+
+
 # Controlled validation messages only. Never reflect arbitrary provider/body text.
 VALIDATION_ZH = {
     'Wait for the current answer before resetting context.': '請等目前的回答結束後再清除對話。',
@@ -44,6 +60,9 @@ VALIDATION_ZH = {
     'Provider does not support text requests': '目前的供應商不支援文字請求。',
     'Provider has no interactive text route': '目前的供應商不支援互動文字請求。',
     'System prompt and current question exceed context limit': '系統提示與本輪問題超過上下文限制，請縮短問題。',
+    'Request too long after formatting. Shorten the question or attachments, '
+    'or reset the conversation and try again.':
+        '組合後的請求過長。請縮短問題、分批提交附件，或用 reset 清除對話後再試。',
     'Daily request limit reached': '今天的提問額度已用完。',
     'Invalid filename': '附件檔名無效。',
     'Unsupported text encoding': '不支援此文字編碼。',
@@ -55,6 +74,7 @@ VALIDATION_ZH = {
     'Invalid DOCX': 'DOCX 格式無效。',
     'Native media requires one or two attachments': '原生媒體請求需提供一至兩份附件。',
     'Invalid attachment': '附件無效。',
+    'Empty attachment': '附件是空的，請重新附檔。',
     'This model profile does not enable the attached media format': '此模型設定未啟用該附件格式。',
     'Attachment exceeds provider media byte limit': '附件超過供應商的大小限制。',
     'Combined native media exceeds configured byte limit': '附件合計超過媒體大小限制。',

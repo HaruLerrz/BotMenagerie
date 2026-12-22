@@ -2,7 +2,11 @@
 
 **[Start with your first private reply](QUICKSTART.en.md)** · [繁中教學](GETTING-STARTED.zh-TW.md)
 
-**[v0.2.0 release page](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0)** · [Verify and install the Windows ZIP](WINDOWS-UPDATE.md#kit-en). If the assets are unavailable, use the pinned source. The [quickstart](QUICKSTART.en.md) uses the [verified program commit](https://github.com/HaruLerrz/BotMenagerie/tree/82532fe8f84bed8ec131d56ea619717edd8c1513). Already set up? [Upgrade, reinstall or roll back on Windows](WINDOWS-UPDATE.md#english) without initializing your profile again. Open the [wizard](SETUP-PROMPT.md) from your data folder. See [candidate checks](release-0.2.0/README.md), [earlier evidence](READINESS-2026-12-19.md) and the [roadmap](ROADMAP.md). New accounts and free access require separate verification.
+**[Download and verify](https://github.com/HaruLerrz/BotMenagerie/releases)** · [v0.3.0 release notes](release-0.3.0/RELEASE.md#english) · [Windows ZIP](WINDOWS-UPDATE.md#kit-en) · [Rebuild and verify](release-0.3.0/README.md)
+
+**v0.3.0 `ask` accepts only `public` for visibility.** Choose `public=False` for a private Discord answer or `public=True` for a channel reply. Omission follows `PUBLIC_DEFAULT`, which ships as public. Providers can still receive private requests. Start with a single owner-only channel, `PUBLIC_DEFAULT=false`, a limit of three attempts per person and service, and advanced features off. See [factory, trial and daily choices](CONFIGURATION.md#daily).
+
+After switching or rolling back, [check sync on every server](WINDOWS-UPDATE.md#english) when authorized to connect. Reopen the form and cancel on any mismatch. `private=True` identifies v0.2.0 only. The [v0.2.0 live trial](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978) covered one private text answer on an existing account and a Windows reconnect. v0.3.0 verification is offline.
 
 ## Setup
 
@@ -18,7 +22,7 @@ python -m pip install -e '.[test]'
 botmenagerie init --apply  # First setup only. Skip if .env exists.
 ```
 
-Enter and save the test settings, including `GUILDS_JSON`, your owner ID, the Discord token and the correct provider credentials. For an owner-only test use `allow_members: false` inside the guild entry. Run each remaining step separately. Only `run` connects the configured bot.
+Enter and save the test settings, including `GUILDS_JSON`, your owner ID, the Discord token and the correct provider credentials. For an owner-only test use `allow_members: false` inside the guild entry. Set `PUBLIC_DEFAULT=false` and `ABOUT_PUBLIC=false`, keep attempts capped and disable advanced features for the trial. Run each remaining step separately. Only `run` connects the configured bot.
 
 ```bash
 botmenagerie check
@@ -28,7 +32,7 @@ botmenagerie run
 
 On Windows use `py -3 -m venv .venv`, `.venv\Scripts\python.exe -m pip ...` and `.venv\Scripts\botmenagerie.exe` from the project directory. Complete the setup before starting the bot.
 
-On Docker-enabled Linux hosts:
+On a separately authorized Docker host, review [startup, persistence, log rotation and shutdown](DEPLOY.md) before connecting.
 
 ```bash
 docker compose build
@@ -40,11 +44,11 @@ The Docker image includes only baseline dependencies by default. Set `INSTALL_EX
 
 ## Configuration
 
-Edit `persona.txt` to customize the character, and `.env` to set `BOT_NAME` and `COMMAND_GROUP`. Commands are `/<group> ask`, `reset`, `usage`, `about`, `help`; direct @mentions are also supported. Each guild in `GUILDS_JSON` has independent access; `allow_members` defaults to true, `allowed_role_id` to 0. Set a nonzero role ID to restrict members, or `allow_members: false` for owner-only. Explicit existing values are preserved.
+Edit `persona.txt` to customize the character, and `.env` to set `BOT_NAME` and `COMMAND_GROUP`. Commands are `/<group> ask`, `reset`, `usage`, owner-only `usage_stats`, `help` and `about`. Direct mentions get channel replies. A verified unmentioned text reply needs both reply and message-content permission. Attachment-only replies without an explicit mention do not trigger v0.3.0. Each guild in `GUILDS_JSON` has independent access; `allow_members` defaults to true, `allowed_role_id` to 0. Set a nonzero role ID to restrict members, or `allow_members: false` for owner-only. Explicit existing values are preserved.
 
 Provider presets: `openai`, `onemin`, `azure`, `gemini`, `vertex`, `anthropic`, `bedrock`, `openrouter`, `deepseek`, `groq`, `ollama`, `lmstudio`, and `openai_compatible`. See [provider details](PROVIDERS.md) for endpoint and credential requirements. The `openai_compatible` option uses a user-configured API URL, not a promise of compatibility with every model.
 
-JSON output validates an object (not native JSON Schema support). Text/code/CSV/XLSX attachments are locally extracted for all text adapters. For `PROVIDER=onemin` only, v0.2 adds mock-tested remote PNG/JPG/WEBP/GIF/PDF/Word upload, Unified web search (auto keyword rule / forced / off), YouTube transcript attempt, and JSON composition with a separate search-source sidecar. Remote provider compatibility and fees still require live verification. Opt-in 1min.AI interactive streaming, a bounded calculator/current-time tool set, and one model-requested search escalation are implemented and mock-tested.
+JSON output validates an object (not native JSON Schema support). Text/code/CSV/XLSX attachments are locally extracted for all text adapters. For `PROVIDER=onemin` only, features include mock-tested remote PNG/JPG/WEBP/GIF/PDF/Word upload, Unified web search (auto keyword rule / forced / off), YouTube transcript attempt, and JSON composition with a separate search-source sidecar. Remote provider compatibility and fees still require live verification. Opt-in 1min.AI interactive streaming, a bounded calculator/current-time tool set, and one model-requested search escalation are implemented and mock-tested.
 
 Non-1min.AI adapters implement opt-in native inline media request encoding for Chat Completions, Anthropic Messages, Gemini/Vertex `generateContent`, and Bedrock Converse. Set `NATIVE_MEDIA_TYPES` to the MIME types actually supported by your selected model and endpoint (empty by default). Example: `image/png,image/jpeg,image/webp,application/pdf`. `NATIVE_MEDIA_MAX_TOTAL_BYTES` limits the combined raw media size (default 8 MiB); tighter provider limits also apply. Files are embedded in a single request, not uploaded to a separate file service, and neither web search nor native tools are implied by enabling media. Mock-tested wire protocols do not certify model availability. See [provider details](PROVIDERS.md).
 

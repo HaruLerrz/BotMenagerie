@@ -4,7 +4,7 @@ import json
 import re
 from urllib.parse import urlsplit
 
-FRESH = re.compile(r'最新|最新版|現行|目前版本|現任|現價|匯率|天氣|新聞|股價|上網|現在版本|搜尋|查證|查一下|查找|查資料|官方文件|latest|current version|breaking news|weather|search (?:the )?web|look up', re.I)
+FRESH = re.compile(r'最新|最新版|現行版本|目前版本|現任|現價|匯率|天氣|新聞|股價|上網|現在版本|搜尋|查證|查一下|查找|查資料|官方文件|latest|current version|breaking news|weather|search (?:the )?web|look up', re.I)
 YOUTUBE = re.compile(r'https?://(?:www\.|m\.)?(?:youtube\.com/|youtu\.be/)', re.I)
 
 
@@ -16,7 +16,9 @@ def web_requested(mode: str, text: str) -> bool:
 
 def search_evidence(detail: dict) -> tuple[tuple[str, ...], str, int]:
     po = detail.get('promptObject')
-    if not isinstance(po, dict) or 'searchContentList' not in po:
+    if 'promptObject' in detail and not isinstance(po, dict):
+        return (), 'unexpected_type', 0
+    if po is None or 'searchContentList' not in po:
         return (), 'missing', 0
     entries = po['searchContentList']
     if not isinstance(entries, list):
@@ -31,7 +33,9 @@ def search_evidence(detail: dict) -> tuple[tuple[str, ...], str, int]:
                 continue
             try:
                 parsed = urlsplit(raw)
-                if parsed.scheme not in ('https', 'http') or not parsed.hostname or parsed.username or parsed.password:
+                if (parsed.scheme not in ('https', 'http') or not parsed.hostname
+                        or parsed.username is not None or parsed.password is not None
+                        or parsed.port == 0 or '\\' in raw or any(ord(c) < 32 for c in raw)):
                     continue
             except ValueError:
                 continue

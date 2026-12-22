@@ -33,6 +33,28 @@ def make_runtime(config, **changes):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('label', [None, 'https://example.net/display', 'https://youtu.be/display'])
+async def test_explicit_read_with_url_label(config, fetch, label):
+    rt = make_runtime(config)
+    rt.provider.complete = AsyncMock(return_value=Reply('Answer'))
+    page = 'https://example.org/article'
+    if label:
+        page += '_(part)?next=https://example.com/inside'
+    question = f'請讀取 [{label or page}]({page})'
+    if label:
+        question += f'與[相同頁面]({page})'
+    try:
+        await rt.ask(**(ASK | dict(question=question)))
+        fetch.assert_awaited_once_with((page,))
+        rt.provider.complete.assert_awaited_once()
+        prompt = rt.provider.complete.await_args.args[2]
+        assert 'https://' not in prompt and '[URL 1]' in prompt and '[URL 2]' not in prompt
+        assert rt.quota.counts(303) == (1, 1) and not rt.history.items
+    finally:
+        await rt.close()
+
+
+@pytest.mark.asyncio
 async def test_mixed_results_do_not_grant_tools_or_leak_urls(config, fetch):
     rt = make_runtime(config, search_enabled=True, auto_search_tool_enabled=True, local_tools_enabled=True)
     rt.provider.capabilities = Capabilities(interactive_text=True, tools=True, web_search=True,

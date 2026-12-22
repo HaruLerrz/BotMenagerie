@@ -46,9 +46,13 @@ def test_bounded_attachments():
         prepare_files([InputFile('a.txt', b'x' * (8 * 1024 * 1024 + 1))])
     with pytest.raises(AttachmentError):
         prepare_files([InputFile('a.txt', b'x' * (MAX_LOCAL_CHARS + 1))])
+    files = [InputFile('a.txt', b'x' * MAX_LOCAL_CHARS), InputFile('b.txt', b'y' * MAX_LOCAL_CHARS)]
+    text = prepare_files(files).local_text
+    assert 'x' * MAX_LOCAL_CHARS in text and 'y' * MAX_LOCAL_CHARS in text
     with pytest.raises(AttachmentError):
-        prepare_files([InputFile('a.txt', b'x' * MAX_LOCAL_CHARS),
-                       InputFile('b.txt', b'x' * MAX_LOCAL_CHARS)])
+        prepare_files(files, max_text_chars=MAX_LOCAL_CHARS - 1)
+    with pytest.raises(AttachmentError):
+        prepare_files([files[0], InputFile('b.txt', b'y' * (MAX_LOCAL_CHARS + 1))])
 
 
 def test_valid_remote_formats_and_docx_limit():
@@ -56,12 +60,14 @@ def test_valid_remote_formats_and_docx_limit():
     pdf = b'%PDF-1.4\nrest'
     z = BytesIO()
     with zipfile.ZipFile(z, 'w') as f:
+        f.writestr('[Content_Types].xml', '<Types/>')
         f.writestr('word/document.xml', '<w:document/>')
     r = prepare_files([InputFile('a.png', png), InputFile('manual.docx', z.getvalue())])
     assert [f.name for f in r.remote] == ['a.png', 'manual.docx']
     assert prepare_files([InputFile('d.pdf', pdf)]).remote[0].name == 'd.pdf'
     z = BytesIO()
-    with zipfile.ZipFile(z, 'w') as f:
+    with zipfile.ZipFile(z, 'w', compression=zipfile.ZIP_DEFLATED) as f:
+        f.writestr('[Content_Types].xml', '<Types/>')
         f.writestr('word/document.xml', 'x' * (21 * 1024 * 1024))
     with pytest.raises(AttachmentError):
         prepare_files([InputFile('huge.docx', z.getvalue())])
@@ -100,6 +106,10 @@ def test_search_policy_and_evidence():
     assert urls == ('https://example.com/1', 'https://example.net/ok')
     assert status == 'urls_present' and count == 6
     assert search_evidence({}) == ((), 'missing', 0)
+    assert search_evidence({'promptObject': []}) == ((), 'unexpected_type', 0)
+    assert search_evidence({'promptObject': {'searchContentList': [
+        'https://@example.org', 'https://example.org:not-a-port', 'https://example.org/\x01',
+    ]}}) == ((), 'entries_without_urls', 3)
     assert search_evidence({'promptObject': {'searchContentList': []}}) == ((), 'empty', 0)
     assert search_evidence({'promptObject': {'searchContentList': 'bad'}}) == ((), 'unexpected_type', 0)
 

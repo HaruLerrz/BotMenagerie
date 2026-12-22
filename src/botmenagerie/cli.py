@@ -66,7 +66,9 @@ def main():
             print("  " + name)
         print("Image, document, search, tool and native structured-output support vary by adapter/model.")
         return
-    load_dotenv(dotenv_path=Path.cwd() / ".env", override=False)
+    # Match EnvDocument even when python-dotenv keeps a BOM in the first key.
+    # Preserve process overrides and never rewrite the operator's file.
+    load_dotenv(dotenv_path=Path.cwd() / ".env", encoding="utf-8-sig", override=False)
     try:
         cfg = Config.from_env(root=Path.cwd())
         TextNormalizer(cfg)
@@ -74,6 +76,7 @@ def main():
         parser.error(str(exc))
     if opts.action == "check":
         print(f"Configuration OK: {cfg.public_description()}; guild/channel/owner present; credentials not displayed.")
+        print("Startup check includes process variables, which override .env. No running service was queried.")
         return
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)

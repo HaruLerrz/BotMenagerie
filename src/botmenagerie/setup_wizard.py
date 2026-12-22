@@ -13,9 +13,12 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Callable
 
-from .setup_model import EnvDocument, SetupError, field_specs, read_env, save_env, template_bytes
-from .setup_persona import draft_persona, effective_prompt
-from .setup_guilds import GuildEditError, read_registry, update_registry
+from .setup_model import (LIMIT, EnvDocument, FieldError, SetupError, behavior_defaults,
+                          field_specs, read_env, save_env, template_bytes)
+from .setup_i18n import GUILD_REPAIR
+from .setup_state import ROUTES, describe, validation_error
+from .setup_persona import draft_persona, effective_prompt, official_name
+from .setup_guilds import GuildEditError, read_registry, unique_fields, update_registry
 from .setup_prompt import PromptEditError, read_current, write_current, restore_current
 from .setup_backups import BackupError, list_backups, read_backup_preview, read_verified_backup
 
@@ -29,6 +32,7 @@ class Profile:
     prompt_default: str = "persona.txt"
     guild_validator: Callable[[str], object] | None = None
     provider_options: tuple[str, ...] = ()
+    mena_defaults: bool = False
 
     def fields(self):
         return field_specs(self.template, secret_keys=self.secret_keys)
@@ -43,7 +47,7 @@ def mena_profile():
         from .output import TextNormalizer
         TextNormalizer(Config.from_env(values, root=root))
     return Profile(template_bytes(), validate, frozenset({'API_KEY', 'DISCORD_TOKEN'}),
-                   guild_validator=parse_guilds, provider_options=tuple(SUPPORTED))
+                   guild_validator=parse_guilds, provider_options=tuple(SUPPORTED), mena_defaults=True)
 
 
 class Session:
@@ -55,17 +59,18 @@ class Session:
         self.original = current.original if current is not None else None
         self.document = current if current is not None else EnvDocument(profile.template)
         self.fields = {field.key: field for field in profile.fields()}
+        self.defaults = behavior_defaults() if profile.mena_defaults else {}
         self.changes = {}
         self._prompt_snapshot = None
         self._prompt_selection = None
+        self._needs_prompt_reload = False
         self._backup_reviews = {}
 
     def initial_value(self, key):
-        # Older profiles omit these opt-in fields. Display template defaults
-        # without staging a write or treating an explicit empty value as valid.
-        default = (self.fields[key].default if key in self.fields and
-                   key in ('URL_READ_ENABLED', 'URL_READ_MAX_LINKS') else '')
-        return self.document.values().get(key, default)
+        return self.document.values().get(key, self.defaults.get(key, ''))
+
+    def describe(self, key, locale, draft=None):
+        return describe(self, key, locale, self.changes if draft is None else draft)
 
     def value(self, key):
         return self.changes.get(key, self.initial_value(key))
@@ -73,8 +78,14 @@ class Session:
     def set(self, key, value):
         if key not in self.fields:
             raise SetupError('Unknown setting')
-        # Validate encoding immediately; preserve all other lines.
-        self.document.stage({key: value}, allowed=set(self.fields))
+        if self.fields[key].secret and isinstance(value, str) and value.strip() == '[set]':
+            raise FieldError(key, ('請輸入憑證或保留原欄，不能匯入遮罩。', 'Provide the credential or omit this field.'))
+        if key == 'GUILDS_JSON' and self.profile.guild_validator:
+            self._registry(value)
+        try:
+            self.document.stage({key: value}, allowed=set(self.fields))
+        except SetupError:
+            raise FieldError(key, ('請填寫單行文字，避免控制字元與 $。', 'Use one line without control characters or $.')) from None
         self.changes[key] = value
 
     def staged(self):
@@ -86,18 +97,24 @@ class Session:
     def validate(self):
         try:
             self.profile.validate(EnvDocument(self.staged()).values(), self.root)
-        except (ValueError, OSError, ImportError):
-            raise SetupError('Configuration validation failed; check required fields and runtime dependencies') from None
+        except (ValueError, OSError, ImportError) as exc:
+            raise validation_error(self.fields if self.profile.mena_defaults else {}, exc) from None
 
     def save(self, *, apply=False):
         self.validate()
         result = self.staged()
         backup = save_env(self.path, result, original=self.original, apply=apply)
         if apply:
-            self.original = result
-            self.document = EnvDocument(result)
-            self.changes.clear()
+            self._accept_document(EnvDocument(result))
         return backup
+
+    def _accept_document(self, document):
+        key = 'PROMPT_FILE'
+        if key in self.fields and self.initial_value(key) != document.values().get(key, self.defaults.get(key, '')):
+            self._needs_prompt_reload = True
+        self.original = document.original
+        self.document = document
+        self.changes.clear()
 
     def configuration_backups(self):
         """Compatibility name inventory; frontends use the richer shared records."""
@@ -203,18 +220,22 @@ class Session:
         except (OSError, UnicodeError, ValueError):
             raise SetupError('Unable to validate or restore configuration backup') from None
         if apply:
-            self.original = previous.original
-            self.document = previous
-            self.changes.clear()
+            self._accept_document(previous)
         return result
 
     def name(self):
-        return self.profile.fixed_name or self.value('BOT_NAME')
+        try:
+            return official_name(self.profile.fixed_name or self.value('BOT_NAME'))
+        except ValueError:
+            raise FieldError('BOT_NAME', ('請填 1 到 64 個非控制字元，不可全為空白。',
+                                          'Enter 1 to 64 characters without controls or a blank name.')) from None
 
     def selected_prompt(self):
-        # Profiles without PROMPT_FILE always use their existing runtime asset.
-        # Q栗 therefore edits system_prompt.txt even if legacy .env has unknown keys.
-        selected = self.value('PROMPT_FILE') if 'PROMPT_FILE' in self.fields else ''
+        if 'PROMPT_FILE' not in self.fields:
+            return self.profile.prompt_default
+        selected = self.value('PROMPT_FILE').strip()
+        if not selected and self.profile.mena_defaults:
+            raise FieldError('PROMPT_FILE', ('請指定角色檔。', 'Select a role file.'))
         return selected or self.profile.prompt_default
 
     def read_prompt(self):
@@ -225,13 +246,22 @@ class Session:
             raise SetupError(str(exc)) from None
         self._prompt_snapshot = value
         self._prompt_selection = selection
+        self._needs_prompt_reload = False
         return value
+
+    def discard_prompt_snapshot(self):
+        """Invalidated editor state must be reloaded before it can be written."""
+        self._prompt_snapshot = self._prompt_selection = None
+        self._needs_prompt_reload = True
 
     def _writable_prompt(self):
         selected = self.selected_prompt()
+        current = read_env(self.path)
+        if (current.original if current else None) != self.original:
+            raise SetupError('Environment changed since import')
         if 'PROMPT_FILE' in self.fields:
-            active = self.document.values().get('PROMPT_FILE') or self.profile.prompt_default
-            if selected != active:
+            active = self.initial_value('PROMPT_FILE').strip() or self.profile.prompt_default
+            if selected != active or self._needs_prompt_reload:
                 raise SetupError('Save .env Prompt selection and reload before writing it')
         return selected
 
@@ -307,34 +337,28 @@ class Session:
         self.set('PROMPT_FILE', path.as_posix())
         return path
 
-    def guild_entries(self):
+    def _registry(self, text):
         if self.profile.guild_validator is None or 'GUILDS_JSON' not in self.fields:
             raise SetupError('This profile does not support structured Discord servers')
-        # Explicitly require an earlier, equivalence-checked migration of legacy routes.
-        # Otherwise a new registry may silently replace the live legacy access policy.
-        legacy_keys = ('DISCORD_GUILD_ID', 'DISCORD_CHANNEL_ID', 'CLASS_GUILD_ID',
-                       'CLASS_CHANNEL_ID', 'ADDITIONAL_GUILDS_JSON',
-                       'GUILD_CHANNEL_POLICIES_JSON')
-        if self.value('GUILDS_JSON').strip() in ('', '[]') and any(
-                key in self.document.values() for key in legacy_keys):
-            raise SetupError('Legacy guild settings present; migrate before editing')
-        try:
-            return read_registry(self.value('GUILDS_JSON') or '[]',
-                                 self.profile.guild_validator)
-        except GuildEditError as exc:
-            raise SetupError(str(exc)) from None
-
-    def set_guilds(self, text):
-        self.guild_entries()
+        values = self.document.values()
         try:
             entries = read_registry(text, self.profile.guild_validator)
-        except GuildEditError as exc:
-            raise SetupError(str(exc)) from None
-        if not entries and any(key in self.document.values() for key in (
-                'DISCORD_GUILD_ID', 'DISCORD_CHANNEL_ID', 'CLASS_GUILD_ID',
-                'CLASS_CHANNEL_ID', 'ADDITIONAL_GUILDS_JSON',
-                'GUILD_CHANNEL_POLICIES_JSON')):
-            raise SetupError('Clearing the registry would re-enable legacy routes')
+            if ROUTES.intersection(values):
+                original = read_registry(values.get('GUILDS_JSON') or '[]', self.profile.guild_validator)
+                if not original or not entries:
+                    raise FieldError('GUILDS_JSON', (
+                        '另有分列路由。請先核對 migrate-guilds，避免覆蓋或重新啟用。',
+                        'Check migrate-guilds before replacing or reactivating separate routes.'))
+            return entries
+        except GuildEditError:
+            raise FieldError('GUILDS_JSON', GUILD_REPAIR) from None
+
+    def guild_entries(self):
+        return self._registry(self.value('GUILDS_JSON') or '[]')
+
+    def set_guilds(self, text):
+        if self.profile.guild_validator is None:
+            raise SetupError('This profile does not support structured Discord servers')
         self.set('GUILDS_JSON', text)
 
     def change_guild(self, *, action, guild_id, mode='single', channel_ids=(),
@@ -352,11 +376,32 @@ class Session:
             raise SetupError(str(exc)) from None
         self.set_guilds(result)
 
-    def draft(self, **kwargs):
-        return draft_persona(**kwargs)
+    def editor_locale(self):
+        if 'UI_LOCALE' not in self.fields:
+            return 'zh-TW'
+        from .ui import parse_ui_locale
+        try:
+            return parse_ui_locale(self.value('UI_LOCALE').strip())
+        except ValueError:
+            raise FieldError('UI_LOCALE', ('請選 zh-TW 或 en。', 'Choose zh-TW or en.')) from None
+
+    def draft(self, *, locale=None, **kwargs):
+        language = self.editor_locale() if 'UI_LOCALE' in self.fields else (locale or 'zh-TW')
+        try:
+            return draft_persona(locale=language, **kwargs)
+        except ValueError:
+            raise SetupError('Invalid or oversized prompt') from None
 
     def preview_prompt(self, text):
-        return effective_prompt(text.strip(), self.name())
+        selection = self._writable_prompt()
+        if self._prompt_selection is not None and self._prompt_selection != selection:
+            raise SetupError('Save .env Prompt selection and reload before writing it')
+        name = self.name()
+        try:
+            return effective_prompt(text, name)
+        except ValueError:
+            raise FieldError('PROMPT_FILE', ('請填非空的 UTF-8 文字，限 64 KiB。',
+                                             'Provide nonempty UTF-8 text up to 64 KiB.')) from None
 
 
 
@@ -479,15 +524,18 @@ def terminal_restore(session, kind):
 def terminal(session):
     if not sys.stdin.isatty():
         raise SetupError('Interactive setup requires a terminal')
+    from .setup_i18n import field_help
     keys = list(session.fields)
     while True:
+        print('Local file and draft only. Process variables can override the file at startup.')
         for i, key in enumerate(keys, 1):
             field = session.fields[key]
             value = session.value(key)
-            state = ('[set]' if value else '[empty]') if field.secret else (
+            filled = bool(value.strip()) and not value.strip().startswith('replace_')
+            state = ('[set]' if filled else '[empty]') if field.secret else (
                 '[configured]' if field.kind in ('guilds', 'json') and value else
                 value or '[unset]')
-            print(f'{i:2}  {key}: {state}')
+            print(f'{i:2}  {key}: {state}  ({session.describe(key, "en")})')
         action = input('Number = edit; g = guilds; r = provider; v = check; s = save; b = restore .env; p = Prompt; q = cancel: ').strip()
         if action == 'q':
             return
@@ -508,8 +556,11 @@ def terminal(session):
                 terminal_provider(session)
             elif action == 'p':
                 current = session.read_prompt()
-                mode = input('Current Prompt: e = edit full text; g = guided draft; r = backups/restore; q = cancel: ').strip().lower()
+                mode = input('Current Prompt: v = preview locally; e = edit full text; g = guided draft; r = backups/restore; q = cancel: ').strip().lower()
                 if mode == 'q':
+                    continue
+                if mode == 'v':
+                    print(session.preview_prompt(current))
                     continue
                 if mode == 'r':
                     terminal_restore(session, 'prompt')
@@ -543,7 +594,7 @@ def terminal(session):
             elif action.isdecimal() and 1 <= int(action) <= len(keys):
                 key = keys[int(action)-1]
                 field = session.fields[key]
-                print(field.help)
+                print(field_help(field, 'en'))
                 value = getpass.getpass('New value: ') if field.secret else input('New value: ')
                 session.set(key, value)
         except SetupError as exc:
@@ -854,7 +905,7 @@ def desktop_guilds(session, root, variable, status, locale=None):
     import tkinter as tk
     from tkinter import ttk
     from .setup_i18n import text, error_message
-    locale = locale or ('en' if session.value('UI_LOCALE') == 'en' else 'zh-TW')
+    locale = locale or ('en' if session.value('UI_LOCALE').strip().lower() == 'en' else 'zh-TW')
     t = lambda key, **v: text(key, locale, **v)
     try:
         session.guild_entries()
@@ -957,12 +1008,13 @@ def desktop(session):
         raise SetupError('Desktop UI unavailable. Run python -m botmenagerie.setup_wizard tui') from None
     except Exception:
         raise SetupError('Unable to open desktop UI. Run python -m botmenagerie.setup_wizard tui') from None
-    locale = 'en' if session.value('UI_LOCALE') == 'en' else 'zh-TW'
+    locale = 'en' if session.value('UI_LOCALE').strip().lower() == 'en' else 'zh-TW'
     t = lambda key, **v: text(key, locale, **v)
     root.geometry('780x660')
     root.minsize(440, 360)
     bindings = []
     widgets = {}
+    controls, states = {}, {}
     status = tk.StringVar()
     def label(parent, key, **options):
         widget = ttk.Label(parent, text=t(key), **options)
@@ -972,7 +1024,7 @@ def desktop(session):
         widget = ttk.Button(parent, text=t(key), command=command)
         bindings.append(lambda w=widget, k=key: w.configure(text=t(k)))
         return widget
-    header = ttk.Frame(root, padding=(10, 8))
+    header = ttk.Frame(root, padding=(12, 8))
     header.pack(fill='x')
     ttk.Label(header, text='語言 / Language').grid(row=0, column=0, sticky='w')
     language = tk.StringVar(value=next(k for k, v in LANGUAGES.items() if v == locale))
@@ -983,15 +1035,20 @@ def desktop(session):
     category_box = ttk.Combobox(header, textvariable=category, state='readonly')
     category_box.grid(row=1, column=1, sticky='ew', pady=(6, 0))
     header.columnconfigure(1, weight=1)
+    label(header, 'file_scope', wraplength=360, justify='left').grid(
+        row=2, column=0, columnspan=2, sticky='w', pady=(4, 0))
     footer = ttk.Frame(root, padding=8)
     footer.pack(side='bottom', fill='x')
     status_label = ttk.Label(footer, textvariable=status, wraplength=400, justify='left')
     status_label.pack(fill='x', pady=(0, 5))
     actions = ttk.Frame(footer)
     actions.pack(fill='x')
-    book = ttk.Notebook(root)
+    # The category selector and Ctrl+Tab work at widths where translated tabs overflow.
+    style = ttk.Style(root)
+    style.layout('Categories.TNotebook.Tab', [])
+    book = ttk.Notebook(root, style='Categories.TNotebook')
     book.enable_traversal()
-    book.pack(fill='both', expand=True, padx=10, pady=(0, 5))
+    book.pack(fill='both', expand=True, padx=12, pady=(0, 4))
     sections, tabs, forms = {}, [], []
     for field in session.fields.values():
         if field.section not in sections:
@@ -1002,13 +1059,13 @@ def desktop(session):
             tabs.append((page, field.section))
             forms.append((form, bind_scroll))
         form, reveal = sections[field.section]
-        ttk.Label(form, text=field.key).pack(anchor='w', pady=(9, 2))
+        ttk.Label(form, text=field.key, font='TkFixedFont').pack(anchor='w', pady=(12, 4))
         var = tk.StringVar(value=session.value(field.key))
         if field.key == 'UI_LOCALE':
             widget = ttk.Combobox(form, textvariable=var, values=('zh-TW', 'en'), state='readonly')
             widget.bind('<<ComboboxSelected>>', lambda e, v=var: change_locale(v.get()))
         elif field.kind == 'boolean':
-            widget = ttk.Combobox(form, textvariable=var, values=('true', 'false', ''), state='readonly')
+            widget = ttk.Combobox(form, textvariable=var, values=('true', 'false'), state='readonly')
         elif field.key == 'PROVIDER' and session.profile.provider_options:
             widget = ttk.Combobox(form, textvariable=var, values=session.profile.provider_options, state='readonly')
         elif field.kind == 'guilds' and session.profile.guild_validator:
@@ -1022,16 +1079,41 @@ def desktop(session):
         if not (field.kind == 'guilds' and session.profile.guild_validator):
             widget.pack(fill='x')
         widget.bind('<FocusIn>', reveal, add='+')
+        controls[field.key] = (page, widget, reveal)
+        state = ttk.Label(form, wraplength=360, justify='left')
+        state.pack(fill='x', pady=(4, 0))
+        states[field.key] = state
         help_label = ttk.Label(form, text=field_help(field, locale), wraplength=360, justify='left')
         help_label.pack(fill='x')
         bindings.append(lambda w=help_label, f=field: w.configure(text=field_help(f, locale)))
         if field.key in ('PROVIDER', 'ONEMIN_MODEL'):
             label(form, 'provider_help' if field.key == 'PROVIDER' else 'qli_provider_help', wraplength=360, justify='left').pack(fill='x')
         widgets[field.key] = var
+
+    pending = None
+
+    def refresh_states():
+        nonlocal pending
+        pending = None
+        draft = {key: var.get() for key, var in widgets.items()}
+        for key, state in states.items():
+            detail = session.describe(key, locale, draft)
+            if detail != state.cget('text'):
+                state.configure(text=detail)
+
+    def schedule_states(*_):
+        nonlocal pending
+        if pending is None:
+            pending = root.after_idle(refresh_states)
+
+    for var in widgets.values():
+        var.trace_add('write', schedule_states)
+
     prompt_page = ttk.Frame(book)
     book.add(prompt_page, text=t('prompt'))
     tabs.append((prompt_page, None))
     form, canvas, bind_scroll, reveal = _scroll_form(prompt_page)
+    prompt_warning = label(form, 'prompt_not_loaded', wraplength=360, justify='left')
     editor = tk.Text(form, wrap='word', height=9, undo=True)
     editor.pack(fill='x')
     editor.bind('<FocusIn>', reveal, add='+')
@@ -1060,11 +1142,35 @@ def desktop(session):
         return editor.get('1.0', 'end-1c') != (session._prompt_snapshot or '')
     def confirm(key, **values):
         return _gui_confirm(root, t('confirm'), t(key, **values), locale)
+    def focus_field(key):
+        if key in controls:
+            page, control, scroll = controls[key]
+            book.select(page)
+            root.update_idletasks()
+            control.focus_set()
+            scroll(control)
     def fail(exc):
         status.set(error_message(exc, locale))
+        if isinstance(exc, FieldError):
+            focus_field(exc.key)
     def set_editor(value):
         editor.delete('1.0', 'end')
         editor.insert('1.0', value)
+    prompt_buttons = {}
+    def replace_editor(value):
+        # Undo must never bring text from a previous target into the new one.
+        editor.configure(state='normal')
+        set_editor(value or '')
+        editor.edit_reset()
+        state = 'disabled' if value is None else 'normal'
+        editor.configure(state=state)
+        for key, action in prompt_buttons.items():
+            if key != 'reload':
+                action.configure(state=state)
+        if value is None:
+            prompt_warning.pack(before=editor, fill='x', pady=(0, 4))
+        else:
+            prompt_warning.pack_forget()
     def draft():
         try:
             if prompt_dirty() and not confirm('replace_draft'):
@@ -1072,15 +1178,24 @@ def desktop(session):
             set_editor(session.draft(**{k: v.get() for k, v in fields.items()}, locale=locale))
         except ValueError as exc:
             fail(exc)
-    def load_prompt(ask=True):
+    def load_prompt(ask=True, *, restored=None):
         try:
             if ask and prompt_dirty() and not confirm('discard_prompt'):
                 return
             collect()
-            set_editor(session.read_prompt())
-            status.set(t('loaded'))
+            replace_editor(session.read_prompt())
+            status.set(restored or t('loaded'))
         except SetupError as exc:
-            fail(exc)
+            if restored is None:
+                fail(exc)
+                return
+            # The file was restored, but its role could not be opened safely.
+            # Invalidate only this failed reload. An unrelated configuration
+            # restore must not block a reviewed backup for an unchanged role.
+            session.discard_prompt_snapshot()
+            replace_editor(None)
+            status.set(restored + '\n' + t('prompt_not_loaded') + ' ' + error_message(exc, locale))
+            focus_field('PROMPT_FILE')
     def save_prompt():
         try:
             collect()
@@ -1127,7 +1242,7 @@ def desktop(session):
                            current=review['current_sha256'][:16] if review else t('backup_current'),
                            backup=review['backup_sha256'][:16] if review else t('backup_version')):
                     backup = session.restore_prompt(filename, apply=True)
-                    set_editor(session._prompt_snapshot)
+                    replace_editor(session._prompt_snapshot)
                     status.set(t('prompt_restored', backup=backup or t('unchanged')))
         except (SetupError, OSError) as exc:
             fail(exc)
@@ -1139,7 +1254,8 @@ def desktop(session):
             fail(exc)
     for index, (key, command) in enumerate((('draft', draft), ('reload', load_prompt), ('preview', preview),
             ('save_prompt', save_prompt), ('restore_prompt', restore_prompt), ('export', export))):
-        button(tools, key, command).grid(row=index // 2, column=index % 2, sticky='ew', padx=2, pady=2)
+        prompt_buttons[key] = button(tools, key, command)
+        prompt_buttons[key].grid(row=index // 2, column=index % 2, sticky='ew', padx=2, pady=2)
     tools.columnconfigure((0, 1), weight=1)
     def translate():
         product = session.profile.fixed_name or 'BotMenagerie'
@@ -1151,15 +1267,19 @@ def desktop(session):
             book.tab(page, text=name)
         category_box.configure(values=names)
         category.set(names[book.index(book.select())])
-    def change_locale(code):
+        schedule_states()
+    def display_locale(code):
         nonlocal locale
         locale = code
+        language.set(next(k for k, v in LANGUAGES.items() if v == code))
+        translate()
+    def change_locale(code):
+        # Only a user's language selection stages a change to the file.
         if 'UI_LOCALE' in widgets:
             widgets['UI_LOCALE'].set(code)
             if code != session.value('UI_LOCALE'):
                 session.set('UI_LOCALE', code)
-        language.set(next(k for k, v in LANGUAGES.items() if v == code))
-        translate()
+        display_locale(code)
         status.set(t('language_pending' if 'UI_LOCALE' in widgets else 'language_transient'))
     language_box.bind('<<ComboboxSelected>>', lambda e: change_locale(LANGUAGES[language.get()]))
     def select_category(_event=None):
@@ -1172,6 +1292,7 @@ def desktop(session):
             session.validate()
             if save and confirm('save_env_confirm', keys=', '.join(session.preview()) or t('none')):
                 session.save(apply=True)
+                schedule_states()
                 status.set(t('saved'))
             elif not save:
                 status.set(t('valid'))
@@ -1197,10 +1318,10 @@ def desktop(session):
                     backup = session.restore_configuration(filename, apply=True)
                     for key, var in widgets.items():
                         var.set(session.value(key))
-                    restored_locale = 'en' if session.value('UI_LOCALE') == 'en' else 'zh-TW'
-                    change_locale(restored_locale)
-                    load_prompt(ask=False)
-                    status.set(t('env_restored', backup=backup.name if backup else t('unchanged')))
+                    restored_locale = 'en' if session.value('UI_LOCALE').strip().lower() == 'en' else 'zh-TW'
+                    display_locale(restored_locale)
+                    restored = t('env_restored', backup=backup.name if backup else t('unchanged'))
+                    load_prompt(ask=False, restored=restored)
         except SetupError as exc:
             fail(exc)
     def close():
@@ -1208,6 +1329,12 @@ def desktop(session):
                  or bool(session.preview()) or prompt_dirty())
         if not dirty or confirm('discard_close'):
             root.destroy()
+
+    def cancel_refresh(event):
+        if event.widget is root and pending is not None:
+            root.after_cancel(pending)
+
+    root.bind('<Destroy>', cancel_refresh, add='+')
     for index, (key, command) in enumerate((('restore_env', restore_configuration), ('save', lambda: perform(True)), ('validate', perform))):
         button(actions, key, command).grid(row=0, column=index, sticky='ew', padx=2)
         actions.columnconfigure(index, weight=1)
@@ -1237,7 +1364,7 @@ def desktop(session):
 
 def main(argv=None, *, profile=None):
     parser = argparse.ArgumentParser(description='Local configuration editor')
-    parser.add_argument('action', choices=('gui', 'tui', 'list', 'check', 'set', 'init', 'config-export', 'config-import', 'config-backups', 'config-backup-preview', 'config-restore', 'prompt-backups', 'prompt-backup-preview', 'prompt-generate', 'prompt-draft', 'prompt-show', 'prompt-edit', 'prompt-restore', 'guild-list', 'guild-import', 'provider-guide'))
+    parser.add_argument('action', choices=('gui', 'tui', 'list', 'check', 'set', 'init', 'config-export', 'config-import', 'config-backups', 'config-backup-preview', 'config-restore', 'prompt-backups', 'prompt-backup-preview', 'prompt-generate', 'prompt-draft', 'prompt-show', 'prompt-preview', 'prompt-edit', 'prompt-restore', 'guild-list', 'guild-import', 'provider-guide'))
     parser.add_argument('--root', type=Path, default=Path.cwd())
     parser.add_argument('--key')
     parser.add_argument('--backup', help='Backup filename under local .env.private/prompt-backups')
@@ -1262,10 +1389,11 @@ def main(argv=None, *, profile=None):
         elif args.action == 'list':
             for key, field in session.fields.items():
                 # Never print values, even unknown keys that may be secrets.
-                print(key, '[set]' if session.document.values().get(key) else '[unset]')
+                raw = session.document.values().get(key, '').strip() if session.original is not None else ''
+                print(key, '[set]' if raw and not raw.startswith('replace_') else '[unset]')
         elif args.action == 'check':
             session.validate()
-            print('Configuration valid')
+            print('Configuration valid (local file only, process overrides excluded)')
         elif args.action == 'config-export':
             values = session.document.values()
             print(json.dumps({key: ('[set]' if session.fields[key].secret and values.get(key)
@@ -1273,7 +1401,10 @@ def main(argv=None, *, profile=None):
                               for key in session.fields}, ensure_ascii=False, indent=2))
         elif args.action == 'config-import':
             try:
-                payload = json.loads(sys.stdin.read(1000001))
+                raw = sys.stdin.read(LIMIT + 1)
+                if len(raw) > LIMIT:
+                    raise ValueError
+                payload = json.loads(raw, object_pairs_hook=unique_fields)
             except (ValueError, TypeError, RecursionError):
                 raise SetupError('Invalid configuration JSON') from None
             if not isinstance(payload, dict) or len(payload) > len(session.fields):
@@ -1317,6 +1448,8 @@ def main(argv=None, *, profile=None):
         elif args.action == 'guild-import':
             # Import a complete canonical registry via stdin; no IDs in command-line history.
             payload = sys.stdin.read(65537)
+            if len(payload) > 65536:
+                raise SetupError('Invalid Discord guild registry; no changes staged')
             session.set_guilds(payload.strip())
             session.save(apply=args.apply)
             print('Guild registry saved' if args.apply else 'Guild registry validated; no changes saved')
@@ -1328,14 +1461,19 @@ def main(argv=None, *, profile=None):
                 print('This profile uses 1min.AI; use set --key ONEMIN_MODEL or TUI provider guide')
         elif args.action == 'prompt-generate':
             try:
-                props = json.loads(sys.stdin.read(65537))
+                raw = sys.stdin.read(65537)
+                if len(raw) > 65536:
+                    raise ValueError
+                props = json.loads(raw, object_pairs_hook=unique_fields)
             except (ValueError, TypeError, RecursionError):
                 raise SetupError('Invalid guided Prompt JSON') from None
             fields = ('role', 'tasks', 'tone', 'rules', 'language')
             if not isinstance(props, dict) or set(props) - set(fields) or any(
                     not isinstance(v, str) for v in props.values()):
                 raise SetupError('Unexpected guided Prompt fields')
-            print(session.draft(**{key: props.get(key, '') for key in fields}))
+            print(session.draft(**{key: props.get(key, '') for key in fields}), end='')
+        elif args.action == 'prompt-preview':
+            print(session.preview_prompt(session.read_prompt()))
         elif args.action == 'prompt-show':
             print(session.read_prompt(), end='')
         elif args.action == 'prompt-edit':
@@ -1382,7 +1520,10 @@ def main(argv=None, *, profile=None):
                 raise SetupError('Specify an editable --key')
             field = session.fields[args.key]
             if args.stdin_value:
-                value = sys.stdin.read(1000001).rstrip('\r\n')
+                raw = sys.stdin.read(LIMIT + 1)
+                if len(raw) > LIMIT:
+                    raise SetupError('Unsupported setting value')
+                value = raw.rstrip('\r\n')
             else:
                 value = getpass.getpass('New value: ') if field.secret else input('New value: ')
             session.set(args.key, value)

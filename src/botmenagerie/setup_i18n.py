@@ -6,6 +6,11 @@ uses the canonical UI_LOCALE preference; switching languages only stages it.
 
 LANGUAGES = {'繁體中文': 'zh-TW', 'English': 'en'}
 
+GUILD_REPAIR = (
+    '請用「回復 .env」選擇已核對權限的備份，或關閉精靈、備份 .env，修正此欄的 JSON、ID 和頻道權限後重開驗證。請勿清空。',
+    'Use Restore .env with a verified access list, or close setup, back up .env, fix the JSON, IDs and channel permissions, then reopen and validate. Do not clear the list.',
+)
+
 STRINGS = {
     'title': ('{product}｜機器人設定', '{product} | Bot settings'),
     'fixed_title': ('{product}｜設定', '{product} | Settings'),
@@ -28,13 +33,17 @@ STRINGS = {
     'replace_draft': ('要取代尚未儲存的 Prompt 編輯嗎？', 'Replace unsaved Prompt edits?'),
     'discard_prompt': ('要捨棄尚未儲存的 Prompt 編輯並重新載入嗎？', 'Discard unsaved Prompt edits and reload?'),
     'loaded': ('已載入目前的 Prompt；未修改檔案。', 'Current Prompt loaded; no file changed.'),
+    'prompt_not_loaded': (
+        '角色未載入。請確認 PROMPT_FILE 為設定目錄內的相對路徑，不含 ./，儲存後按「重新載入」。',
+        'Prompt not loaded. Check PROMPT_FILE, use a local relative path without ./, save, then select Reload current.'),
     'replace_prompt': ('建立備份並取代目前的 Prompt 檔案？服務須另行重新啟動才會載入。', 'Back up and replace the current Prompt file? The service loads it only after a separate restart.'),
     'prompt_saved': ('Prompt 已儲存；備份：{backup}', 'Prompt saved; backup: {backup}'),
     'unchanged': ('未變更', 'unchanged'),
     'draft_exported': ('已匯出本機草稿（尚未啟用）：{path}', 'Local draft exported (not activated): {path}'),
     'save_env_confirm': ('將下列設定儲存至本機 .env？\n{keys}', 'Save these settings to local .env?\n{keys}'),
     'none': ('無變更', 'no changes'), 'saved': ('已儲存；未啟動服務。', 'Saved; no service started.'),
-    'valid': ('設定驗證通過。', 'Configuration valid.'),
+    'valid': ('本機檔案與草稿驗證通過。', 'Local file and draft validated.'),
+    'file_scope': ('僅顯示檔案和草稿。啟動時，環境變數優先。', 'File and draft only. Process variables take priority at startup.'),
     'no_env_backups': ('找不到本機設定備份。', 'No local configuration backups found.'),
     'no_prompt_backups': ('找不到本機 Prompt 備份。', 'No local Prompt backups found.'),
     'choose_backup': ('選擇備份並先檢視差異，再決定是否回復。', 'Choose a backup and review differences before deciding whether to restore.'),
@@ -114,13 +123,13 @@ HELP = {
     'BOT_NAME': ('機器人的正式顯示名稱。', 'The official bot display name.'),
     'COMMAND_GROUP': ('Discord 斜線指令群組名稱。', 'Discord slash-command group name.'),
     'PROMPT_FILE': ('目前角色 Prompt 的本機相對路徑；變更後先儲存，再重新載入編輯。', 'Relative local path to the active Prompt; save a changed selection before reloading it.'),
-    'GUILDS_JSON': ('使用「編輯伺服器」設定 single／allowlist／all／denylist 政策。新設定請填清單；空陣列只保留有效舊路由。', 'Use Edit servers for single/allowlist/all/denylist policies. New profiles need a registry; an empty array only retains valid legacy routes.'),
+    'GUILDS_JSON': ('使用「編輯伺服器」設定授權清單與頻道政策。請明填成員權限。', 'Use Edit servers for single/allowlist/all/denylist policies. Choose member access explicitly.'),
     'MESSAGE_CONTENT_INTENT': ('啟用非提及回覆時，也必須在 Discord Developer Portal 開啟 Message Content Intent。', 'Non-mentioned replies also require Message Content Intent in the Discord Developer Portal.'),
-    'REPLY_TO_BOT_ENABLED': ('允許透過回覆機器人訊息進行互動。', 'Allow interaction by replying to bot messages.'),
-    'REPLY_CONTEXT_ENABLED': ('只讀取明確引用的同頻道文字，不下載引用附件。', 'Read explicitly referenced same-channel text only; never download quoted attachments.'),
-    'THREADS_ENABLED': ('允許已授權主頻道下的活躍討論串；各討論串保有獨立記憶。', 'Allow active threads under authorized channels; each thread keeps separate history.'),
-    'PUBLIC_DEFAULT': ('回覆預設公開顯示。', 'Show replies publicly by default.'),
-    'ABOUT_PUBLIC': ('機器人介紹預設公開顯示。', 'Show bot information publicly.'),
+    'REPLY_TO_BOT_ENABLED': ('未明確提及時，要開啟 MESSAGE_CONTENT_INTENT 並以文字回覆本 Bot。', 'Unmentioned text replies to this bot also require MESSAGE_CONTENT_INTENT.'),
+    'REPLY_CONTEXT_ENABLED': ('僅取同頻道單則可讀文字，可能送往模型。不下載引用附件。', 'Read one accessible same-channel quote for the model, without quoted attachments.'),
+    'THREADS_ENABLED': ('只允許授權父頻道下未封存、未鎖定且雙方有權限的串。各串記憶分開。', 'Allow accessible, unlocked, active threads of authorized parents. Each has separate history.'),
+    'PUBLIC_DEFAULT': ('省略 ask 的 public 時，true 發到頻道，false 僅本人可見。兩者都可能外送。', 'When ask omits public, true posts in-channel and false is private. Both can send data to the provider.'),
+    'ABOUT_PUBLIC': ('true 會在頻道公開 about 的服務商、模型及功能。預設僅本人。', 'True shares the provider, model and features in-channel for about. Private by default.'),
     'WRONG_CHANNEL_HINT_ENABLED': ('有權限的使用者在錯誤頻道提及機器人時，顯示固定導引；不呼叫 AI。', 'Show a fixed hint for authorized mentions in the wrong channel; no AI call is made.'),
     'WRONG_CHANNEL_HINT_COOLDOWN_SECONDS': ('提醒冷卻秒數 0～604800；0 表示不冷卻。依使用者、來源頻道與伺服器分開計算。', 'Hint cooldown: 0..604800 seconds (0 = none), per user, source channel and guild.'),
     'WRONG_CHANNEL_HINT_CACHE_CAPACITY': ('記憶體內提醒紀錄上限 1～100000；超過時移除最舊紀錄。', 'Hint-cache capacity: 1..100000 entries; oldest entries are evicted.'),
@@ -137,7 +146,7 @@ HELP = {
     'GOOGLE_CLOUD_LOCATION': ('Google Cloud 服務區域。', 'Google Cloud service region.'),
     'MAX_OUTPUT_TOKENS': ('單次輸出 Token 上限 64～32768；模型可能有更低上限。', 'Output-token limit: 64..32768; a model may impose a lower limit.'),
     'USER_DAILY_LIMIT': ('每人每日提問上限；0＝無本機上限，API 請求仍可能產生費用。', 'Daily per-user request cap; 0 = no local cap. API requests may still cost money.'),
-    'GROUP_DAILY_LIMIT': ('群組每日提問上限；0＝無本機上限。', 'Daily group request cap; 0 = no local cap.'),
+    'GROUP_DAILY_LIMIT': ('全服務每日提問上限，0 表示不設本機上限。', 'Daily cap across all servers. Set to 0 for no local cap.'),
     'MAX_CONCURRENT': ('同時處理的 AI 請求數；依 Profile 規則驗證。', 'Concurrent AI request count; validated by the profile rules.'),
     'COOLDOWN_SECONDS': ('同一使用者 AI 請求間隔，與錯誤頻道提醒冷卻分開計算。', 'Per-user AI request interval, separate from wrong-channel hints.'),
     'COOLDOWN_CACHE_CAPACITY': ('請求冷卻記憶體紀錄上限。', 'Maximum number of request-cooldown cache entries.'),
@@ -164,7 +173,7 @@ HELP = {
     'REPLY_FILE_MAX_BYTES': ('回覆附件的位元組上限。', 'Maximum reply-file size in bytes.'),
     'PROGRESS_UPDATE_SECONDS': ('回覆進度更新間隔秒數。', 'Progress-update interval in seconds.'),
     'PROGRESS_PREVIEW_CHARS': ('進度預覽字元數；0＝只顯示狀態，不顯示內容。', 'Progress-preview characters; 0 = status only, without content.'),
-    'UI_LOCALE': ('介面語言：zh-TW 或 en；與模型輸出語言分開。切換後請儲存。', 'Interface language: zh-TW or en, separate from model output. Save after switching.'),
+    'UI_LOCALE': ('精靈與 Bot 介面及新草稿可選 zh-TW 或 en。終端操作為英文，既有角色與輸出轉換分開。', 'Choose zh-TW or en for the GUI, bot and new drafts. Terminals stay in English. Existing roles and output conversion are separate.'),
     'OUTPUT_LOCALE': ('選用本機輸出轉換；JSON、程式碼與 URL 保持原樣。', 'Opt-in local output conversion; preserve JSON, code and URLs.'),
     'OUTPUT_TERMS_JSON': ('文字別名／替換的 JSON；BOT_NAME 會自動受到保護。', 'JSON literal aliases/replacements; BOT_NAME is protected automatically.'),
     'PROSE_CLEANUP_ENABLED': ('啟用本機文章格式整理。', 'Enable local prose cleanup.'),
@@ -172,13 +181,13 @@ HELP = {
     'REMOVE_EMOJI_JSON': ('要移除的表情符號 JSON 清單。', 'JSON list of emoji to remove.'),
     'DISCORD_TABLE_FORMAT': ('使用適合 Discord 的表格輸出格式。', 'Use Discord-oriented table output formatting.'),
     'EXTRA_ENABLED': ('搜尋、網址讀取、附件與 YouTube 的總開關。', 'Master switch for search, public links, attachments and YouTube.'),
-    'URL_READ_ENABLED': ('預設關閉。僅在使用者明確要求時讀取公開 HTTPS 網頁，摘錄可能送給模型。', 'Off by default. Read public HTTPS pages only on explicit request. Extracts may go to the model.'),
+    'URL_READ_ENABLED': ('預設關閉。開啟後可明示讀公開 HTTPS 網頁。支援的 1min.AI 端點、模型和工具設定也允許提及或回覆時由模型自選。摘錄可能外送。', 'Off by default. Allows explicit public HTTPS reads and model selection on mentions or replies with an eligible 1min.AI endpoint, model and tools. Extracts may go to the model.'),
     'URL_READ_MAX_LINKS': ('每次可讀取 1 至 8 個網址，預設 8 個。與網路搜尋分開設定。', 'Read 1 to 8 links per request (default 8). Independent of web search.'),
     'SEARCH_ENABLED': ('允許使用搜尋能力；仍受服務商與模型支援限制。', 'Allow search, subject to provider and model support.'),
     'ATTACHMENTS_ENABLED': ('允許處理附件；仍受服務商與格式支援限制。', 'Allow attachments, subject to provider and format support.'),
     'YOUTUBE_ENABLED': ('允許處理 YouTube；仍受服務商支援限制。', 'Allow YouTube processing, subject to provider support.'),
     'JSON_ENABLED': ('允許經驗證的 JSON 輸出。', 'Allow validated JSON output.'),
-    'HISTORY_ENABLED': ('啟用對話記憶。', 'Enable conversation history.'),
+    'HISTORY_ENABLED': ('依人、頻道或串及公開範圍分開，期限到或重啟後清空，與供應商留存無關。', 'Separate by user, channel or thread and visibility. Expires or clears on restart, independent of provider retention.'),
     'NATIVE_MEDIA_TYPES': ('逐模型啟用已驗證的 MIME 類型；留空＝僅文字。', 'Enable only verified per-model MIME types; empty = text only.'),
     'NATIVE_MEDIA_MAX_TOTAL_BYTES': ('原生媒體每次請求的原始總位元組：1～12582912；預設 8 MiB。', 'Native-media raw bytes per request: 1..12582912; default 8 MiB.'),
     'ONEMIN_INTERACTIVE_ENABLED': ('明確選用 1min.AI 原生 SSE／工具協定；支援依模型而異。', 'Opt in to native 1min.AI SSE/tool protocols; support varies by model.'),
@@ -254,6 +263,7 @@ ERRORS = {
     'Prompt backup directory missing': '找不到 Prompt 備份目錄。',
     'Prompt backup must not be a symbolic link': 'Prompt 備份不可為符號連結。',
     'Invalid persona text': '角色草稿含無效文字。',
+    'Invalid or oversized prompt': '草稿須為有效 UTF-8 文字，限 64 KiB。',
     'Persona draft is too large': '角色草稿超過 64 KiB。',
 }
 
@@ -286,6 +296,9 @@ def field_help(field, locale='zh-TW'):
 
 
 def error_message(error, locale='zh-TW'):
+    from .setup_model import FieldError
+    if isinstance(error, FieldError):
+        return error.key + ' — ' + error.guidance[locale == 'en']
     message = str(error)
     if locale == 'en':
         return message if message in ERRORS else text('error', locale)

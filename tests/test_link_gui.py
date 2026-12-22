@@ -7,16 +7,11 @@ from botmenagerie import setup_wizard as wizard
 from botmenagerie.setup_i18n import text
 
 
-def test_legacy_gui_link_defaults_preview_and_save(tmp_path, monkeypatch):
+def test_legacy_gui_link_defaults_preview_and_save(tmp_path, monkeypatch, capsys):
     tk = pytest.importorskip("tkinter")
     from tkinter import ttk
 
-    try:
-        probe = tk.Tk()
-    except (tk.TclError, RuntimeError):
-        pytest.skip("Tk display unavailable")
-    probe.withdraw()
-    probe.destroy()
+    from tk_support import open_window
 
     original = (
         b"# legacy deployment\r\nCUSTOM_NOTE=preserve-me\r\n"
@@ -90,7 +85,7 @@ def test_legacy_gui_link_defaults_preview_and_save(tmp_path, monkeypatch):
         def __init__(self):
             super().__init__()
             self.after(150, self.check_fields)
-            self.after(5000, self.destroy)
+            self.timeout = self.after(5000, self.destroy)
 
         def check_fields(self):
             try:
@@ -99,9 +94,11 @@ def test_legacy_gui_link_defaults_preview_and_save(tmp_path, monkeypatch):
             except BaseException as exc:
                 results.append(exc)
             finally:
+                self.after_cancel(self.timeout)
                 self.destroy()
 
-    monkeypatch.setattr(tk, "Tk", ControlledTk)
+    window = open_window(tk, ControlledTk, capture=capsys)
+    monkeypatch.setattr(tk, "Tk", lambda: window)
     wizard.desktop(session)
     assert len(results) == 1, "GUI exercise did not run"
     if results[0] is not None:

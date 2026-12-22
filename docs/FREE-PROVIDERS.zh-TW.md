@@ -71,6 +71,7 @@
 
 ### 版本與證據界線
 
-- 本篇依 [Public Preview 的設定程式](../src/botmenagerie/config.py)、[供應商接入](../src/botmenagerie/providers.py)和[精靈模板](../src/botmenagerie/setup_template.env)核對。2026-12-19 以假金鑰和攔截式模擬服務驗證主線與 Groq 備援的主機、路徑、模型名稱、請求形狀和用量回傳。Gemini、OpenRouter 僅核對文件及程式。全部都還需要按所在地與新帳戶實際驗證，既有帳戶的歷史成功紀錄不能證明新帳戶免費可用。
+- [v0.2.0 發行回執](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978)記錄既有帳戶完成一次私人文字回答，最終帳單仍未確認。v0.3.0 本機驗收沒有向供應商提出請求。
+- 本篇依 [設定程式](../src/botmenagerie/config.py)、[供應商接入](../src/botmenagerie/providers.py)和[精靈模板](../src/botmenagerie/setup_template.env)核對。2026-12-19 以假金鑰和攔截式模擬服務驗證主線與 Groq 備援的主機、路徑、模型名稱、請求形狀和用量回傳。Gemini、OpenRouter 僅核對文件及程式。全部都還需要按所在地與新帳戶實際驗證，既有帳戶的歷史成功紀錄不能證明新帳戶免費可用。
 - Cloudflare 文件標示更新日依序為建立帳號 2026-09-17、帳戶 ID 08-03、REST 12-08、建立權杖 12-18、輪替權杖 04-20、相容端點 09-18、定價 12-14、限額 12-11、資料使用 10-16。隱私政策生效於 2025-11-04。隱私政策與自助條款另預告 2027-01-15 改版。
 - Groq 協議更新於 2026-06-22，Gemini 條款生效於 2026-03-23，OpenRouter 條款更新於 2026-08-31。未標日期者以本次查閱結果為準。發行前應重新核對免費模型、付款條件、區域、條款及上限，以乾淨帳號確認流程並記錄日期。

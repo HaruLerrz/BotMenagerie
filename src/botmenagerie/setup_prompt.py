@@ -53,7 +53,7 @@ def _bytes(path: Path) -> bytes:
         raise PromptEditError('Unable to read UTF-8 prompt file') from None
 
 
-def _validate_text(text: str) -> bytes:
+def validated_text(text: str) -> bytes:
     if not isinstance(text, str):
         raise PromptEditError('Prompt must be UTF-8 text')
     try:
@@ -78,9 +78,9 @@ def write_current(root: Path, selection: str, text: str, *,
     optimistic concurrency via ``expected`` (from a prior read_current).
     """
     path = _location(root, selection)
-    staged = _validate_text(text)
+    staged = validated_text(text)
     previous = _bytes(path)
-    if expected is not None and previous != _validate_text(expected):
+    if expected is not None and previous != validated_text(expected):
         raise PromptEditError('Prompt changed since it was opened')
     if not apply or previous == staged:
         return None
@@ -124,7 +124,7 @@ def restore_current(root: Path, selection: str, backup_name: str, *,
         if expected_backup_sha256 is not None and hashlib.sha256(payload).hexdigest() != expected_backup_sha256:
             raise BackupError('Backup changed since preview')
         text = payload.decode('utf-8')
-        _validate_text(text)
+        validated_text(text)
     except BackupError as exc:
         raise PromptEditError(str(exc)) from None
     except UnicodeError:

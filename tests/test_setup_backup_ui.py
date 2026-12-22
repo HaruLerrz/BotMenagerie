@@ -155,15 +155,13 @@ def test_tui_prompt_requires_local_diff_and_confirmation(tmp_path):
 
 
 @pytest.mark.parametrize('kind,locale', [('prompt', 'en'), ('env', 'zh-TW')])
-def test_native_backup_browser_review_states_small_window_and_cancel(tmp_path, kind, locale):
+def test_native_backup_browser_review_states_small_window_and_cancel(tmp_path, kind, locale, capsys):
     tk = pytest.importorskip('tkinter')
     from tkinter import ttk
     from botmenagerie.setup_i18n import text
     from botmenagerie.setup_wizard import _gui_backup_browser
-    try:
-        window = tk.Tk()
-    except tk.TclError as exc:
-        pytest.skip(f'Native Tk display unavailable: {exc}')
+    from tk_support import open_window
+    window = open_window(tk, capture=capsys)
     window.geometry('600x480+100+100')
     window.update()
     session = prepare(tmp_path)
@@ -229,7 +227,7 @@ def test_native_backup_browser_review_states_small_window_and_cancel(tmp_path, k
             if dialog is not None and dialog.winfo_exists():
                 dialog.destroy()
     window.after(120, exercise)
-    window.after(5000, lambda: [w.destroy() for w in window.winfo_children() if isinstance(w, tk.Toplevel)])
+    timeout = window.after(5000, lambda: [w.destroy() for w in window.winfo_children() if isinstance(w, tk.Toplevel)])
     try:
         result = _gui_backup_browser(window, 'Synthetic backup review', session, kind, locale)
         assert not failures and selected == [True] and result
@@ -248,4 +246,5 @@ def test_native_backup_browser_review_states_small_window_and_cancel(tmp_path, k
         assert (tmp_path / 'persona.txt').read_bytes() == b'current synthetic prompt\n'
         assert b'current-private' in (tmp_path / '.env').read_bytes()
     finally:
+        window.after_cancel(timeout)
         window.destroy()

@@ -1,4 +1,4 @@
-"""Request-local authorization for the reader and its single tool exchange."""
+"""Short-lived, request-local authorization shared by all transports and workers."""
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -10,7 +10,7 @@ class AccessRevoked(Exception):
     """The cached permissions no longer allow this operation."""
 
 
-_access: ContextVar[Callable[[], bool] | None] = ContextVar('link_access', default=None)
+_access: ContextVar[Callable[[], bool] | None] = ContextVar('request_access', default=None)
 
 
 def check_access() -> None:
@@ -26,10 +26,11 @@ def check_access() -> None:
 
 
 @contextmanager
-def link_access(permitted: Callable[[], bool]):
+def request_access(permitted: Callable[[], bool]):
     # Child tasks copy the context. Expire their grant when this turn exits.
     active = True
-    token = _access.set(lambda: active and permitted())
+    outer = _access.get()
+    token = _access.set(lambda: active and (outer is None or outer() is True) and permitted())
     try:
         check_access()
         yield

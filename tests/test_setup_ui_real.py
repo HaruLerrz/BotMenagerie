@@ -6,10 +6,11 @@ from pathlib import Path
 from unittest.mock import patch
 from contextlib import redirect_stdout
 
+from tk_support import NativeTkCase
 from botmenagerie.setup_wizard import Profile, Session, desktop, terminal
 
 
-class SetupUIRealTests(unittest.TestCase):
+class SetupUIRealTests(NativeTkCase):
     def test_tui_edits_current_prompt_without_env(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -30,13 +31,8 @@ class SetupUIRealTests(unittest.TestCase):
             from tkinter import ttk, messagebox
         except ImportError:
             self.skipTest('tkinter unavailable')
+        from tk_support import open_window
         old = tk.Tk
-        try:
-            probe = old()
-            probe.withdraw()
-            probe.destroy()
-        except (tk.TclError, RuntimeError):
-            self.skipTest('GUI display unavailable; use xvfb-run on Linux')
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / 'persona.txt').write_text('original', encoding='utf-8')
@@ -48,7 +44,7 @@ class SetupUIRealTests(unittest.TestCase):
                 def __init__(self, *args, **kwargs):
                     super().__init__(*args, **kwargs)
                     self.after(350, self.exercise)
-                    self.after(5000, self.destroy)
+                    self.timeout = self.after(5000, self.destroy)
                 def exercise(self):
                     try:
                         def descendants(w):
@@ -76,8 +72,10 @@ class SetupUIRealTests(unittest.TestCase):
                         result.append('PASS')
                     except BaseException as exc:
                         result.append(repr(exc))
+                    self.after_cancel(self.timeout)
                     self.destroy()
-            with patch.object(tk, 'Tk', ControlledTk), patch('botmenagerie.setup_wizard._gui_confirm', return_value=True):
+            window = open_window(tk, ControlledTk, capture=self.capture)
+            with patch.object(tk, 'Tk', return_value=window), patch('botmenagerie.setup_wizard._gui_confirm', return_value=True):
                 desktop(session)
             self.assertEqual(result, ['PASS'])
 

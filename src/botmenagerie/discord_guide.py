@@ -1,0 +1,111 @@
+"""Local Discord instructions. The executable feature set is supplied by Runtime."""
+import re
+
+
+def display_name(name: str) -> str:
+    # Treat operator-provided names as literal text, not Discord markdown or mentions.
+    return re.sub(r"([\\`*_~|>\[\]#])", r"\\\1", name).replace("@", "@\u200b").replace("<", "<\u200b")
+
+
+def feature_summary(cfg, features):
+    """Report the shared result of operator settings and adapter support."""
+    items = (
+        ('文字', 'Text', features.text),
+        ('本機文字／XLSX（唯讀分析）', 'local text/XLSX', features.local_files),
+        ('圖片', 'images', features.images),
+        ('遠端文件', 'remote docs', features.documents),
+        ('網路搜尋', 'web search', features.search),
+        ('模型主動搜尋', 'auto search tool', features.auto_search),
+        ('YouTube 逐字稿（嘗試）', 'YouTube', features.youtube),
+        ('JSON 驗證', 'JSON', features.json_output),
+        ('明示讀取網址', 'Explicit link reading', features.read_links),
+        ('模型選擇網址', 'Model link selection', features.auto_links),
+        ('本機工具', 'local tools', features.tools),
+        ('串流', 'streaming', features.streaming),
+        ('對話記憶', 'history', cfg.history_enabled),
+        ('討論串', 'threads', cfg.threads_enabled),
+        ('引用文字', 'quotes', cfg.reply_context_enabled),
+    )
+    if cfg.ui_locale == 'zh-TW':
+        return '｜'.join(zh + ('：開啟' if value else '：停用') for zh, _, value in items)
+    links = ('Explicit link reading', 'Model link selection')
+    return ' · '.join(en + (' ' if en in links else ': ') + ('enabled' if value else 'disabled')
+                      for _, en, value in items)
+
+
+def about_text(cfg, features, media_policy):
+    zh = cfg.ui_locale == 'zh-TW'
+    name, provider = display_name(cfg.bot_name), display_name(cfg.provider)
+    model = display_name(cfg.model[:64]) + ('…' if len(cfg.model) > 64 else '')
+    summary = feature_summary(cfg, features)
+    media = ''
+    if media_policy is not None and (features.images or features.documents):
+        label = '原生媒體格式：' if zh else 'Native media profile: '
+        media = label + ', '.join(sorted(media_policy.mime_types)) + '.\n'
+    if zh:
+        return (f'**我是 {name}**，使用 {provider} 的 {model}。\n'
+                '我能協助問答與整理資料。模型回答可能有誤，請核對重要資訊。\n\n'
+                f'**目前可用功能**\n{summary}\n{media}'
+                '以上依本機設定及介面支援判斷。選項可見不代表可用，也無法證明模型已實測或免費。\n'
+                f'文字與附件可能送往供應商。請用 `/{cfg.command_group} help` 查詢操作及隱私。')
+    return (f'**I’m {name}** · provider: {provider} · model: {model}\n'
+            'I can answer questions and organize information. Check important claims.\n\n'
+            f'**Available here**\n{summary}\n{media}'
+            'Options can appear when disabled. Status reflects settings and adapter support, '
+            'without a live model or billing check. Text and files may reach the provider.\n'
+            f'See `/{cfg.command_group} help` for commands and privacy.')
+
+
+def help_text(cfg, features):
+    name = display_name(cfg.bot_name)
+    p = '/' + cfg.command_group
+    default = str(cfg.public_default).lower()
+    limit = f'{cfg.attachment_max_count} × {cfg.attachment_max_bytes} B'
+    summary = feature_summary(cfg, features)
+    replies = cfg.message_content_intent and cfg.reply_to_bot_enabled
+    if cfg.ui_locale == 'zh-TW':
+        state = lambda yes: '開啟' if yes else '停用'
+        where = lambda yes: '頻道' if yes else '僅本人'
+        ttl = f'閒置 {cfg.history_ttl_seconds} 秒到期' if cfg.history_enabled else '記憶停用'
+        return (f'**{name} 使用指南** · `{p} help`\n'
+                f'`{p} ask` 預設 `public={default}`（{where(cfg.public_default)}）。'
+                '`public=false` 僅本人，`public=true` 發到頻道。\n'
+                f'`{p} about` 顯示供應商、模型與功能（{where(cfg.about_public)}）。其他指令僅本人可見。\n'
+                '已授權成員可直接提及我。一般訊息一律在頻道回覆。'
+                f'明確標註本 Bot 的受管理身分組（{state(cfg.message_content_intent)}）需訊息內容權限。'
+                f'未提及的文字回覆（{state(replies)}）另需開啟回覆且可核實是本 Bot 的訊息。\n\n'
+                f'**設定與介面支援**（選項可見不代表可用或已實測）\n{summary}\n'
+                f'`web=auto/on/off` 預設 auto。`json_output` 和 `read_links` 預設關閉。'
+                f'支援時附件（{limit}）、搜尋、YouTube 和 JSON 可組合。'
+                '`read_links=true` 只讀本次問題的公開 HTTPS 網址，請勿同時附檔、用 JSON、強制搜尋或傳 YouTube。'
+                '無正文時不呼叫模型，有正文最多一次。支援自選的提及或回覆可用一至兩次。'
+                '每頁至多 1,800 字元，請核對來源，未截斷仍可能缺文。\n\n'
+                f'`{p} reset` 清除本人在本頻道或串的公開與私人對話。兩者分開，{ttl}，重啟清空。'
+                '引用限同頻道一則，須可讀，不下載引用附件。原檔請重新附上，本機摘錄可能留在記憶。\n'
+                f'`{p} usage` 今日提問數。僅擁有者可用 `{p} usage_stats` 查 1/7/30 天 UTC 用量，'
+                '`detailed=true` 顯示明細，`export=true` 匯出匿名 CSV。\n'
+                '私人只限制 Discord 顯示。文字、引用與附件可能外送並留存，重置不會刪除供應商紀錄。'
+                '搜尋、工具、媒體或格式整理可能多次計費，請勿提交機密。')
+
+    state = lambda yes: 'on' if yes else 'off'
+    where = lambda yes: 'channel' if yes else 'private'
+    ttl = f'{cfg.history_ttl_seconds}s idle' if cfg.history_enabled else 'history off'
+    return (f'**{name}** · `{p} help`\n'
+            f'`{p} ask` default `public={default}` ({where(cfg.public_default)}). '
+            '`public=false` only you, `public=true` channel.\n'
+            f'`{p} about` provider/model ({where(cfg.about_public)}). Others private.\n'
+            'Authorized mentions get public replies. '
+            f'My managed role ({state(cfg.message_content_intent)}) needs an explicit tag and Message Content. '
+            f'Text replies ({state(replies)}) also need reply access and a verified message from me.\n\n'
+            f'**Settings + adapter** · Options may be inactive. No live check.\n{summary}\n'
+            '`web=auto/on/off` defaults to auto. `json_output` and `read_links` default off. '
+            f'Mix supported files ({limit}), search, YouTube and JSON.\n'
+            '`read_links=true` reads this question’s public HTTPS links only. No files, JSON, forced search or YouTube with it. '
+            'No body, zero model calls. Otherwise ≤1. Auto-pick on mentions/replies uses one or two. '
+            'Check sources. Even unclipped text can miss parts (1,800 chars/page).\n\n'
+            f'`{p} reset` clears your public and private chats here only (channel/thread). '
+            f'Separate chats ({ttl}, lost on restart). '
+            'One readable quote here. Please reattach files. Local extracts may persist.\n'
+            f'`{p} usage` attempts. Owner `{p} usage_stats` 1/7/30 UTC days, detailed=true, export=true (anonymous CSV).\n'
+            'Private hides replies on Discord only. Providers may keep text, quotes and files after reset. '
+            'Tools, search, media and formatting may cost extra per call. Avoid secrets.')
