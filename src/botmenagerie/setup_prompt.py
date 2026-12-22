@@ -41,13 +41,19 @@ def _location(root: Path, selection: str) -> Path:
     return current
 
 
-def _bytes(path: Path) -> bytes:
+def _bytes(path: Path, *, replacing: bool = False) -> bytes:
     try:
         if not path.is_file() or path.stat().st_size > MAX_PROMPT_BYTES:
             raise PromptEditError('Prompt file missing or oversized')
-        payload = path.read_bytes()
-        if not payload or b'\x00' in payload or not payload.decode('utf-8').strip():
-            raise PromptEditError('Prompt must contain non-empty UTF-8 text')
+        with path.open('rb') as stream:
+            payload = stream.read(MAX_PROMPT_BYTES + 1)
+        text = payload.decode('utf-8')
+        # Older editors could save a BOM with no body. Preserve those exact
+        # bytes for recovery, never as input to the runtime or a new save.
+        if (replacing and len(payload) <= MAX_PROMPT_BYTES and '\ufeff' in text
+                and not text.replace('\ufeff', '').strip()):
+            return payload
+        validated_text(text)
         return payload
     except (OSError, UnicodeError):
         raise PromptEditError('Unable to read UTF-8 prompt file') from None
@@ -60,13 +66,19 @@ def validated_text(text: str) -> bytes:
         data = text.encode('utf-8')
     except UnicodeError:
         raise PromptEditError('Prompt must be UTF-8 text') from None
-    if not data or len(data) > MAX_PROMPT_BYTES or b'\x00' in data or not text.strip():
+    # Ignore BOMs only when checking for content. Keep the original bytes.
+    if len(data) > MAX_PROMPT_BYTES or b'\x00' in data or not text.replace('\ufeff', '').strip():
         raise PromptEditError('Prompt must be non-empty UTF-8 text up to 64 KiB')
     return data
 
 
 def read_current(root: Path, selection: str) -> str:
     return _bytes(_location(root, selection)).decode('utf-8')
+
+
+def read_replacement_source(root: Path, selection: str) -> str:
+    """Snapshot the selected local file for comparison and backup only."""
+    return _bytes(_location(root, selection), replacing=True).decode('utf-8')
 
 
 def write_current(root: Path, selection: str, text: str, *,
@@ -79,8 +91,8 @@ def write_current(root: Path, selection: str, text: str, *,
     """
     path = _location(root, selection)
     staged = validated_text(text)
-    previous = _bytes(path)
-    if expected is not None and previous != validated_text(expected):
+    previous = _bytes(path, replacing=True)
+    if expected is not None and previous.decode('utf-8') != expected:
         raise PromptEditError('Prompt changed since it was opened')
     if not apply or previous == staged:
         return None
@@ -94,7 +106,7 @@ def write_current(root: Path, selection: str, text: str, *,
             os.fsync(stream.fileno())
         backup = create_backup(root, 'prompt', selection, previous, reason=reason)
         try:
-            if _bytes(path) != previous:
+            if _bytes(_location(root, selection), replacing=True) != previous:
                 raise PromptEditError('Prompt changed before saving')
             # Keep the temporary file owner-only throughout the write/backup.
             # Restore its original mode only immediately before replacement.

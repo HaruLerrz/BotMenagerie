@@ -42,6 +42,7 @@ VALIDATION_ZH = {
     'Link reading and JSON output cannot be combined': '讀取網址時請關閉 JSON 輸出。',
     'Ask separately about links, attachments, JSON, search and YouTube':
         '請將網址讀取與附件、JSON、強制搜尋或 YouTube 解讀分開提問。',
+    'Enter links separately with spaces between them': '無法確認網址邊界，請在連結之間加上空格，分開輸入。',
     'No public HTTPS links were found in the question': '問題中找不到可讀取的公開 HTTPS 網址。',
     'Fetched webpage text exceeds the configured request limit': '網頁摘錄超過本次內容上限，請減少網址或縮短問題。',
     'JSON output is disabled by the administrator': '管理員已停用 JSON 輸出。',

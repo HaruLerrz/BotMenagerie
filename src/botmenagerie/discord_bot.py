@@ -242,14 +242,27 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
         if not callable(find):
             field = 'get_thread' if scope.parent_channel_id is not None else 'get_channel'
             find = getattr(guild, field, None)
-        seen_actor = seen_channel = False
+        guild_lookup = getattr(bot, 'get_guild', None)
+        seen_actor = seen_channel = seen_guild = False
         seen_bot = getattr(guild, 'me', None) is not None
 
         def allowed_now(*, quote=False):
-            nonlocal seen_actor, seen_channel, seen_bot
+            nonlocal seen_actor, seen_channel, seen_bot, seen_guild
             try:
                 if guild is None or guild.id != scope.guild_id or getattr(guild, 'unavailable', False):
                     return False
+                # A retained Guild can still resolve channels after a removal.
+                # Bind to its identity once observed in the client's cache.
+                if callable(guild_lookup):
+                    live = guild_lookup(scope.guild_id)
+                    if live is None and seen_guild:
+                        return False
+                    if live is not None:
+                        if live is not guild:
+                            return False
+                        seen_guild = True
+                    if getattr(channel, 'guild', guild) is not guild or getattr(actor, 'guild', guild) is not guild:
+                        return False
                 current = lookup(scope.actor_id) if callable(lookup) else None
                 latest = find(scope.channel_id) if callable(find) else None
                 me = getattr(guild, 'me', None)

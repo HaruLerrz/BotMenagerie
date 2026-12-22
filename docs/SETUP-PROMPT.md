@@ -60,9 +60,21 @@ python -m botmenagerie.setup_wizard prompt-restore --backup prompt-backup-EXAMPL
 python -m botmenagerie.setup_wizard prompt-restore --backup prompt-backup-EXAMPLE.txt --apply
 ```
 
+Use a UTF-8 role file of at most 64 KiB, including any BOM. Supply text beyond whitespace and BOM characters. NUL is invalid. The same checks apply to preview, save and restore.
+
+If an older editor saved only a BOM and optional whitespace, keep the same file selected. Use **Restore Prompt**, press `p` then `r` in the terminal, or preview `prompt-restore --backup <name>` and add `--apply` after verifying the target. You can also supply a valid replacement to `prompt-edit`. The editor preserves the old bytes before replacing the file. The blank copy cannot be applied as a role. Run `check` after the repair.
+
+If `.save` fails validation in the terminal, press Enter to keep editing, `r` to start over or `q` to cancel. Only a validated draft reaches the confirmation step.
+
 Preview commands validate without writing. `--apply` saves a private backup under ignored `.env.private/prompt-backups/`, then atomically replaces the current selected Prompt; the restore command saves another backup before reverting. The editor refuses path traversal, symbolic links, invalid UTF-8, files larger than 64 KiB and conflicting external edits. Select the intended current Prompt file before loading it. Windows ACL handling should be validated in the actual environment.
 
 `prompt-draft --apply` saves an inactive local draft under `.env.private/`. Adding `--activate` selects the new file for the next start after configuration validation. To import existing role text, paste it into the editor or supply it on stdin to `prompt-edit` for the current target. To use a different existing file, set `PROMPT_FILE` to a safe profile-relative path, save the configuration and reopen the editor before writing. There is no native file picker. For Docker, check the [mount and UID requirements](DEPLOY.md) before use.
+
+角色檔須為 UTF-8，含 BOM 在內最多 64 KiB。請填入實際正文，只有空白或 BOM、含 NUL 的內容都無法預覽、儲存或還原。
+
+若舊版留下只有 BOM 和空白的角色檔，請維持同一個目標，在圖形介面選「回復 Prompt」，或在終端機依序輸入 `p`、`r`。也可先用 `prompt-restore --backup <檔名>` 核對來源，確認後加上 `--apply`，或用 `prompt-edit` 提供有效新文字。精靈會先保留原檔位元，空白副本不能再套用為角色。修復後請執行 `check`。
+
+終端機的 `.save` 驗證失敗時，按 Enter 可保留草稿繼續編輯，輸入 `r` 可重新輸入，`q` 可取消。通過驗證後才會詢問是否寫入。
 
 角色檔可貼入文字、由標準輸入匯入，或在 `PROMPT_FILE` 填入設定目錄下已存在的相對路徑。變更選用檔案時先儲存設定，再重新開啟編輯器核對目標。精靈沒有原生檔案挑選視窗。
 
@@ -111,9 +123,9 @@ python -m botmenagerie.setup_wizard config-restore --backup .env.setup-backup-EX
 python -m botmenagerie.setup_wizard prompt-generate < guided-fields.json
 ```
 
-`config-import` reads an object of known keys and string values, validates the full resulting configuration and previews by default. Omit keys to leave them unchanged. `config-export` masks configured credentials as `[set]` and empty ones as empty strings. It still includes other local settings. **Do not feed that export back unchanged.** Remove both `DISCORD_TOKEN` and `API_KEY` to retain local credentials. The editor rejects `[set]` as a credential in preview and apply. Empty strings can clear optional keys. Keep input, output and backups private.
+`config-import` reads an object of known keys and string values, validates the full resulting configuration and previews by default. Omit keys to leave them unchanged. `config-export` masks configured credentials as `[set]` and empty ones as empty strings. It still includes other local settings. **Import only the keys you intend to change.** To set concurrency alone, use `{"MAX_CONCURRENT":"4"}` as the entire input. Even after removing `DISCORD_TOKEN` and `API_KEY`, importing the rest of an export may write defaults for settings that were absent. The editor rejects `[set]` as a credential in preview and apply. Empty strings can clear optional keys. Keep input, output and backups private.
 
-`config-export` 會遮住憑證，其他欄位仍可能含有識別資訊。匯入時若要保留原金鑰與權杖，請從輸入 JSON 省略兩個機密欄位。新版會在寫入前拒絕把 `[set]` 存為憑證。請用本機備份回復完整設定。
+`config-export` 會遮住憑證，其他欄位仍可能含有識別資訊。只改同時處理數時，整份輸入只需 `{"MAX_CONCURRENT":"4"}`。即使刪除兩個憑證欄位，匯入整份清單也可能將原先缺少的設定寫成預設值。省略欄位會保留原狀，明示空字串會依欄位規則清空或拒絕。精靈會拒絕把 `[set]` 存為憑證。請用本機備份回復完整設定。
 
 備份清單由 GUI、TUI、CLI 共用：預設顯示**目前目標、已核實來源的最新 5 筆**，由新到舊排列；「顯示全部」／`--all` 才包含更舊的備份、其他 Prompt 來源與舊版匿名備份，沒有自動刪除或保留期限。`config-backups` 維持每行一個檔名；加 `--details` 取得與 `prompt-backups` 相同的逐行 JSON metadata。新備份記錄程式當下的 UTC 時鐘、相對目標、儲存前／回復前原因、大小與整份檔案 SHA-256。此時間是本機程式記錄，並非檔案系統建立時間，metadata 也不是可直接當作設定匯入的內容。
 

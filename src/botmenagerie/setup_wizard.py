@@ -19,7 +19,8 @@ from .setup_i18n import GUILD_REPAIR
 from .setup_state import ROUTES, describe, validation_error
 from .setup_persona import draft_persona, effective_prompt, official_name
 from .setup_guilds import GuildEditError, read_registry, unique_fields, update_registry
-from .setup_prompt import PromptEditError, read_current, write_current, restore_current
+from .setup_prompt import (PromptEditError, read_current, read_replacement_source,
+                           write_current, restore_current, validated_text)
 from .setup_backups import BackupError, list_backups, read_backup_preview, read_verified_backup
 
 
@@ -48,6 +49,13 @@ def mena_profile():
         TextNormalizer(Config.from_env(values, root=root))
     return Profile(template_bytes(), validate, frozenset({'API_KEY', 'DISCORD_TOKEN'}),
                    guild_validator=parse_guilds, provider_options=tuple(SUPPORTED), mena_defaults=True)
+
+
+def _draft_bytes(text):
+    try:
+        return validated_text(text)
+    except PromptEditError as exc:
+        raise SetupError(str(exc)) from None
 
 
 class Session:
@@ -161,9 +169,10 @@ class Session:
                                  for label, keys in changes.items())
                 diff += '\nAll values are masked, including unknown custom settings.'
             else:
-                current = read_current(self.root, target).encode('utf-8')
+                current = read_replacement_source(self.root, target).encode('utf-8')
                 old_text, new_text = current.decode('utf-8'), payload.decode('utf-8')
                 changes = {}
+                validated_text(new_text)
                 old_lines, new_lines = old_text.splitlines(), new_text.splitlines()
                 diff = '\n'.join(difflib.unified_diff(old_lines, new_lines,
                     fromfile='current/'+target, tofile='backup/'+target, lineterm=''))
@@ -238,16 +247,22 @@ class Session:
             raise FieldError('PROMPT_FILE', ('請指定角色檔。', 'Select a role file.'))
         return selected or self.profile.prompt_default
 
-    def read_prompt(self):
+    def editor_text(self):
+        """Never treat a saved blank BOM as an editable or runnable role."""
+        source = self._prompt_snapshot or ''
+        return source if source.replace('\ufeff', '').strip() else ''
+
+    def read_prompt(self, *, for_edit=False):
         selection = self.selected_prompt()
         try:
-            value = read_current(self.root, selection)
+            reader = read_replacement_source if for_edit else read_current
+            value = reader(self.root, selection)
         except PromptEditError as exc:
             raise SetupError(str(exc)) from None
         self._prompt_snapshot = value
         self._prompt_selection = selection
         self._needs_prompt_reload = False
-        return value
+        return self.editor_text() if for_edit else value
 
     def discard_prompt_snapshot(self):
         """Invalidated editor state must be reloaded before it can be written."""
@@ -265,15 +280,21 @@ class Session:
                 raise SetupError('Save .env Prompt selection and reload before writing it')
         return selected
 
+    def _replacement_snapshot(self, selection):
+        # Pin the source across the confirmation step, even when no usable
+        # role could be loaded into the editor.
+        if self._prompt_snapshot is None:
+            self._prompt_snapshot = read_replacement_source(self.root, selection)
+            self._prompt_selection = selection
+        return self._prompt_snapshot
+
     def save_prompt(self, text, *, apply=False):
         selection = self._writable_prompt()
         if self._prompt_selection is not None and self._prompt_selection != selection:
             raise SetupError('Prompt selection changed; reload it before saving')
-        if self._prompt_snapshot is None:
-            self.read_prompt()
         try:
             backup = write_current(self.root, selection, text,
-                                   expected=self._prompt_snapshot, apply=apply)
+                                   expected=self._replacement_snapshot(selection), apply=apply)
         except PromptEditError as exc:
             raise SetupError(str(exc)) from None
         if apply:
@@ -285,15 +306,18 @@ class Session:
         selection = self._writable_prompt()
         if self._prompt_selection is not None and self._prompt_selection != selection:
             raise SetupError('Prompt selection changed; reload it before restoring')
-        if self._prompt_snapshot is None:
-            self.read_prompt()
         try:
+            original = self._replacement_snapshot(selection)
             payload = read_verified_backup(self.root, 'prompt', selection, backup_name)
-            review = self._check_backup_review('prompt', backup_name, selection, payload,
-                                               read_current(self.root, selection).encode('utf-8'))
+            current = read_replacement_source(self.root, selection).encode('utf-8')
+            self._check_backup_review('prompt', backup_name, selection, payload, current)
+            digest = hashlib.sha256(payload).hexdigest()
             backup = restore_current(self.root, selection, backup_name,
-                                     expected=self._prompt_snapshot, apply=apply,
-                                     expected_backup_sha256=review['backup_sha256'] if review else None)
+                                     expected=original, apply=apply, expected_backup_sha256=digest)
+            if not apply:
+                self._backup_reviews[('prompt', backup_name)] = {
+                    'target': selection, 'current_sha256': hashlib.sha256(current).hexdigest(),
+                    'backup_sha256': digest}
         except (PromptEditError, BackupError) as exc:
             raise SetupError(str(exc)) from None
         if apply:
@@ -303,9 +327,7 @@ class Session:
     def export_prompt(self, text):
         # A new file only; never replace a tracked or existing prompt. Both
         # repositories must ignore .env.* in Git and Docker.
-        payload = text.encode("utf-8")
-        if not text.strip() or b"\x00" in payload or len(payload) > 65536:
-            raise SetupError("Invalid or oversized prompt")
+        payload = _draft_bytes(text)
         directory = self.root / ".env.private"
         if self.root.is_symlink():
             raise SetupError("Expected regular profile directory")
@@ -347,8 +369,9 @@ class Session:
                 original = read_registry(values.get('GUILDS_JSON') or '[]', self.profile.guild_validator)
                 if not original or not entries:
                     raise FieldError('GUILDS_JSON', (
-                        '另有分列路由。請先核對 migrate-guilds，避免覆蓋或重新啟用。',
-                        'Check migrate-guilds before replacing or reactivating separate routes.'))
+                        '另有分列路由。請先在設定目錄執行 botmenagerie migrate-guilds 預覽並核對權限。',
+                        'Separate routes exist. Run botmenagerie migrate-guilds in the profile directory '
+                        'to preview and verify access first.'))
             return entries
         except GuildEditError:
             raise FieldError('GUILDS_JSON', GUILD_REPAIR) from None
@@ -515,7 +538,9 @@ def terminal_restore(session, kind):
             return
         restore = session.restore_configuration if kind == 'env' else session.restore_prompt
         restore(selected, apply=False)
-        if input(f'Restore OVER {preview["target"]}? Current version will be backed up for undo. [y/N] ').strip().lower() == 'y':
+        question = (f'Restore OVER {preview["target"]}? The current file will be backed up first. '
+                    'Only valid backups can undo a restore. [y/N] ')
+        if input(question).strip().lower() == 'y':
             result = restore(selected, apply=True)
             print('Restored; previous version backed up:', result.name if result else '(unchanged)')
         return
@@ -555,15 +580,17 @@ def terminal(session):
             elif action == 'r':
                 terminal_provider(session)
             elif action == 'p':
-                current = session.read_prompt()
                 mode = input('Current Prompt: v = preview locally; e = edit full text; g = guided draft; r = backups/restore; q = cancel: ').strip().lower()
                 if mode == 'q':
                     continue
-                if mode == 'v':
-                    print(session.preview_prompt(current))
-                    continue
                 if mode == 'r':
                     terminal_restore(session, 'prompt')
+                    continue
+                current = session.read_prompt(for_edit=mode in ('e', 'g'))
+                if not current:
+                    print('This file has no role text. Enter a valid replacement or cancel.')
+                if mode == 'v':
+                    print(session.preview_prompt(current))
                     continue
                 if mode == 'g':
                     fields = {k: input(k + ': ') for k in ('role', 'tasks', 'tone', 'rules', 'language')}
@@ -582,7 +609,16 @@ def terminal(session):
                         break
                     if line == '.save':
                         final_text = '\n'.join(edited) if edited else original
-                        session.save_prompt(final_text, apply=False)
+                        try:
+                            session.save_prompt(final_text, apply=False)
+                        except SetupError as exc:
+                            print(str(exc))
+                            choice = input('Enter = keep editing, r = replace text, q = cancel: ').strip().lower()
+                            if choice in ('q', '.cancel'):
+                                break
+                            if choice == 'r':
+                                edited.clear()
+                            continue
                         if input('Back up and replace current Prompt file? [y/N] ').strip().lower() == 'y':
                             backup = session.save_prompt(final_text, apply=True)
                             print('Current Prompt saved; backup:', backup or '(unchanged)')
@@ -1000,16 +1036,14 @@ def desktop_guilds(session, root, variable, status, locale=None):
 
 def desktop(session):
     from .setup_i18n import LANGUAGES, text, section, field_help, error_message
+    locale = 'en' if session.value('UI_LOCALE').strip().lower() == 'en' else 'zh-TW'
+    t = lambda key, **v: text(key, locale, **v)
     try:
         import tkinter as tk
         from tkinter import ttk
         root = tk.Tk()
-    except (ImportError, RuntimeError):
-        raise SetupError('Desktop UI unavailable. Run python -m botmenagerie.setup_wizard tui') from None
     except Exception:
-        raise SetupError('Unable to open desktop UI. Run python -m botmenagerie.setup_wizard tui') from None
-    locale = 'en' if session.value('UI_LOCALE').strip().lower() == 'en' else 'zh-TW'
-    t = lambda key, **v: text(key, locale, **v)
+        raise SetupError(t('no_desktop')) from None
     root.geometry('780x660')
     root.minsize(440, 360)
     bindings = []
@@ -1139,7 +1173,7 @@ def desktop(session):
             if session.changes[key] == session.initial_value(key):
                 del session.changes[key]
     def prompt_dirty():
-        return editor.get('1.0', 'end-1c') != (session._prompt_snapshot or '')
+        return editor.get('1.0', 'end-1c') != session.editor_text()
     def confirm(key, **values):
         return _gui_confirm(root, t('confirm'), t(key, **values), locale)
     def focus_field(key):
@@ -1492,7 +1526,8 @@ def main(argv=None, *, profile=None):
             result = session.restore_prompt(args.backup, apply=args.apply)
             if args.apply:
                 print('Current Prompt restored; previous version backup:', result or '(unchanged)')
-                print('Overwritten target:', session.selected_prompt(), '; previous version remains available for undo')
+                print('Overwritten target:', session.selected_prompt())
+                print('Only valid backups can undo a restore.')
             else:
                 print('Restore validated; no file changed; use --apply')
         elif args.action == 'prompt-draft':
@@ -1506,8 +1541,7 @@ def main(argv=None, *, profile=None):
                 else:
                     print('Local role draft saved:', session.export_prompt(text), '(not selected)')
             else:
-                if not text.strip() or len(text.encode('utf-8')) > 65536 or '\x00' in text:
-                    raise SetupError('Invalid or oversized prompt')
+                _draft_bytes(text)
                 print('Prompt draft valid; use --apply to save')
         elif args.action == 'init':
             if session.original is not None:

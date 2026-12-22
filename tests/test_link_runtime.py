@@ -192,7 +192,13 @@ async def test_mask_prior_links_without_rewriting_history_and_keep_status_on_ove
         assert history == []
         assert 'secret' in rt.history.get(key)[0].content
         rt.cfg = replace(rt.cfg, combined_max_chars=120)
+        with pytest.raises(RequestError):
+            await rt.ask(**ASK)
+        assert fetch.await_count == 1 and rt.quota.counts(303) == (1, 1)
+        # A different limit fits the fixed prompt but not the returned article.
+        rt.cfg = replace(rt.cfg, combined_max_chars=len(rt.provider.calls[0][2]) - 1)
         answer = await rt.ask(**ASK)
+        assert fetch.await_count == 2 and rt.quota.counts(303) == (2, 2)
         assert '取得網頁靜態文字' in answer.text and '超過' in answer.text
         assert len(rt.provider.calls) == 1 and len(rt.history.get(key)) == 2
     finally:

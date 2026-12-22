@@ -1,4 +1,6 @@
 """A request known to be oversized locally must not consume anyone's allowance."""
+import json
+from dataclasses import replace
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch
 
@@ -8,11 +10,11 @@ import pytest
 from botmenagerie import runtime
 from botmenagerie.assets import InputFile
 from botmenagerie.discord_bot import build_client
-from botmenagerie.providers import ProviderError
+from botmenagerie.providers import InputLimitError, ProviderError
 from botmenagerie.public_links import LinkResult
 from botmenagerie.runtime import BusyError, RequestError
 from botmenagerie.ui import validation_text
-from link_fixtures import USER
+from link_fixtures import USER, answer, direct_answer, make_service
 from test_parity import call, sse
 from test_search_modes import service
 from test_slash_visibility import group, interaction
@@ -78,6 +80,14 @@ async def test_unified_exact_serialized_limit(config_factory, as_json):
 
     def pair(n):
         return (InputFile('1.csv', b'"' * n + PLAIN[n:]), InputFile('2.csv', PLAIN))
+
+    below, sent = service(config_factory, **changes)
+    try:
+        await below.ask(**USER, **options, files=pair(gap - 1))
+        check_counts(below, sent, 1, 1)
+        assert len(sent[0][1]['promptObject']['prompt']) == 99_999
+    finally:
+        await below.close()
 
     rt, calls = service(config_factory, **changes)
     try:
@@ -184,5 +194,263 @@ async def test_late_search_escalation_is_already_a_model_call(config_factory):
             await rt.ask(**USER, question='read', files=files(CSV))
         check_counts(rt, calls, 1, 1)
         assert calls[0][0] == 'completions' and not rt.history.items
+    finally:
+        await rt.close()
+
+
+def sent_context(call):
+    route, payload = call
+    if route == 'completions':
+        return sum(len(m['content'] or '') for m in payload['messages'])
+    assert route == 'chat-with-ai'
+    prompt = payload['promptObject']['prompt']
+    start = prompt.index('[{"role":')
+    # Raw conversation text plus all route instructions. JSON escaping is
+    # independently bounded by the serialized prompt limit.
+    return start + sum(len(m['content']) for m in json.loads(prompt[start:]))
+
+
+@pytest.mark.parametrize('web', ['off', 'on'])
+@pytest.mark.parametrize('as_json', [False, True])
+async def test_context_includes_final_instructions(config_factory, web, as_json):
+    options = dict(question='summarize', web=web, json_output=as_json, files=files(PLAIN),
+                   quoted_context='{"author":"self","text":"example"}')
+
+    def create(size):
+        return service(config_factory, system_prompt='P' * size, cooldown_seconds=60,
+                       text='{"ok":true}', stream=[answer('{"ok":true}')])
+
+    probe, sent = create(128)
+    try:
+        await probe.ask(**USER, **options)
+        assert probe.cfg.context_max_chars == 90_000
+        size = 128 + 90_000 - sent_context(sent[0])
+        assert 0 < size < 65536
+    finally:
+        await probe.close()
+
+    for delta in (-1, 0, 1):
+        rt, calls = create(size + delta)
+        try:
+            if delta > 0:
+                with patch.object(rt.quota, 'reserve', wraps=rt.quota.reserve) as reserve:
+                    with pytest.raises(RequestError, match='context limit'):
+                        await rt.ask(**USER, **options)
+                    reserve.assert_not_called()
+                check_counts(rt, calls, 0, 0)
+                assert not rt.history.items and not rt.provider._times
+                await rt.ask(**USER, question='ok', web=web)
+            else:
+                await rt.ask(**USER, **options)
+                assert sent_context(calls[0]) == 90_000 + delta
+            check_counts(rt, calls, 1, 1)
+        finally:
+            await rt.close()
+
+    for delta in (0, 1):
+        rt, calls = create(size - 100)
+        try:
+            rt.history.add(KEY, 'p' * (95 + delta), 'prior')
+            await rt.ask(**USER, **options)
+            check_counts(rt, calls, 1, 1)
+            assert sent_context(calls[0]) == (89_900 if delta else 90_000)
+            assert ('prior' in str(calls[0])) == (not delta)
+        finally:
+            await rt.close()
+
+
+@pytest.mark.parametrize('tools', [True, False])
+async def test_interactive_envelope(config_factory, tools):
+    options = dict(question='read', web='auto' if tools else 'off', json_output=True)
+
+    def create():
+        return service(config_factory, stream=[answer('{"ok":true}')], local_tools_enabled=tools)
+
+    probe, sent = create()
+    try:
+        await probe.ask(**USER, **options, files=files(PLAIN))
+        gap = 200_000 - len(json.dumps(sent[0][1], ensure_ascii=False))
+        assert 0 < gap < len(PLAIN) * 4
+    finally:
+        await probe.close()
+
+    def pair(n):
+        # Equal raw length. A control character expands by five, a quote by one.
+        controls, quotes = divmod(n, 5)
+        data = b'\x01' * controls + b'"' * quotes + PLAIN[controls + quotes:]
+        return InputFile('1.csv', data), InputFile('2.csv', PLAIN)
+
+    for delta in (-1, 0):
+        rt, calls = create()
+        try:
+            if delta == 0:
+                await expect_local_refusal(rt, calls, **options, files=pair(gap + 1))
+            await rt.ask(**USER, **options, files=pair(gap + delta))
+            check_counts(rt, calls, 1, 1)
+            route, payload = calls[0]
+            assert route == 'completions'
+            assert len(json.dumps(payload, ensure_ascii=False)) == 200_000 + delta
+            if tools:
+                assert 'web_search' in [t['function']['name'] for t in payload['tools']]
+                assert payload['parallel_tool_calls'] is False
+            else:
+                assert payload['response_format'] == {'type': 'json_object'}
+        finally:
+            await rt.close()
+
+
+@pytest.mark.parametrize('field', ['combined_max_chars', 'context_max_chars'])
+async def test_selection_limits(config_factory, monkeypatch, field):
+    reader = AsyncMock()
+    monkeypatch.setattr(runtime, 'read_public_links', reader)
+    question = 'read https://example.org/ ' + '"' * 1300
+    options = dict(question=question, auto_links=True)
+
+    def create(**limits):
+        return service(config_factory, model='qwen3.7-flash', url_read_enabled=True,
+                       system_prompt='example', question_max_chars=len(question),
+                       stream=[answer()], **limits)
+
+    def measure(payload):
+        messages = payload['messages']
+        assert payload['tools'][0]['function']['name'] == 'read_public_links'
+        assert payload['parallel_tool_calls'] is False
+        assert len(json.dumps(payload, ensure_ascii=False)) < 100_000
+        if field == 'combined_max_chars':
+            return len(messages[1]['content'])
+        return len(json.dumps(messages, ensure_ascii=False))
+
+    probe, sent = create()
+    try:
+        await probe.ask(**USER, **options)
+        bound = measure(sent[0][1])
+    finally:
+        await probe.close()
+    for delta in (-1, 0, 1):
+        limits = dict(combined_max_chars=3000)
+        limits[field] = bound - delta
+        rt, calls = create(**limits)
+        try:
+            assert len(question) <= rt.cfg.combined_max_chars <= rt.cfg.context_max_chars
+            if delta > 0:
+                await expect_local_refusal(rt, calls, **options)
+                await rt.ask(**USER, question='read https://example.org/', auto_links=True)
+            else:
+                await rt.ask(**USER, **options)
+                assert measure(calls[0][1]) == bound
+            check_counts(rt, calls, 1, 1)
+            reader.assert_not_called()
+        finally:
+            await rt.close()
+
+
+@pytest.mark.parametrize('followup', ['search', 'tool', 'repair'])
+async def test_late_context_is_checked_without_refunding_the_first_call(config_factory, followup):
+    options = dict(question='ask', web='auto', files=files(PLAIN), json_output=followup == 'repair')
+
+    def create(size):
+        if followup == 'search':
+            stream = [sse([call('web_search')])]
+        elif followup == 'tool':
+            stream = [sse([call('calculator', '{"expression":"3+4"}')]), answer()]
+        else:
+            stream = [answer('x' * 500), answer('{"ok":true}')]
+        return service(config_factory, stream=stream, local_tools_enabled=True, system_prompt='P' * size)
+
+    probe, sent = create(128)
+    try:
+        await probe.ask(**USER, **options)
+        assert sent_context(sent[1]) > sent_context(sent[0])
+        size = 128 + 90_000 - sent_context(sent[1])
+    finally:
+        await probe.close()
+    for delta in (-1, 0, 1):
+        rt, calls = create(size + delta)
+        try:
+            if delta > 0:
+                with pytest.raises(InputLimitError):
+                    await rt.ask(**USER, **options)
+                check_counts(rt, calls, 1, 1)
+                assert not rt.history.items
+            else:
+                await rt.ask(**USER, **options)
+                check_counts(rt, calls, 1, 2)
+                assert sent_context(calls[1]) == 90_000 + delta
+        finally:
+            await rt.close()
+
+    if followup != 'repair':  # JSON repair never includes conversation history.
+        rt, calls = create(size - 100)
+        try:
+            rt.history.add(KEY, 'x' * 96, 'prior')
+            await rt.ask(**USER, **options)
+            check_counts(rt, calls, 1, 2)
+            assert 'prior' in str(calls[0]) and 'prior' not in str(calls[1])
+            assert sent_context(calls[1]) == 89_900
+        finally:
+            await rt.close()
+
+
+@pytest.mark.parametrize('n,combined,context', [
+    (210, 240, 90000), (5970, 6000, 90000), (210, 400, 90000),
+    (210, 1024, 1100), (210, 512, 795), (210, 512, 784),
+])
+async def test_explicit_read_includes_static_cost_before_reservation(
+        config_factory, monkeypatch, n, combined, context):
+    rt, calls = make_service(config_factory, answer('Not selected'), system_prompt='P' * 167,
+                             question_max_chars=combined, combined_max_chars=combined,
+                             context_max_chars=context, cooldown_seconds=60,
+                             user_daily_limit=1, group_daily_limit=1)
+    reader = AsyncMock(return_value=(LinkResult('example.org', 'html', 'Hello'),))
+    monkeypatch.setattr(runtime, 'read_public_links', reader)
+    try:
+        await expect_local_refusal(rt, calls, question='read ' + 'x' * n + ' https://example.org/',
+                                   read_links=True)
+        reader.assert_not_called()
+        assert not rt.history.items
+        # The selector has its own budget. With the same limits, the next
+        # request can still use it and the full daily allowance.
+        await rt.ask(**USER, question='check https://example.org/', auto_links=True)
+        reader.assert_not_called()
+        check_counts(rt, calls, 1, 1)
+        assert calls[0]['tools'][0]['function']['name'] == 'read_public_links'
+    finally:
+        await rt.close()
+
+
+@pytest.mark.parametrize('field', ['combined_max_chars', 'context_max_chars'])
+@pytest.mark.parametrize('delta', [-1, 0, 1])
+@pytest.mark.parametrize('stage', ['fixed', 'body'])
+async def test_explicit_read_boundaries(config_factory, monkeypatch, field, delta, stage):
+    question = 'read ' + 'x' * 210 + ' https://example.org/'
+    results = (LinkResult('example.org', 'html', 'Hello'),)
+    reader = AsyncMock(return_value=results)
+    monkeypatch.setattr(runtime, 'read_public_links', reader)
+    rt, calls = make_service(config_factory, direct_answer, system_prompt='P' * 167,
+                             question_max_chars=len(question), combined_max_chars=1024,
+                             cooldown_seconds=60, user_daily_limit=1, group_daily_limit=1)
+    try:
+        # Independent wire shape: no assumed status, host, facts or body before fetch.
+        system = rt.cfg.system_prompt + runtime.capability_context(
+            rt.cfg, rt.features, advanced=False, use_web=False, remote_count=0,
+            local_text='', auto_tool=False, json_output=False, read_links=True)
+        masked = runtime.link_candidates(question, '', 1)[2]
+        pages = results if stage == 'body' else ()
+        prompt = masked + '\n\nExplicitly requested webpage extracts:\n' + runtime.link_report(pages)[0]
+        facts = runtime.retrieval_facts(pages, (1,) if pages else ())
+        instructions = runtime.LinkReading(facts, '').instructions(system)
+        size = len(prompt) + (len(instructions) if field == 'context_max_chars' else 0)
+        rt.cfg = replace(rt.cfg, **{field: size + delta})
+        if stage == 'fixed' and delta < 0:
+            await expect_local_refusal(rt, calls, question=question, read_links=True)
+            reader.assert_not_called()
+        else:
+            await rt.ask(**USER, question=question, read_links=True)
+            reader.assert_awaited_once_with(('https://example.org/',))
+            sent = stage == 'body' and delta >= 0
+            check_counts(rt, calls, 1, int(sent))
+            if sent:
+                assert [item['content'] for item in calls[0]['messages']] == [instructions, prompt]
+        assert not rt.history.items
     finally:
         await rt.close()

@@ -198,7 +198,14 @@ def _media_instruction(system: str) -> str:
                      'Answer the user question, and do not claim that live web search was performed.')
 
 
+def _context_instructions(system, *, advanced, web, files, json_output):
+    """Raw system text used by standard text and native media adapters."""
+    return _json_instruction(_media_instruction(system) if advanced else system, json_output)
+
+
 class HttpAdapter:
+    context_instructions = staticmethod(_context_instructions)
+
     def __init__(self, client: httpx.AsyncClient | None = None):
         self.client = client or httpx.AsyncClient(timeout=httpx.Timeout(65.0, connect=8.0), follow_redirects=False)
 
@@ -390,6 +397,7 @@ class GeminiAPI(HttpAdapter):
 
 
 class BedrockConverse:
+    context_instructions = staticmethod(_context_instructions)
     capabilities = Capabilities()
 
     def __init__(self, config: Config, *, client=None):

@@ -4,7 +4,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import re
 import sqlite3
 import time
 from collections import OrderedDict
@@ -17,8 +16,8 @@ from .config import Config
 from .providers import InputLimitError, LinkReading, Message, Provider, ProviderError, Reply
 from .assets import InputFile, prepare_files, AttachmentError
 from .web_evidence import web_requested, FRESH, YOUTUBE
-from .public_links import (link_candidates, link_report, link_status_summary,
-                           read_public_links, redact_links, retrieval_facts, url_spans)
+from .public_links import (LinkSafetyError, link_candidates, link_report, link_status_summary,
+                           quoted_link_prefix, read_public_links, redact_links, retrieval_facts, url_spans)
 from .request_safety import AccessRevoked, check_access, request_access
 from .routing import ChannelScope, authorized
 from .output import TextNormalizer
@@ -114,21 +113,24 @@ class RequestError(Exception):
     pass
 
 
+_FORMATTED_LIMIT = ("Request too long after formatting. Shorten the question or attachments, "
+                    "or reset the conversation and try again.")
+
+
 def _preflight(validate, *args, **kwargs):
     """Optional synchronous adapter checks, before any reservation or request."""
     if callable(validate):
         try:
             validate(*args, **kwargs)
         except InputLimitError:
-            raise RequestError("Request too long after formatting. Shorten the question or attachments, "
-                               "or reset the conversation and try again.") from None
+            raise RequestError(_FORMATTED_LIMIT) from None
 
 
 _LINK_CONFLICT = "Ask separately about links, attachments, JSON, search and YouTube"
 
 
 def _has_video(text: str) -> bool:
-    return any(YOUTUBE.match(url) for _, _, url in url_spans(text))
+    return any(YOUTUBE.match(url) for _, _, url in url_spans(text, reading=False))
 
 
 def _link_inputs(question: str, quote: str | None, limit: int, *, explicit: bool, youtube: bool):
@@ -146,14 +148,17 @@ def _link_inputs(question: str, quote: str | None, limit: int, *, explicit: bool
             quoted_text = data['text']
             if data.get('truncated'):
                 # Never request a path that may have been cut off by quote_payload.
-                quoted_text = re.sub(r'\S+\Z', '', quoted_text)
+                quoted_text = quoted_link_prefix(quoted_text)
 
     # Only the current question can activate video. Check all eligible literals
     # before the page limit can hide a mixed request in either order.
-    if youtube or _has_video(quoted_text):
-        if (youtube and not explicit
-                and all(YOUTUBE.match(url) for text in (question, quoted_text)
-                        for _, _, url in url_spans(text))):
+    try:
+        videos = [bool(YOUTUBE.match(url)) for value in (question, quoted_text)
+                  for _, _, url in url_spans(value)]
+    except LinkSafetyError:
+        raise RequestError("Enter links separately with spaces between them") from None
+    if any(videos):
+        if youtube and not explicit and all(videos):
             return None
         raise RequestError(_LINK_CONFLICT)
     inputs = link_candidates(question, quoted_text, limit)
@@ -265,6 +270,19 @@ class Runtime:
             raise BusyError("Wait for the current answer before resetting context.")
         self.history.reset(guild_id, channel_id, user_id)
 
+    def _explicit_link_request(self, system, masked, reading=None):
+        """Use the same prompt for admission and dispatch, without guessing page sizes."""
+        pending = reading is None
+        if pending:
+            reading = LinkReading('', link_report(())[0])
+        prompt = masked + '\n\nExplicitly requested webpage extracts:\n' + reading.report
+        instructions = reading.instructions(system)
+        if (len(prompt) > self.cfg.combined_max_chars
+                or len(instructions) + len(prompt) > self.cfg.context_max_chars):
+            raise RequestError(_FORMATTED_LIMIT if pending else
+                               'Fetched webpage text exceeds the configured request limit')
+        return instructions, prompt
+
     async def _answer_links(self, candidates, *, explicit, system):
         """Only this function can map a provider's selection back to literal URLs."""
         targets, sources, masked = candidates
@@ -303,7 +321,7 @@ class Runtime:
                               '如需閱讀完整文件，請另附可分享的 PDF。')
                 return None
             reading = LinkReading(retrieval_facts(results, indices), report)
-            if (len(masked) + len(report) > self.cfg.combined_max_chars
+            if not explicit and (len(masked) + len(report) > self.cfg.combined_max_chars
                     or len(reading.instructions(system)) + len(masked) + len(report) > self.cfg.context_max_chars):
                 raise RequestError('Fetched webpage text exceeds the configured request limit')
             return reading
@@ -314,11 +332,7 @@ class Runtime:
                 reading = await fetch(tuple(range(1, len(targets) + 1)))
                 if reading is None:
                     return Reply(status + '\n' + no_body)
-                prompt = masked + '\n\nExplicitly requested webpage extracts:\n' + reading.report
-                instructions = reading.instructions(system)
-                if (len(prompt) > self.cfg.combined_max_chars
-                        or len(instructions) + len(prompt) > self.cfg.context_max_chars):
-                    raise RequestError('Fetched webpage text exceeds the configured request limit')
+                instructions, prompt = self._explicit_link_request(system, masked, reading)
                 check_access()
                 answer = await self.provider.complete(instructions, [], prompt, json_output=False)
             else:
@@ -489,8 +503,17 @@ class Runtime:
                 if not candidates and not use_advanced and (web == "off" or (not auto_tool and FRESH.search(question))):
                     system += ("\nNo live search is available for this request. "
                                "Do not claim to have checked current information or cite invented sources.")
-                # Count the persona and actual capability context in the request budget as well.
-                if len(system) + len(combined) > self.cfg.context_max_chars:
+                # Count the final instructions before trimming whole turns. Adapters
+                # still check the encoded payload separately after this raw text limit.
+                instructions = system
+                format_system = getattr(self.provider, 'context_instructions', None)
+                if candidates and read_links:
+                    instructions, combined = self._explicit_link_request(system, combined)
+                elif not candidates and callable(format_system):
+                    instructions = format_system(system, advanced=use_advanced, web=use_web,
+                                                 files=prepared.remote, json_output=json_output)
+                current_chars = len(instructions) + len(combined)
+                if current_chars > self.cfg.context_max_chars:
                     raise RequestError("System prompt and current question exceed context limit")
 
                 if candidates and not read_links and not features.auto_links:
@@ -500,7 +523,7 @@ class Runtime:
                                     '本次未讀取網址。此設定無法自動選擇網址，請在 `ask` 勾選 `read_links`。'))
                 # Validate the actual first round, including escaping and retained
                 # history. Later tool results or page bodies are not yet known.
-                while context and len(system) + len(combined) + sum(len(m.content) for m in context) > self.cfg.context_max_chars:
+                while context and current_chars + sum(len(m.content) for m in context) > self.cfg.context_max_chars:
                     context = context[2:]
                 if use_advanced:
                     _preflight(getattr(self.provider, 'preflight_advanced', None), system, context, combined,

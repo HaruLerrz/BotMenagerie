@@ -209,3 +209,62 @@ def test_bad_registry_can_be_recovered_without_clearing_it(tmp_path, monkeypatch
         check_clean_close(root)
 
     run_ui(monkeypatch, session, exercise, capsys)
+
+
+@pytest.mark.parametrize('locale', ['zh-TW', 'en'])
+def test_invalid_role_keeps_editor_and_original(tmp_path, monkeypatch, capsys, locale):
+    session = setup(tmp_path, document(locale), document(locale))
+    path = tmp_path / 'persona.txt'
+
+    def exercise(root, widgets, control, button, language, status):
+        import tkinter as tk
+        editor = next(w for w in widgets if isinstance(w, tk.Text))
+        invalid = '\ufeff \n'
+        editor.delete('1.0', 'end')
+        editor.insert('1.0', invalid)
+        with patch.object(wizard, '_gui_confirm', return_value=False) as confirm:
+            for key in ('preview', 'save_prompt', 'export'):
+                button(key, locale).invoke()
+                root.update()
+                assert '64 KiB' in status()
+                assert editor.get('1.0', 'end-1c') == invalid
+                assert path.read_bytes() == b'Current role'
+                assert not session.backup_records('prompt')
+            confirm.assert_not_called()
+        editor.delete('1.0', 'end')
+        corrected = session.draft(role='Helper')
+        editor.insert('1.0', corrected)
+        with patch.object(wizard, '_gui_confirm', return_value=True) as confirm:
+            button('save_prompt', locale).invoke()
+            confirm.assert_called_once()
+        assert path.read_bytes() == corrected.encode()
+        assert len(session.backup_records('prompt')) == 1
+        check_clean_close(root)
+
+    run_ui(monkeypatch, session, exercise, capsys)
+
+
+@pytest.mark.parametrize('locale', ['en', 'zh-TW'])
+def test_native_restore_of_verified_role_over_bom_only_file(tmp_path, monkeypatch, capsys, locale):
+    tk = pytest.importorskip('tkinter')
+
+    session = setup(tmp_path, document(locale), document(locale))
+    target = tmp_path / 'persona.txt'
+    original = target.read_bytes()
+    create_backup(tmp_path, 'prompt', target.name, original)
+    target.write_bytes(b'\xef\xbb\xbf \r\n')
+
+    def exercise(root, widgets, control, button, language, status):
+        editor = next(w for w in widgets if isinstance(w, tk.Text))
+        assert not editor.get('1.0', 'end-1c')
+        seen = accept_modals(monkeypatch, locale)
+        button('restore_prompt', locale).invoke()
+        root.update()
+        assert seen == ['review', 'confirm']
+        assert target.read_bytes() == original
+        assert editor.get('1.0', 'end-1c') == original.decode()
+        assert session.read_prompt() == original.decode()
+        session.validate()
+        check_clean_close(root)
+
+    run_ui(monkeypatch, session, exercise, capsys)

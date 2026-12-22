@@ -245,3 +245,50 @@ def test_native_env_configuration(tmp_path):
                       {'PROVIDER': 'onemin', 'NATIVE_MEDIA_TYPES': 'image/png'}):
         with pytest.raises(ValueError, match='NATIVE_MEDIA'):
             Config.from_env(env | overrides, root=tmp_path)
+
+
+@pytest.mark.parametrize('provider', FAMILIES)
+@pytest.mark.parametrize('media,as_json', [(False, True), (True, False), (True, True)])
+async def test_actual_system_instructions_fit_context(config_factory, provider, media, as_json):
+    options = dict(guild_id=101, channel_id=202, user_id=303, private=False, question='read', web='off',
+                   json_output=as_json, files=(InputFile('a.png', PNG),) if media else ())
+
+    def create(limit):
+        seen = []
+        cfg, adapter = make_adapter(config_factory, provider, seen, question_max_chars=4,
+                                    combined_max_chars=4, context_max_chars=limit)
+        return Runtime(cfg, adapter, quota=Quota(':memory:')), seen
+
+    def measure(payload):
+        if provider == 'anthropic':
+            system = payload['system']
+        elif provider in ('gemini', 'vertex'):
+            system = payload['systemInstruction']['parts'][0]['text']
+        elif provider == 'bedrock':
+            system = payload['system'][0]['text']
+        else:
+            system = payload['messages'][0]['content']
+        return len(system) + len(options['question'])
+
+    probe, sent = create(90_000)
+    try:
+        await probe.ask(**options)
+        bound = measure(sent[0][1])
+    finally:
+        await probe.close()
+    for delta in (1, 0, -1):
+        rt, calls = create(bound + delta)
+        try:
+            if delta < 0:
+                with pytest.raises(RequestError, match='context limit'):
+                    await rt.ask(**options)
+                assert not calls and not rt._last and not rt.history.items and not rt._active
+                assert rt.quota.counts(303) == (0, 0)
+                assert rt.usage_meter.report()['questions'] == 0
+                await rt.ask(**(options | dict(question='ok')))
+            else:
+                await rt.ask(**options)
+                assert measure(calls[0][1]) == bound
+            assert len(calls) == 1 and rt.quota.counts(303) == (1, 1)
+        finally:
+            await rt.close()
