@@ -1,5 +1,6 @@
 """A request known to be oversized locally must not consume anyone's allowance."""
 import json
+from dataclasses import replace
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch
 
@@ -13,7 +14,7 @@ from botmenagerie.providers import InputLimitError, ProviderError
 from botmenagerie.public_links import LinkResult
 from botmenagerie.runtime import BusyError, RequestError
 from botmenagerie.ui import validation_text
-from link_fixtures import USER, answer
+from link_fixtures import USER, answer, direct_answer, make_service
 from test_parity import call, sse
 from test_search_modes import service
 from test_slash_visibility import group, interaction
@@ -388,3 +389,68 @@ async def test_late_context_is_checked_without_refunding_the_first_call(config_f
             assert sent_context(calls[1]) == 89_900
         finally:
             await rt.close()
+
+
+@pytest.mark.parametrize('n,combined,context', [
+    (210, 240, 90000), (5970, 6000, 90000), (210, 400, 90000),
+    (210, 1024, 1100), (210, 512, 795), (210, 512, 784),
+])
+async def test_explicit_read_includes_static_cost_before_reservation(
+        config_factory, monkeypatch, n, combined, context):
+    rt, calls = make_service(config_factory, answer('Not selected'), system_prompt='P' * 167,
+                             question_max_chars=combined, combined_max_chars=combined,
+                             context_max_chars=context, cooldown_seconds=60,
+                             user_daily_limit=1, group_daily_limit=1)
+    reader = AsyncMock(return_value=(LinkResult('example.org', 'html', 'Hello'),))
+    monkeypatch.setattr(runtime, 'read_public_links', reader)
+    try:
+        await expect_local_refusal(rt, calls, question='read ' + 'x' * n + ' https://example.org/',
+                                   read_links=True)
+        reader.assert_not_called()
+        assert not rt.history.items
+        # The selector has its own budget. With the same limits, the next
+        # request can still use it and the full daily allowance.
+        await rt.ask(**USER, question='check https://example.org/', auto_links=True)
+        reader.assert_not_called()
+        check_counts(rt, calls, 1, 1)
+        assert calls[0]['tools'][0]['function']['name'] == 'read_public_links'
+    finally:
+        await rt.close()
+
+
+@pytest.mark.parametrize('field', ['combined_max_chars', 'context_max_chars'])
+@pytest.mark.parametrize('delta', [-1, 0, 1])
+@pytest.mark.parametrize('stage', ['fixed', 'body'])
+async def test_explicit_read_boundaries(config_factory, monkeypatch, field, delta, stage):
+    question = 'read ' + 'x' * 210 + ' https://example.org/'
+    results = (LinkResult('example.org', 'html', 'Hello'),)
+    reader = AsyncMock(return_value=results)
+    monkeypatch.setattr(runtime, 'read_public_links', reader)
+    rt, calls = make_service(config_factory, direct_answer, system_prompt='P' * 167,
+                             question_max_chars=len(question), combined_max_chars=1024,
+                             cooldown_seconds=60, user_daily_limit=1, group_daily_limit=1)
+    try:
+        # Independent wire shape: no assumed status, host, facts or body before fetch.
+        system = rt.cfg.system_prompt + runtime.capability_context(
+            rt.cfg, rt.features, advanced=False, use_web=False, remote_count=0,
+            local_text='', auto_tool=False, json_output=False, read_links=True)
+        masked = runtime.link_candidates(question, '', 1)[2]
+        pages = results if stage == 'body' else ()
+        prompt = masked + '\n\nExplicitly requested webpage extracts:\n' + runtime.link_report(pages)[0]
+        facts = runtime.retrieval_facts(pages, (1,) if pages else ())
+        instructions = runtime.LinkReading(facts, '').instructions(system)
+        size = len(prompt) + (len(instructions) if field == 'context_max_chars' else 0)
+        rt.cfg = replace(rt.cfg, **{field: size + delta})
+        if stage == 'fixed' and delta < 0:
+            await expect_local_refusal(rt, calls, question=question, read_links=True)
+            reader.assert_not_called()
+        else:
+            await rt.ask(**USER, question=question, read_links=True)
+            reader.assert_awaited_once_with(('https://example.org/',))
+            sent = stage == 'body' and delta >= 0
+            check_counts(rt, calls, 1, int(sent))
+            if sent:
+                assert [item['content'] for item in calls[0]['messages']] == [instructions, prompt]
+        assert not rt.history.items
+    finally:
+        await rt.close()

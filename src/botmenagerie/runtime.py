@@ -113,14 +113,17 @@ class RequestError(Exception):
     pass
 
 
+_FORMATTED_LIMIT = ("Request too long after formatting. Shorten the question or attachments, "
+                    "or reset the conversation and try again.")
+
+
 def _preflight(validate, *args, **kwargs):
     """Optional synchronous adapter checks, before any reservation or request."""
     if callable(validate):
         try:
             validate(*args, **kwargs)
         except InputLimitError:
-            raise RequestError("Request too long after formatting. Shorten the question or attachments, "
-                               "or reset the conversation and try again.") from None
+            raise RequestError(_FORMATTED_LIMIT) from None
 
 
 _LINK_CONFLICT = "Ask separately about links, attachments, JSON, search and YouTube"
@@ -267,6 +270,19 @@ class Runtime:
             raise BusyError("Wait for the current answer before resetting context.")
         self.history.reset(guild_id, channel_id, user_id)
 
+    def _explicit_link_request(self, system, masked, reading=None):
+        """Use the same prompt for admission and dispatch, without guessing page sizes."""
+        pending = reading is None
+        if pending:
+            reading = LinkReading('', link_report(())[0])
+        prompt = masked + '\n\nExplicitly requested webpage extracts:\n' + reading.report
+        instructions = reading.instructions(system)
+        if (len(prompt) > self.cfg.combined_max_chars
+                or len(instructions) + len(prompt) > self.cfg.context_max_chars):
+            raise RequestError(_FORMATTED_LIMIT if pending else
+                               'Fetched webpage text exceeds the configured request limit')
+        return instructions, prompt
+
     async def _answer_links(self, candidates, *, explicit, system):
         """Only this function can map a provider's selection back to literal URLs."""
         targets, sources, masked = candidates
@@ -305,7 +321,7 @@ class Runtime:
                               '如需閱讀完整文件，請另附可分享的 PDF。')
                 return None
             reading = LinkReading(retrieval_facts(results, indices), report)
-            if (len(masked) + len(report) > self.cfg.combined_max_chars
+            if not explicit and (len(masked) + len(report) > self.cfg.combined_max_chars
                     or len(reading.instructions(system)) + len(masked) + len(report) > self.cfg.context_max_chars):
                 raise RequestError('Fetched webpage text exceeds the configured request limit')
             return reading
@@ -316,11 +332,7 @@ class Runtime:
                 reading = await fetch(tuple(range(1, len(targets) + 1)))
                 if reading is None:
                     return Reply(status + '\n' + no_body)
-                prompt = masked + '\n\nExplicitly requested webpage extracts:\n' + reading.report
-                instructions = reading.instructions(system)
-                if (len(prompt) > self.cfg.combined_max_chars
-                        or len(instructions) + len(prompt) > self.cfg.context_max_chars):
-                    raise RequestError('Fetched webpage text exceeds the configured request limit')
+                instructions, prompt = self._explicit_link_request(system, masked, reading)
                 check_access()
                 answer = await self.provider.complete(instructions, [], prompt, json_output=False)
             else:
@@ -495,7 +507,9 @@ class Runtime:
                 # still check the encoded payload separately after this raw text limit.
                 instructions = system
                 format_system = getattr(self.provider, 'context_instructions', None)
-                if not candidates and callable(format_system):
+                if candidates and read_links:
+                    instructions, combined = self._explicit_link_request(system, combined)
+                elif not candidates and callable(format_system):
                     instructions = format_system(system, advanced=use_advanced, web=use_web,
                                                  files=prepared.remote, json_output=json_output)
                 current_chars = len(instructions) + len(combined)

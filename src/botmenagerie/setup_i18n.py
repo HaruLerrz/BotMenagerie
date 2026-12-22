@@ -72,7 +72,7 @@ STRINGS = {
 
 STRINGS.update({
     'backup_target': ('將覆寫的目標：{target}', 'Target to overwrite: {target}'),
-    'backup_undo': ('回復前會再備份目前版本，因此仍可反悔；清單筆數不代表刪除資料。', 'Restoring first backs up the current version for undo. Limiting this list never deletes files.'),
+    'backup_undo': ('回復前會保留原檔。通過驗證的備份可用來撤銷回復。縮短清單不會刪除檔案。', 'We keep the original file. Only valid backups can undo a restore. A shorter list never deletes files.'),
     'backup_clock': ('時間為此程式建立備份時記錄的 UTC；舊備份的來源／時間未核實，不可直接回復。', 'Times are UTC recorded by this application. Legacy source/time is unverified; direct restore is blocked.'),
     'backup_show_all': ('查看全部（含較舊、其他目標與未核實備份）', 'Show all (older, other-target and unverified backups)'),
     'backup_col_created': ('建立時間（UTC）', 'Created (UTC)'),
@@ -97,7 +97,7 @@ STRINGS.update({
     'backup_reviewed': ('已顯示差異。按「繼續回復」後仍需確認，現在尚未寫入。', 'Differences shown. Continue to restore still requires confirmation; nothing has been written.'),
     'backup_continue': ('繼續回復', 'Continue to restore'),
     'backup_view_diff': ('檢視差異', 'View differences'),
-    'backup_apply_confirm': ('確認將備份版本 {backup} 寫入 {target}，取代目前版本 {current}？\n目前版本會先建立「回復前」備份，之後仍可撤銷。', 'Write backup version {backup} OVER {target}, replacing current version {current}?\nThe current version will first be backed up as Before restore, allowing undo.'),
+    'backup_apply_confirm': ('確認將備份版本 {backup} 寫入 {target}，取代目前版本 {current}？\n會先備份原檔。只有通過驗證的備份可用來撤銷回復。', 'Write backup version {backup} OVER {target}, replacing current version {current}?\nThe current file will be backed up first. Only valid backups can undo a restore.'),
 })
 
 SECTIONS = {

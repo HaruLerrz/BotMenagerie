@@ -62,11 +62,19 @@ python -m botmenagerie.setup_wizard prompt-restore --backup prompt-backup-EXAMPL
 
 Use a UTF-8 role file of at most 64 KiB, including any BOM. Supply text beyond whitespace and BOM characters. NUL is invalid. The same checks apply to preview, save and restore.
 
+If an older editor saved only a BOM and optional whitespace, keep the same file selected. Use **Restore Prompt**, press `p` then `r` in the terminal, or preview `prompt-restore --backup <name>` and add `--apply` after verifying the target. You can also supply a valid replacement to `prompt-edit`. The editor preserves the old bytes before replacing the file. The blank copy cannot be applied as a role. Run `check` after the repair.
+
+If `.save` fails validation in the terminal, press Enter to keep editing, `r` to start over or `q` to cancel. Only a validated draft reaches the confirmation step.
+
 Preview commands validate without writing. `--apply` saves a private backup under ignored `.env.private/prompt-backups/`, then atomically replaces the current selected Prompt; the restore command saves another backup before reverting. The editor refuses path traversal, symbolic links, invalid UTF-8, files larger than 64 KiB and conflicting external edits. Select the intended current Prompt file before loading it. Windows ACL handling should be validated in the actual environment.
 
 `prompt-draft --apply` saves an inactive local draft under `.env.private/`. Adding `--activate` selects the new file for the next start after configuration validation. To import existing role text, paste it into the editor or supply it on stdin to `prompt-edit` for the current target. To use a different existing file, set `PROMPT_FILE` to a safe profile-relative path, save the configuration and reopen the editor before writing. There is no native file picker. For Docker, check the [mount and UID requirements](DEPLOY.md) before use.
 
 角色檔須為 UTF-8，含 BOM 在內最多 64 KiB。請填入實際正文，只有空白或 BOM、含 NUL 的內容都無法預覽、儲存或還原。
+
+若舊版留下只有 BOM 和空白的角色檔，請維持同一個目標，在圖形介面選「回復 Prompt」，或在終端機依序輸入 `p`、`r`。也可先用 `prompt-restore --backup <檔名>` 核對來源，確認後加上 `--apply`，或用 `prompt-edit` 提供有效新文字。精靈會先保留原檔位元，空白副本不能再套用為角色。修復後請執行 `check`。
+
+終端機的 `.save` 驗證失敗時，按 Enter 可保留草稿繼續編輯，輸入 `r` 可重新輸入，`q` 可取消。通過驗證後才會詢問是否寫入。
 
 角色檔可貼入文字、由標準輸入匯入，或在 `PROMPT_FILE` 填入設定目錄下已存在的相對路徑。變更選用檔案時先儲存設定，再重新開啟編輯器核對目標。精靈沒有原生檔案挑選視窗。
 

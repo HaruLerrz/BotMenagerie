@@ -242,3 +242,29 @@ def test_invalid_role_keeps_editor_and_original(tmp_path, monkeypatch, capsys, l
         check_clean_close(root)
 
     run_ui(monkeypatch, session, exercise, capsys)
+
+
+@pytest.mark.parametrize('locale', ['en', 'zh-TW'])
+def test_native_restore_of_verified_role_over_bom_only_file(tmp_path, monkeypatch, capsys, locale):
+    tk = pytest.importorskip('tkinter')
+
+    session = setup(tmp_path, document(locale), document(locale))
+    target = tmp_path / 'persona.txt'
+    original = target.read_bytes()
+    create_backup(tmp_path, 'prompt', target.name, original)
+    target.write_bytes(b'\xef\xbb\xbf \r\n')
+
+    def exercise(root, widgets, control, button, language, status):
+        editor = next(w for w in widgets if isinstance(w, tk.Text))
+        assert not editor.get('1.0', 'end-1c')
+        seen = accept_modals(monkeypatch, locale)
+        button('restore_prompt', locale).invoke()
+        root.update()
+        assert seen == ['review', 'confirm']
+        assert target.read_bytes() == original
+        assert editor.get('1.0', 'end-1c') == original.decode()
+        assert session.read_prompt() == original.decode()
+        session.validate()
+        check_clean_close(root)
+
+    run_ui(monkeypatch, session, exercise, capsys)

@@ -8,7 +8,7 @@ import pytest
 
 from botmenagerie.setup_backups import create_backup
 from botmenagerie.setup_model import SetupError
-from botmenagerie.setup_wizard import Profile, Session, main, terminal_restore
+from botmenagerie.setup_wizard import Profile, Session, main, terminal, terminal_restore
 
 
 def profile():
@@ -248,3 +248,161 @@ def test_native_backup_browser_review_states_small_window_and_cancel(tmp_path, k
     finally:
         window.after_cancel(timeout)
         window.destroy()
+
+
+@pytest.mark.parametrize('old', ['\ufeff', '\ufeff\n', '\ufeff \r\n'])
+@pytest.mark.parametrize('action', ['edit', 'restore'])
+def test_repair_bom_only_current_file(tmp_path, old, action):
+    session = prepare(tmp_path)
+    target = tmp_path / 'persona.txt'
+    original = target.read_bytes()
+    source = create_backup(tmp_path, 'prompt', target.name, original)
+    target.write_bytes(old.encode())
+    with pytest.raises(SetupError):
+        session.read_prompt()
+    valid = 'Edited role.\r\n'
+    if action == 'edit':
+        def apply(commit):
+            return session.save_prompt(valid, apply=commit)
+    else:
+        assert session.backup_preview('prompt', source.name)['restorable']
+        def apply(commit):
+            return session.restore_prompt(source.name, apply=commit)
+    assert apply(False) is None
+    assert target.read_bytes() == old.encode() and len(session.backup_records('prompt')) == 1
+    retained = tmp_path / apply(True)
+    assert retained.read_bytes() == old.encode() and source.read_bytes() == original
+    repaired = valid.encode() if action == 'edit' else original
+    reopened = Session(tmp_path, session.profile)
+    assert reopened.read_prompt().encode() == repaired == target.read_bytes()
+    reopened.validate()
+    # The rollback copy is evidence, never a new valid role.
+    for commit in (False, True):
+        with pytest.raises(SetupError):
+            reopened.restore_prompt(retained.name, apply=commit)
+    assert target.read_bytes() == repaired and len(reopened.backup_records('prompt')) == 2
+
+
+@pytest.mark.parametrize('invalid', [b'', b' \n', b'\xff', b'\xef\xbb\xbf\x00',
+                                     b'\xef\xbb\xbf' + b' ' * 65534])
+def test_blank_bom_recovery_is_narrow(tmp_path, invalid):
+    session = prepare(tmp_path)
+    target = tmp_path / 'persona.txt'
+    source = create_backup(tmp_path, 'prompt', target.name, target.read_bytes())
+    target.write_bytes(invalid)
+    with pytest.raises(SetupError):
+        session.save_prompt('Good role', apply=True)
+    with pytest.raises(SetupError):
+        session.restore_prompt(source.name, apply=True)
+    assert target.read_bytes() == invalid and len(session.backup_records('prompt')) == 1
+
+
+@pytest.mark.parametrize('change', ['before', 'during', 'backup', 'environment', 'wrong-target'])
+def test_recovery_preserves_changed_source(tmp_path, monkeypatch, change):
+    from botmenagerie import setup_prompt
+
+    session = prepare(tmp_path)
+    target = tmp_path / 'persona.txt'
+    name = 'other.txt' if change == 'wrong-target' else target.name
+    source = create_backup(tmp_path, 'prompt', name, target.read_bytes())
+    old = '\ufeff'.encode()
+    changed = old + b'\r\n'
+    target.write_bytes(old)
+    if change != 'wrong-target':
+        session.backup_preview('prompt', source.name)
+        session.restore_prompt(source.name, apply=False)
+    if change == 'before':
+        target.write_bytes(changed)
+    elif change == 'during':
+        def concurrent_edit(*args, **kwargs):
+            saved = create_backup(*args, **kwargs)
+            assert saved.read_bytes() == old
+            target.write_bytes(changed)
+            return saved
+        monkeypatch.setattr(setup_prompt, 'create_backup', concurrent_edit)
+    elif change == 'backup':
+        source.write_bytes(b'Tampered')
+    elif change == 'environment':
+        session.path.write_bytes(session.path.read_bytes() + b'\n# changed')
+    with pytest.raises(SetupError):
+        session.restore_prompt(source.name, apply=True)
+    assert target.read_bytes() == (changed if change in ('before', 'during') else old)
+    assert list(source.parent.glob('prompt-backup-*.txt')) == [source]
+    assert not list(tmp_path.glob('.prompt-pending-*'))
+
+
+def test_previewed_repair_cannot_overwrite_new_body(tmp_path):
+    session = prepare(tmp_path)
+    target = tmp_path / 'persona.txt'
+    target.write_bytes('\ufeff'.encode())
+    session.save_prompt('Proposed')
+    target.write_bytes(b'Edited elsewhere')
+    with pytest.raises(SetupError):
+        session.save_prompt('Proposed', apply=True)
+    assert not session.backup_records('prompt')
+    assert target.read_bytes() == b'Edited elsewhere'
+
+
+def test_tui_can_access_backup_even_when_current_role_is_blank_bom(tmp_path):
+    session = prepare(tmp_path)
+    target = tmp_path / 'persona.txt'
+    original = target.read_bytes()
+    create_backup(tmp_path, 'prompt', target.name, original)
+    target.write_bytes('\ufeff \r\n'.encode())
+    for confirm in ('n', 'y'):
+        tty = io.StringIO(f'p\nr\n1\ny\n{confirm}\nq\n')
+        with patch.object(tty, 'isatty', return_value=True), patch('sys.stdin', tty), patch('sys.stdout', io.StringIO()):
+            terminal(session)
+        assert target.read_bytes() == (original if confirm == 'y' else '\ufeff \r\n'.encode())
+
+
+class PromptTerminal(io.StringIO):
+    def isatty(self):
+        return True
+
+
+@pytest.mark.parametrize('bad', ['\ufeff', '\ufeff\n', 'x' * 65537])
+@pytest.mark.parametrize('next_step', ['r\nCorrected\n.save\ny', 'q', '.cancel', 'r\nCorrected\n.save\nn'])
+def test_tui_prompt_can_retry_or_cancel_after_invalid_save(tmp_path, bad, next_step):
+    session = prepare(tmp_path)
+    target = tmp_path / 'persona.txt'
+    original = target.read_bytes()
+    data = f'p\ne\n{bad}\n.save\n{next_step}\nq\n'
+    with patch('sys.stdin', PromptTerminal(data)), redirect_stdout(io.StringIO()) as output:
+        terminal(session)
+    text = output.getvalue()
+    saved = next_step.endswith('y')
+    assert 'keep editing' in text
+    assert text.count('Back up and replace') == int('Corrected' in next_step)
+    assert target.read_bytes() == (b'Corrected' if saved else original)
+    reopened = Session(tmp_path, session.profile)
+    assert reopened.read_prompt().encode() == target.read_bytes()
+    assert len(reopened.backup_records('prompt')) == int(saved)
+    if saved:
+        with patch('sys.stdin', PromptTerminal('p\nr\n1\ny\ny\nq\n')), redirect_stdout(io.StringIO()):
+            terminal(reopened)
+        assert target.read_bytes() == original
+
+
+def test_tui_keeps_unsaved_lines_on_retry(tmp_path):
+    session = prepare(tmp_path)
+    data = 'p\ne\n\ufeff\n.save\n\nMore text\n.save\ny\nq\n'
+    with patch('sys.stdin', PromptTerminal(data)), redirect_stdout(io.StringIO()):
+        terminal(session)
+    assert (tmp_path / 'persona.txt').read_bytes() == '\ufeff\nMore text'.encode()
+
+
+def test_tui_explicit_replacement_of_empty_bom_preserves_source(tmp_path):
+    session = prepare(tmp_path)
+    target = tmp_path / 'persona.txt'
+    old = b'\xef\xbb\xbf\r\n'
+    target.write_bytes(old)
+    with pytest.raises(SetupError):
+        session.read_prompt()
+    for response in ('n', 'y'):
+        tty = io.StringIO(f'p\ne\nReplacement\n.save\n{response}\nq\n')
+        with patch.object(tty, 'isatty', return_value=True), patch('sys.stdin', tty), patch('sys.stdout', io.StringIO()):
+            terminal(session)
+        assert target.read_bytes() == (b'Replacement' if response == 'y' else old)
+    retained, = session.backup_records('prompt')
+    assert (tmp_path / '.env.private' / 'prompt-backups' / retained.name).read_bytes() == old
