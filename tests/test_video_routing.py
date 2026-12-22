@@ -426,3 +426,77 @@ def test_query_value_at_end_of_bare_target():
     urls, labels, masked = link_candidates(f'讀 {url} {url}', '', 8)
     assert urls == (url,) and labels == ('current: example.org',)
     assert masked == '讀 [URL 1] [URL 1]'
+
+
+@pytest.mark.parametrize('cut', [1000, 2000])
+@pytest.mark.parametrize('gap', ['與', '，', ' '])
+@pytest.mark.parametrize('label', ['乙', '延伸 閱讀'])
+@pytest.mark.parametrize('question,first', [
+    ('請比較 ' + VIDEO, PAGE), ('請比較 ' + PAGE, VIDEO), ('請讀第一篇', PAGE),
+])
+async def test_closed_link_before_truncated_reference(config_factory, monkeypatch, cut, gap, label, question, first):
+    from botmenagerie.routing import quote_payload
+
+    fragment = f'[甲]({first}){gap}[{label}](https://example.net/'
+    quote = '文' * (cut - len(fragment) - 1) + ' ' + fragment + 'news) 文章說明'
+    if cut == 1000:
+        quote += ' "a",' * 198
+        assert len(quote) == 2000
+
+    fake_discord(monkeypatch)
+    mixed = first == VIDEO or VIDEO in question
+    settings = OPTIONS | dict(history_enabled=True, cooldown_seconds=60, url_read_max_links=1 if mixed else 8)
+    rt, calls = service(config_factory, stream=[selection(), answer()], **settings)
+    reader = AsyncMock(return_value=(LinkResult('example.org', 'text', 'Article'),))
+    selector = AsyncMock(wraps=rt.provider.complete_links)
+    upload = AsyncMock(wraps=rt.provider._upload)
+    monkeypatch.setattr(runtime, 'read_public_links', reader)
+    monkeypatch.setattr(rt.provider, 'complete_links', selector)
+    monkeypatch.setattr(rt.provider, '_upload', upload)
+    bot = build_client(rt.cfg, rt)
+    try:
+        msg = Message(content='<@999> ' + question)
+        reference(msg, text=quote)
+        payload = json.loads(quote_payload(msg, msg.reference.resolved))
+        assert payload['truncated'] and len(payload['text']) == cut and payload['text'].endswith(fragment)
+        await bot.on_message(msg)
+        if mixed:
+            check_route(rt, calls, (reader, selector, upload), None)
+            notice = msg.original.edit.await_args.kwargs['content']
+            assert 'separately' in notice and 'https://' not in notice
+            await bot.on_message(Message(content='<@999> read ' + PAGE))
+
+        reader.assert_awaited_once_with((PAGE,))
+        selector.assert_awaited_once()
+        upload.assert_not_called()
+        assert [route for route, _ in calls] == ['completions', 'completions']
+        user = json.loads(calls[0][1]['messages'][1]['content'])
+        source = 'current' if mixed else 'quote'
+        assert user['sources'] == [dict(index=1, label=f'{source}: example.org')]
+        assert 'https://' not in str(calls) and 'example.net' not in str(calls)
+        assert rt.quota.counts(303) == (1, 1) and rt.usage_meter.report()['questions'] == 1
+        assert not rt._active and not rt.history.items
+    finally:
+        await bot.close()
+
+
+def test_quote_closure_ignores_display_text_and_query_parentheses():
+    from botmenagerie.public_links import quoted_link_prefix
+
+    first = PAGE + '/中文(上)?next=' + VIDEO
+    second = 'https://example.net/a(b(c))'
+    left = f'[第一 篇]({first})'
+    right = f'[{VIDEO} 延伸 閱讀]({second})'
+
+    def targets(text):
+        return link_candidates('read', quoted_link_prefix(text), 8)[0]
+
+    for cut in range(len(right)):
+        assert targets(left + '與' + right[:cut]) == (first,)
+    assert targets(left + '與' + right) == (first, second)
+    # Neither a query's closing parenthesis nor a nested link closes the outer token.
+    query = f'{PAGE}?note=[甲]({VIDEO})'
+    assert targets(left + ' ' + query + '&text=part') == (first,)
+    assert targets(left + ' ' + query + ' [乙](https://cut') == (first, query)
+    assert targets(left + f'與[乙]({query}') == (first,)
+    assert targets(left + f'與[標籤 [丙]({VIDEO})') == (first,)

@@ -94,9 +94,28 @@ def _inline_destinations(text: str) -> dict[int, tuple[int, int | None]]:
     return links
 
 
+def _complete_quote_tokens(text: str) -> str:
+    """A closed Markdown destination can end a token even without a space."""
+    cut = len(text)
+    while cut and not text[cut - 1].isspace():
+        cut -= 1
+    if ')' in text[cut:]:
+        closed = set()
+        for start, end in _inline_destinations(text).values():
+            if end is None and start >= cut:
+                break  # The rest of this token is inside an unfinished destination.
+            if end is not None and end >= cut:
+                closed.add((start, end))
+        # A bracketed expression in a bare query or a label isn't a target.
+        for start, end, target in _url_parts(text):
+            if target is not None and (start, end) in closed:
+                cut = end + 1
+    return text[:cut]
+
+
 def quoted_link_prefix(text: str) -> str:
     """Limit link discovery to complete tokens in a truncated human quote."""
-    prefix = re.sub(r'\S+\Z', '', text)
+    prefix = _complete_quote_tokens(text)
     # Discarding the last token can remove the end of a multiword label
     # and its destination. A URL inside that label is still display text.
     open_labels = []
@@ -108,7 +127,7 @@ def quoted_link_prefix(text: str) -> str:
         elif mark[0] in ('\r', '\n'):
             open_labels.clear()
     if open_labels:
-        prefix = re.sub(r'\S+\Z', '', prefix[:open_labels[0]])
+        prefix = _complete_quote_tokens(prefix[:open_labels[0]])
     return prefix
 
 
