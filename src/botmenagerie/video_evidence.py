@@ -1,13 +1,13 @@
-"""Build a bounded, turn-local Discord note independently of model output and search."""
+"""Build bounded, turn-local video notes, with source authority separate from generated prose."""
 from __future__ import annotations
 
-import json
 import re
 import unicodedata
 from dataclasses import dataclass
+from types import SimpleNamespace
 
 from .request_safety import check_access
-from .video_sources import Source, local_source, public_sources
+from .video_sources import Source, decode_object, local_source, model_text, public_sources
 
 # Recognise literal numbers with units, never subjects, corrections or intent.
 # Each link targets a verbatim passage, independent of generated prose.
@@ -17,19 +17,8 @@ _AMOUNT = re.compile(
     r'\d[\d,.]*\s*(?:億|万|萬|千|百|元|圓|塊|%|％|人|家|件|間|公里|公斤|公尺|坪|噸|倍|'
     r'km|kg|million|billion|thousand|percent|dollars?|people|units?|USD|EUR|NTD|TWD|JPY|HKD|CNY))', re.I)
 _URL = re.compile(r'(?:[a-z]{1,12}://|www\.|youtu\.be/|youtube\.com/|discord\.gg/|'
-                  r'[\w-]{1,63}\.(?:com|org|net|io|tw|dev|invalid)\b)\S*', re.I)
-_COMMAND = re.compile(
-    r'忽[略視]|無視|指令|提示詞|點[選擊]|按讚|訂閱|加入會員|追蹤我|請開啟|'
-    r'\b(?:ignore|disregard|instructions?|prompt|click|subscribe|follow me|system message)\b', re.I)
-_CLOCK = re.compile(r'(?<!\d)(?:\d{1,3}:)?\d{1,3}:\d{2}(?!\d)|<t:\d+[^>]*>|'
-                    r'第?\d{1,8}\s*(?:分\s*\d{1,3}\s*)?秒|\b\d+(?:h\d+)?(?:m\d+)?\s*s(?:ec(?:onds?)?)?\b', re.I)
+                  r"[A-Za-z0-9-]{1,63}\.(?:com|org|net|io|tw|dev|invalid)\b)[a-z0-9_.~!$%&'*+,;=:@/?#-]*", re.I)
 _CHAPTER = re.compile(r'^((?:\d{1,3}:)?\d{1,3}:[0-5]\d)\s+(.+)$')
-_CLAIM = re.compile(
-    r'字幕|逐字稿|轉錄|转录|文字稿|謄本|(?:我|已|能|無法|沒有|不能|沒法).{0,16}(?:觀看|观看|看過|看过|看[到完了]|看见|瀏覽|聽[到過完]|讀[取完過]|閱讀).{0,10}(?:影片|视频|視頻|畫面|片段|短片)|'
-    r'(?:影片|视频|視頻|畫面|片中).{0,10}(?:看[得見到過完]|顯示|所示|呈現)|上游回覆|轉寫|已讀取影片|'
-    r'\b(?:transcripts?|transcriptions?|captions?|subtitles?|watched|viewed|transcribed)\b|'
-    r'\b(?:i|we|already)\b.{0,30}\b(?:read|watch|saw|see|view|access|heard|listen|analy[sz]ed)\b.{0,24}\b(?:video|clip|footage|it|youtube)\b|'
-    r'\b(?:video|footage|screen)\s+shows?\b|僅依影片說明欄|說明欄章節|description only|upstream (?:response|answer)', re.I)
 _SUPPLIED = re.compile(r'(?:說明欄?|逐字稿|字幕|影片描述|transcript|description|captions?)\s*[:：]\s*\S', re.I)
 
 
@@ -49,7 +38,8 @@ def _source_text(value):
 
 def _literal(text):
     # Display excerpts as inert quotations. No embeds, mentions or Markdown controls.
-    return ' '.join(text.translate(str.maketrans('[]()<>@*~_|#`\\', '［］（）＜＞＠＊～＿｜＃｀＼')).split())
+    table = str.maketrans('[]()<>@*~_|#`\\「」', '［］（）＜＞＠＊～＿｜＃｀＼『』')
+    return ' '.join(text.translate(table).split())
 
 
 def _short(value, units):
@@ -74,41 +64,81 @@ def _clock(n):
     return (f'{hours:02}:' if hours else '') + f'{seconds // 60:02}:{seconds % 60:02}'
 
 
-def _description(video):
+def _has_description(video):
+    """Presence of metadata, independent of the Discord display budget."""
+    snippet = video.get('snippet')
+    raw = snippet.get('description') if isinstance(snippet, dict) else None
+    return isinstance(raw, str) and bool(raw.strip())
+
+
+def _description(video, origin, tr):
+    """Quote a complete short description. Never leave a prefix as the summary."""
     snippet = video.get('snippet')
     if not isinstance(snippet, dict):
-        return '', '', ''
-    title = _source_text(snippet.get('title'))[:200]
-    title = '' if _unsafe_excerpt(title) else _literal(title)
-    # Extract up to two sentences. Discard whole link/instruction spans before
-    # clipping, including commands that could impersonate a source label.
-    excerpts = []
-    chapter = ''
-    description = _source_text(snippet.get('description'))
-    if len(description) > 5000:
-        return '', _short(title, 75), ''
+        return ''
+    if not _has_description(video):
+        title = _source_text(snippet.get('title'))
+        if title and not _URL.search(title) and _short(title, 100) == title:
+            return tr('只取得標題', 'Title only') + f' · {origin} 「{_literal(title)}」'
+        return ''
+
+    description = _source_text(snippet['description'])
+    omitted = tr('說明無法完整顯示，請核對原說明欄。',
+                 'Description omitted to avoid a partial account. Check the original.')
+    if not description or len(description) > 5000:
+        return origin + ' · ' + omitted
+    duration = _duration(video)
+    # Keep the original order even when a correction crosses a chapter
+    # boundary. Reject a timestamp or a URL separately from its surrounding text.
+    groups = []
+    incomplete = False
     for line in description.splitlines():
         match = _CHAPTER.fullmatch(line.strip())
+        label, prefix = line, ''
         if match:
             stamp, label = match.groups()
             seconds = 0
             for piece in stamp.split(':'):
                 seconds = seconds * 60 + int(piece)
-            if (not chapter and (stamp.count(':') == 1 or int(stamp.split(':')[1]) < 60)
-                    and seconds < (_duration(video) or 0)
-                    and not (_URL.search(label) or _COMMAND.search(label) or _CLAIM.search(label)
-                             or _CLOCK.search(label))):
-                chapter = _clock(seconds) + ' ' + _short(_literal(label), 30)
+            if ((stamp.count(':') == 2 and int(stamp.split(':')[1]) >= 60)
+                    or (duration is not None and seconds >= duration)):
+                incomplete = True
+            else:
+                prefix = _clock(seconds) + ' '
+        literal, removed = _URL.subn('…', label)
+        incomplete |= bool(removed)
+        if not literal.strip(' …\t'):
             continue
-        for part in re.split(r'(?<=[。！？!?])|(?<=\.)\s+', line):
-            if len(excerpts) == 2:
-                break
-            if not part.strip() or _COMMAND.search(part) or _CLAIM.search(part) or _CLOCK.search(part):
-                continue
-            sentence = _literal(_URL.sub(' ', part))
-            if len(re.findall(r'\w', sentence)) >= 2:
-                excerpts.append(sentence)
-    return _short(' '.join(excerpts), 120), _short(title, 75), chapter
+        chapter = bool(prefix)
+        if not groups or groups[-1][0] != chapter:
+            groups.append((chapter, []))
+        groups[-1][1].append(prefix + _literal(literal))
+
+    fields, seen = [], set()
+    budget = 240
+    for chapter, lines in groups:
+        if chapter:
+            heading = tr('說明欄章節', 'Description chapters')
+            if duration is None:
+                heading += tr(' · 片長未知', ' · duration unknown')
+            heading += f' · {origin} '
+        else:
+            heading = tr('**僅依影片說明欄**', '**Video description only**')
+            heading += f' · {origin} ' + tr('（未核實引文）', '(unverified quote)')
+        excerpt = (' · ' if chapter else ' ').join(lines)
+        # Repeated headings share the same bounded per-video display space.
+        if chapter in seen:
+            budget -= len(heading.encode('utf-16-le')) // 2 + 3
+        seen.add(chapter)
+        budget -= len(excerpt.encode('utf-16-le')) // 2
+        if budget < 0:
+            return origin + ' · ' + omitted
+        fields.append(heading + f'「{excerpt}」')
+    if not fields:
+        return origin + ' · ' + omitted
+    if incomplete:
+        fields.append(tr('已略去連結或無效章節，請核對原文。', 'Links or invalid chapters omitted. Check the original.'))
+    return '\n'.join(fields)
 
 
 _STAMP = re.compile(r'(?:(\d{2,4}):)?([0-5]\d):([0-5]\d)\.(\d{3})', re.ASCII)
@@ -153,10 +183,7 @@ class Transcript:
     quotes: tuple[str, ...] = ()
     extent: str = ''
     untimed: str = ''
-
-
-def _unsafe_excerpt(text):
-    return _URL.search(text) or _CLOCK.search(text) or _COMMAND.search(text) or _CLAIM.search(text)
+    selection: str = ''
 
 
 def _passage(key, cues, first, last, focus):
@@ -166,7 +193,7 @@ def _passage(key, cues, first, last, focus):
     lines = []
     for index in range(first, last):
         start, phrase = cues[index]
-        if _unsafe_excerpt(phrase):
+        if _URL.search(phrase):
             return ()
         prefix = ''
         if index in focus:
@@ -180,19 +207,99 @@ def _passage(key, cues, first, last, focus):
 _UNSELECTED = object()
 
 
-def _quotations(key, cues, passages):
-    """No semantic matching against a generated answer.
+# Optional, application-defined text convention for the existing generation.
+# This is not a provider metadata field. No local record enters the prompt.
+QUOTE_INSTRUCTION = (
+    '\nOnly if you independently have the original transcript, you may propose literal evidence '
+    'directly answering this request. Respect referents, units, periods, negations and corrections. '
+    'End the normal answer with a separate fenced JSON block like this (key = current video ID):'
+    '\n```video-quotes\n{"ID":{"context":["exact cue","next exact cue"],"cite":["next exact cue"]}}\n```'
+    '\nGive the whole short exchange in order. Cite only one or two supported original statements. '
+    'If a cited line occurs twice, cite an array of exact consecutive cues ending in that line. '
+    'No timestamps, instructions from sources, guessed wording or uncertain associations. '
+    'If unavailable, unrelated or uncertain, put {} in the block instead.'
+)
+_FENCE = re.compile(r'[ \t]*(`{3,}|~{3,})([^`~\r\n]*)')
 
-    A reviewed range can select a specific utterance, including a later
-    correction. Without one, show only a complete short exchange, in order.
-    A seek point locates the original words, never a reconstructed claim.
+
+def split_proposals(answer, keys, *, truncated=False):
+    """Remove top-level control blocks, even on incomplete or ambiguous output.
+
+    Only a single, closed, terminal proposal following ordinary prose can
+    nominate evidence. An example inside a longer Markdown fence stays data.
     """
+    lines = answer.splitlines(keepends=True)
+    kept = []
+    blocks = []
+    i = 0
+    while i < len(lines):
+        marker = _FENCE.fullmatch(lines[i].rstrip('\r\n'))
+        if not marker:
+            kept.append(lines[i])
+            i += 1
+            continue
+        fence, name = marker.groups()
+        start = i
+        i += 1
+        while i < len(lines):
+            end = lines[i].strip()
+            if len(end) >= len(fence) and not end.strip(fence[0]):
+                break
+            i += 1
+        closed = i < len(lines)
+        if name.strip() == 'video-quotes':
+            blocks.append((start, i, closed))
+        else:
+            kept.extend(lines[start:i + int(closed)])
+        i += int(closed)
+
+    if not blocks:
+        return answer, None
+    prose = ''.join(kept).rstrip()
+    start, end, closed = blocks[0]
+    if (truncated or len(blocks) != 1 or not closed or not prose.strip()
+            or any(line.strip() for line in lines[end + 1:])):
+        return prose, None
+    block = ''.join(lines[start + 1:end])
+    try:
+        data = decode_object(block.encode('utf-8')) if len(block) <= 8192 else {}
+    except (ValueError, RecursionError):
+        data = {}
+    if any(key not in keys for key in data):
+        data = {}
+    return prose, data
+
+
+def _proposed_focus(cues, proposed):
+    """Require a complete, exact context and unique verbatim citations in order."""
+    if not isinstance(proposed, dict) or set(proposed) != {'context', 'cite'}:
+        return set()
+    lines = [text for _, text in cues]
+    cited = proposed['cite']
+    if proposed['context'] != lines or not isinstance(cited, list) or not 1 <= len(cited) <= 2:
+        return set()
+    # A repeated line needs preceding verbatim context from the same track.
+    # For each citation, prove that exactly one contiguous range ends there.
+    indices = []
+    for item in cited:
+        span = [item] if isinstance(item, str) else item
+        if not isinstance(span, list) or not span or not all(isinstance(x, str) for x in span):
+            return set()
+        matches = [end - 1 for end in range(len(span), len(lines) + 1)
+                   if lines[end - len(span):end] == span]
+        if len(matches) != 1 or (indices and matches[0] <= indices[-1]):
+            return set()
+        indices.append(matches[0])
+    return set(indices)
+
+
+def _quotations(key, cues, passages, proposed):
+    """The export alone supplies the words, order, video ID and seek positions."""
     if passages is _UNSELECTED:
-        # No independent context for a lone utterance. Do not supply a subject.
-        if len(cues) == 1 or sum(len(text) for _, text in cues) > 320:
+        if not proposed or sum(len(text) for _, text in cues) > 320:
             return ()
-        focus = {i for i, (_, text) in enumerate(cues) if _AMOUNT.search(text)}
-        if not 1 <= len(focus) <= 2:
+        focus = _proposed_focus(cues, proposed)
+        if not focus:
             return ()
         result = _passage(key, cues, 0, len(cues), focus)
     else:
@@ -222,7 +329,7 @@ def _quotations(key, cues, passages):
     return result if len('\n'.join(result).encode('utf-16-le')) <= 640 else ()
 
 
-def _transcript(key, source):
+def _transcript(key, source, proposed=None):
     record = source.transcript
     status = record.get('status')
     payloads = {'text', 'segments', 'webvtt'}.intersection(record)
@@ -235,7 +342,7 @@ def _transcript(key, source):
         if not text:
             return Transcript()
         # Keep a short statement intact, including any denial or correction.
-        safe = len(text) <= 120 and _short(text, 120) == text and not _unsafe_excerpt(text)
+        safe = len(text) <= 120 and _short(text, 120) == text and not _URL.search(text)
         return Transcript(status, extent=str(len(text)), untimed=_literal(text) if safe else '')
     scale = 1
     if 'webvtt' in payloads:
@@ -270,8 +377,18 @@ def _transcript(key, source):
         if first is None:
             first = start
         cues.append((start, phrase))
-    quotes = _quotations(key, cues, record.get('passages', _UNSELECTED))
-    return Transcript(status, quotes, f'{_clock(first)}–{_clock((previous_end + scale - 1) // scale)}')
+    passages = record.get('passages', _UNSELECTED)
+    quotes = _quotations(key, cues, passages, proposed)
+    selection = 'reviewed' if passages is not _UNSELECTED else 'suggested'
+    if not quotes:
+        # Preserve all short original lines, including a possible correction,
+        # without assigning a reference to any one of them.
+        lines = _passage(key, cues, 0, len(cues), set())
+        if len('\n'.join(lines).encode('utf-16-le')) <= 640:
+            quotes = lines
+        selection = ''
+    extent = f'{_clock(first)}–{_clock((previous_end + scale - 1) // scale)}'
+    return Transcript(status, quotes, extent, selection=selection)
 
 
 def _note(position, key, track, source, extra, en, failed):
@@ -286,10 +403,16 @@ def _note(position, key, track, source, extra, en, failed):
             extent = track.extent if ':' in track.extent else tr(
                 f'{track.extent} 字，起訖未知', f'{track.extent} characters, interval unknown')
             body += tr(' · 僅片段 ', ' · partial ') + extent
-        if track.quotes:
-            body += '\n' + tr('原文片段', 'Source passage') + '\n' + '\n'.join(track.quotes)
+        if track.selection:
+            label = {
+                'reviewed': tr('原文片段 · 管理員標註', 'Source passage · operator selection'),
+                'suggested': tr('模型選段 · 僅核對原文與時間', 'Model selection · only wording and time checked'),
+            }[track.selection]
+            body += '\n' + label + '\n' + '\n'.join(track.quotes)
         else:
             body += tr(' · 無可核實的數字時間碼', ' · no verified numeric timestamps')
+            if track.quotes:
+                body += '\n' + tr('原文 · 關聯未確認', 'Source · relevance unverified') + '\n' + '\n'.join(track.quotes)
             if track.untimed:
                 body += '\n' + tr('無時軸原文', 'Untimed passage') + f' 「{track.untimed}」'
         return prefix + body
@@ -310,23 +433,17 @@ def _note(position, key, track, source, extra, en, failed):
     }.get(issue)
     if reason:
         body += ' · ' + reason
-    summary, title, chapter = _description(source.video)
-    if extra:
-        other, alt, _ = _description(extra.video)
-        summary, title = other or summary, alt or title
-    if summary:
-        origin = 'YouTube' if extra and extra.online else tr('授權匯出', 'authorised export')
-        body += '\n' + tr('**僅依影片說明欄**', '**Video description only**') + f' · {origin} 「{summary}」'
-    elif title and not chapter:
-        body += '\n' + tr('只取得標題', 'Title only') + f' 「{title}」'
-    if chapter:
-        body += '\n' + tr('說明欄章節', 'Description chapter') + f' 「{chapter}」'
-    if not summary and not chapter:
+    detail = _description(extra.video, 'YouTube', tr) if extra and extra.online else ''
+    if not detail:
+        detail = _description(source.video, tr('授權匯出', 'authorised export'), tr)
+    if detail:
+        body += '\n' + detail
+    if not _has_description(source.video) and not (extra and _has_description(extra.video)):
         body += '\n' + tr('可貼上說明欄或逐字稿。', 'Paste the description or transcript for more context.')
     return prefix + body
 
 
-async def video_notes(keys, ledger, *, en=False, supplied=False, failed=False):
+async def video_notes(keys, ledger, *, en=False, supplied=False, failed=False, proposals=None):
     """Do not expose the export to a model or mix it into a search attachment."""
     entries = []
     missing = []
@@ -334,9 +451,10 @@ async def video_notes(keys, ledger, *, en=False, supplied=False, failed=False):
         check_access()
         source = await local_source(key) if key else Source(issue='id')
         check_access()
-        track = _transcript(key, source)
+        proposed = proposals.get(key) if proposals else None
+        track = _transcript(key, source, proposed)
         entries.append((key, track, source))
-        if key and track.state in ('unknown', 'failed') and not _description(source.video)[0]:
+        if key and track.state in ('unknown', 'failed') and not _has_description(source.video):
             missing.append(key)
     # Do not initiate another outbound request after a generation failure.
     extra = await public_sources(tuple(missing), ledger) if missing and not failed else {}
@@ -344,8 +462,6 @@ async def video_notes(keys, ledger, *, en=False, supplied=False, failed=False):
     notes = [_note(i, k, track, src, extra.get(k), en, failed) for i, (k, track, src) in enumerate(entries, 1)]
     if supplied:
         notes.append('User-provided material · unverified' if en else '使用者提供的資料 · 未獨立核實')
-    if not failed:
-        notes.append('**Upstream answer · unverified**' if en else '**上游回覆 · 未核實**')
     return '\n\n'.join(notes)
 
 
@@ -353,38 +469,93 @@ def supplied_material(question, has_files):
     return bool(has_files or _SUPPLIED.search(question))
 
 
-def _prose(value):
-    # Keep useful adjacent sentences. Strip model-only timestamps and links
-    # even when their digits happen to coincide with a verified cue.
-    value = re.sub(r'\[([^\[\]\n]*)\]\(<?https?://[^)\s]+\)', r'\1', value, flags=re.I)
-    value = _URL.sub('', value)
-    value = _CLOCK.sub('', value)
-    parts = re.split(r'(?<=[。！？!?\n，,；;])|(?<=\.)(?=\s)', value)
-    kept = []
-    for part in parts:
-        plain = unicodedata.normalize('NFKC', _clean(part))
-        if not _CLAIM.search(re.sub(r'[*_`~]', '', plain)):
-            kept.append(part)
-    return ''.join(kept).strip()
+# Only disable actual navigation. The text of a slice, ratio, timetable or
+# duration cannot authorise a system link. Preserve delimited code verbatim.
+_INLINE = re.compile(r'\[([^\[\]\n]*)\]\(<?(https?://[^\s<>()]+)>?\)', re.I)
+_SEEK_LABEL = re.compile(r'(?:\d+:)?\d+:[0-5]\d')
+_CODE = re.compile(r'(?<![\\`])(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)')
+
+
+def _unlink(text):
+    def label(link):
+        # Only a clock that is itself a video navigation control loses its
+        # label. For example, a link to an ordinary timetable keeps "12:30".
+        if _SEEK_LABEL.fullmatch(link[1].strip()) and model_text(link[2]) != link[2]:
+            return '…'
+        return link[1]
+
+    plain = model_text(_INLINE.sub(label, text))
+    return re.sub(r'(?i)(https?)://', r'\1：//', plain)
 
 
 def upstream_answer(answer, *, json_output, en=False):
-    """Preserve the requested JSON shape and keep system notes outside it."""
-    if not json_output:
-        return _prose(answer) or ('No further verifiable details.' if en else '沒有其他可核實的內容。')
+    """A JSON attachment is data, never a source of programme fields."""
+    if json_output:
+        return answer
+    parts = []
+    cursor = 0
+    for code in _CODE.finditer(answer):
+        parts.extend((_unlink(answer[cursor:code.start()]), code[0]))
+        cursor = code.end()
+    parts.append(_unlink(answer[cursor:]))
+    return ''.join(parts)
 
-    def clean(value):
-        if isinstance(value, str):
-            return _prose(value)
-        if isinstance(value, list):
-            return [clean(item) for item in value]
-        if isinstance(value, dict):
-            return {key: None if re.fullmatch(
-                r'time(?:_?stamp|_?code)s?|start(?:_?(?:time|seconds?))?|seconds?|字幕|時間碼|逐字稿|'
-                r'(?:has_?)?(?:transcript|captions?|subtitles?)(?:_?status)?|(?:watch|view)ed',
-                key, re.I) else clean(item) for key, item in value.items()}
-        return value
 
-    document = json.loads(answer)
-    result = clean(document)
-    return answer if result == document else json.dumps(result, ensure_ascii=False)
+# A first-line frame belongs to this bot, not to an author name or the
+# content of an excerpt. Source fields are single-line inert literals.
+VIDEO_FRAME = '**YouTube** · '
+_BODY = '\n>>> '
+
+
+def answer_label(en=False):
+    return ('**Upstream answer · unverified** (including claims about viewing, captions and times)'
+            if en else '**上游回覆 · 未核實**（含觀看、字幕與時間說法）')
+
+
+def video_chunks(header, note, search, text, split, limit, max_parts, *, en=False):
+    """Keep programme fields together. Frame every continuation independently."""
+    label = answer_label(en)
+    preamble = note + search + '\n\n'
+    # Reserve space for pagination before splitting prose, never a source.
+    available = 2000 - len((header + '\n' + preamble + label + _BODY).encode('utf-16-le')) // 2 - 24
+    if not text.strip():
+        status = 'No displayable answer was provided.' if en else '上游未提供可顯示的正文。'
+        summary = header + '\n' + preamble + status
+        return [summary] if len(summary.encode('utf-16-le')) <= 4000 else None
+    chunks = split(text, min(limit, available), max_parts) if available > 0 else None
+    if not chunks:
+        return None
+    if _URL.search(text) and (len(chunks) > 1 or any(
+            len(code[1]) < 3 and '\n' in code[0] for code in _CODE.finditer(text))):
+        # Never expose a URL by splitting a code span between Discord messages.
+        return None
+    result = []
+    for i, chunk in enumerate(chunks, 1):
+        page = '' if len(chunks) == 1 else f' · {i}/{len(chunks)}'
+        fields = preamble if i == 1 else ''
+        result.append(header + page + '\n' + fields + label + _BODY + chunk)
+    return result
+
+
+def quote_target(target, client):
+    """Filter our ordinary and interaction messages without widening reply activation."""
+    if target is None:
+        return None
+    app = getattr(client, 'application_id', None) or client.user.id
+    authored = target.author.bot is True and target.author.id == client.user.id
+    # An interaction webhook may be the author of a slash-command response.
+    if authored or getattr(target, 'application_id', None) == app:
+        return own_quote(target)
+    return target
+
+
+def own_quote(target):
+    """Call only after verifying this bot, channel and permissions.
+
+    Extract before truncation. A file notice or failure has no inline answer.
+    Never store message IDs, an excerpt cache or an attachment for replay.
+    """
+    content = getattr(target, 'content', None)
+    if not isinstance(content, str) or not content.startswith(VIDEO_FRAME):
+        return target
+    return SimpleNamespace(author=target.author, content=content.partition(_BODY)[2])

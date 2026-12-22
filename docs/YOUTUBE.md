@@ -7,14 +7,15 @@
 | 已取得逐字稿 | 管理員提供的同片授權匯出有內容。部分資料會列涵蓋區間，無時間軸的片段列字數和起訖未知。 |
 | 本次未取得逐字稿 | 同片授權匯出明記取得失敗。這不代表原片沒有字幕。 |
 | 上游回覆，逐字稿取得狀態未確認 | 只收到模型文字，或缺少可驗證的同片資料。模型看過影片、讀過字幕等說法不能證明成功。 |
-| 僅依影片說明欄 | 擷取公開說明中至多兩句可用文字，上限 120 個 UTF-16 單位。章節另標。只有標題時會說明限制，資料不足可貼上 `說明欄：…` 或 `逐字稿：…`。 |
+| 僅依影片說明欄 | 引述同片公開說明，文字和章節合計至多 240 個 UTF-16 單位。超過限制會提示核對原文，避免只保留更正前的內容。只有標題時另標。可自行貼上 `說明欄：…` 或 `逐字稿：…`。 |
 
 ## 對照片段
 
-- 每輪最多三個目的地。沿用 [Markdown 與引用規則](PUBLIC-LINKS.md)，只取本次問題的實際目的地。支援 `youtu.be/ID`、`youtube.com/watch?v=ID`、`/shorts/ID`、`/embed/ID` 和 `/live/ID`。讀取證據限英數、`_`、`-` 共 11 碼的 ID。重複 ID 合併，無法判定時只顯示未確認。顯示標籤、引用、附件、歷史、搜尋來源、巢狀網址及起播參數都不能新增證據目標。
-- `read_links=true` 不能搭配影片。開啟自選取文時，提及或回覆混入網頁和影片會先拒絕。斜線提問未勾選取文時仍沿用影片路由，不讀一般網頁。`web=off` 關閉搜尋，影片和選用的同片說明查詢另有開關。
-- 每片最多兩個跳轉，連回有數字與單位的原句。短問答按原順序一起顯示，例如「第一間每月租多少？」與「三間加起來每月租多少？」的回答即使都是「大約五萬元」，也各自保留前一句。程式不把任何一個金額指定為模型結論，不自行補主詞、不裁決否定或更正。連結只用原句起點。章節只顯示說明欄標示的時間，不能證明發言時間。
-- 模型回答另列為「上游回覆 · 未核實」。程式過濾常見的轉錄自述、觀看宣稱、外鏈和推測時間，仍須核對其餘文字。附檔或明標為說明／逐字稿的文字另註為使用者提供。影片回合不寫入本機對話記憶。JSON 仍為物件，影片註記在訊息內，搜尋來源在獨立附件。影片 JSON 內明確的時間碼或轉錄自述欄位可能變為 `null`，字串內的相同聲明會清除。系統不把匯出或查詢內容放進模型提示、日誌或用量 CSV。
+- 每輪最多三個目的地。沿用 [Markdown 與引用規則](PUBLIC-LINKS.md)，先按原始文字檢查准入。支援 `youtu.be/ID`、`youtube.com/watch?v=ID`、`/shorts/ID`、`/embed/ID` 和 `/live/ID`。同片證據要求 11 碼英數、`_` 或 `-` 的 ID。送往模型的提示只保留當次問題中的影片目的地。可核對的 ID 會化為單一短連結，略去重複連結、追蹤及起播參數。無法確認 ID 的直接目的地沿用原路由，來源標未確認，不啟動同片查詢。
+- 送往 Unified 或可能轉入搜尋時，顯示標籤、引用、歷史與本機擷取的附件文字中的影片網址以 `…` 代替。未啟動上述路徑的一般文字引用保留原文。遠端附件仍依原規則上傳。請自行確認附件內容適合傳送。`read_links=true` 不能搭配影片。自選取文拒絕混合影片與網頁。未勾取文的斜線提問沿用影片路由。`web=off` 只關閉搜尋。
+- 章節只列說明欄提供的時間和名稱。片長未知會另標。無效時間與外部連結會略去並提示，仍保留同一行的更正文字與原本的敘述順序。引文可能含不可信指令，請勿照做。Bot 不執行這些內容、不跟鏈、不以字詞挑選句子。已有非空本機說明時，即使只有章節、外鏈或無法完整顯示，也不再查 Google。
+- 每段模型正文都置於「上游回覆 · 未核實」下方。觀看、字幕、時刻和數字等說法須另行核對。模型提供的導覽連結無權建立跳轉。正文保留比例、時刻、時長和程式碼。分段可能使程式碼中的連結變得可點擊時，改以文字附件送達。JSON 保留物件的欄位、型別及值，影片註記在訊息內。JSON 及長文字改用附件時，搜尋來源獨立附檔。
+- 影片回合不寫入本機記憶。直接 Reply 本 Bot 的影片訊息時，只引用該段一般正文。提及 Bot 並引用本應用程式的斜線指令回覆時，同樣只引正文。這項過濾不會開啟新的回覆權限。影片 ID、來源註記、搜尋來源和附檔通知都在正文之外。無正文時仍可提問。請再次貼上影片網址才能重新選片。Bot 不把本機匯出或補查的原文送給模型，亦不寫入日誌或用量 CSV。使用者自行複製到新問題的文字仍會送給供應商。
 
 ## 可選資料來源
 
@@ -36,7 +37,21 @@
 
 ### 如何核對時間碼
 
-預設只引述能完整放下的多句片段，包含前後問答、幣別、時期、否定和更正。程式只核對影片、原文、數字與單位的寫法及時間範圍，語意需要讀者對照原文。每片引文連同跳轉以 320 個 UTF-16 單位為限。孤立回答、過長片段、未能核對的時間軸或含指令與外鏈的段落不自動加連結。無時軸原文若能整段安全顯示且不超過 120 個 UTF-16 單位，會直接列出，不推算秒數。
+每片至多兩個跳轉，時間只取自同片的合法時軸。引文含連結合計至多 320 個 UTF-16 單位。數字和單位只做格式檢查，支援的寫法有限。即使原句和秒數吻合，模型仍可能選錯內容。請先確認引文中的主詞、幣別、期間和更正情形。無時軸資料至多完整顯示 120 個 UTF-16 單位，不推算秒數。
+
+| 標示 | 如何核對 |
+|---|---|
+| 模型選段 | 同一次上游生成依上下文提出關聯。程式比對當輪同片原文與時軸，不能獨立核實模型的語意判讀。 |
+| 關聯未確認 | 單獨的金額、兩句各有數字的敘述或無法核對的選段都不自動跳轉。能完整列出時，仍保留更正前後的原句。 |
+| 管理員標註 | 由管理員先判讀語境，再由程式核對選段。獨立於自動路徑。 |
+
+純文字模式可在同一則生成的最後附上名為 `video-quotes` 的程式碼區塊。這是應用程式的可選文字約定。此標記保留給最外層選段，須有一般正文、單一完整區塊且位於結尾。重複、缺尾、被截斷或位置不符都不採用。選段區塊不進入可引用正文。程式不把它視為供應商證據，也不將本機原文反送給模型。範例如下。
+
+```video-quotes
+{"demoA000001":{"context":["三間合計曾說五萬。","後來更正為十二萬。"],"cite":["後來更正為十二萬。"]}}
+```
+
+`context` 須按順序逐句重現該片完整短稿。`cite` 選出一至兩個位置，必須能在原文中唯一定位且順序一致。若兩次回答都是「大約五萬元。」，可用 `"cite":[["第一間每月租多少？","大約五萬元。"]]` 指明連續原句，跳到最後一句。只給重複的答句、改字、倒序、錯片或自行提供秒數都不採用。空物件 `{}` 表示沒有可佐證的選段。沒有選段時，即使原文有完整問答也不自動跳轉。JSON 模式保留使用者指定的物件，沒有此區塊。
 
 長稿、單句或需要強調更正時，管理員可在本機 `transcript` 加入 `passages`。以下是兩句更正的獨立合成範例。
 
@@ -46,9 +61,21 @@
 
 `first` 和 `focus` 都是從 1 起算的整份時間軸序號。先由管理員判讀語境，保留足以理解原意的連續原句，再標明要跳回的那句。上例中保留兩句，只連到第二句。程式會比對同片 ID、原文和順序，從時間軸查起點，不接受自填秒數。可選一或兩段，須依序且互不重疊。標註有誤就不跳轉，逐字稿狀態仍依內容判定。此欄位只供本機核對，不屬於上游回應。
 
+## 變更前後的驗收順序
+
+每次修改影片路徑時，先跑下列檢查。兩種語料使用相同的字詞和原文，只改資料來源、使用位置或可核對的選段。18 案需完整收集並通過，有失敗、略過或漏收時先查明原因。再核對影片整合與完整回歸。
+
+```sh
+python -m pytest -q --capture=sys tests/test_semantic_boundary.py
+python -m pytest -q --capture=sys tests/test_video_evidence.py tests/test_video_reply.py tests/test_video_integrity.py
+python -m pytest -q --capture=sys tests
+```
+
+程式負責准入、網址、權限、資料結構、逐字對照、時軸與顯示安全。字詞、標點、句數或相似程度都不能判定語意。自動選段必須由本輪上游提出。若沒有足夠資料、缺少選段或核對失敗，保留可安全顯示的原文，省略跳轉。管理員標註單獨驗證。
+
 ## 離線範例
 
-以下為合成的 `demoA000001.json`。執行 `python -m pytest -q tests/test_video_evidence.py tests/test_video_reply.py`，測試會自行建立暫存資料及模擬回應，不必登入或送出真人指令。
+以下為合成的 `demoA000001.json`。上述測試會自行建立暫存資料及模擬回應，不必登入或送出真人指令。
 
 ```json
 {
@@ -66,28 +93,35 @@
 }
 ```
 
-兩筆跳轉分別為 `01:12` 和 `03:20`。移除整段 `transcript` 後，只剩標為「僅依影片說明欄」的成本摘要。保留同片 `videoId` 並只設 `"status": "failed"` 時，顯示本次未取得。只有模型文字時，取得狀態未確認。
+在同一輪模型提議逐字引述這兩句且通過核對時，單店和合計分別連到 `01:12`、`03:20`。若只有這兩句陳述，會保留原文並標示關聯未確認。移除 `transcript` 只剩說明摘要。保留同片 `videoId` 並只設 `"status": "failed"` 時，顯示本次未取得。只有模型文字時，取得狀態未確認。
 
 ## English guide
 
 In an authorised channel, use `/menagerie ask` with the deployed command group, or mention the bot. Choose `public=false` to keep the Discord response private. The provider still receives the question. Enable `EXTRA_ENABLED` and `YOUTUBE_ENABLED` with a YouTube-capable adapter (currently `onemin`). No additional credentials are required by default.
 
-- Include up to three videos in the current question. The bot uses actual Markdown destinations and deduplicates video IDs. Supported forms include `youtu.be/ID`, `youtube.com/watch?v=ID`, Shorts, embed and live paths. Lookups require an 11-character ID containing ASCII letters, digits, `_` or `-`. Unresolved destinations get an unconfirmed status. Quoted text, old messages, search results, attachments, labels and nested links cannot supply IDs. Explicit page reading conflicts with video. Automatic page selection rejects mixed links before use. The slash command without page reading retains its video route. `web=off` disables search. Video processing and the optional description lookup have separate controls.
+- Put up to three videos in the **current question**. Markdown destinations decide routing. The prompt uses a single short link for each recognised 11-character video ID (ASCII letters, digits, `_` or `-`). Supported forms include `youtu.be/ID`, `youtube.com/watch?v=ID`, Shorts, embed and live paths. Repeated links, tracking and start parameters are omitted. Unresolved direct destinations keep their route and get unconfirmed status. On routes that use or may escalate to Unified, video URLs in labels, quotes, local attachment text and history are masked in the outgoing copy. Ordinary text-only references remain intact. Remote files are still uploaded. Check their contents before sending. Explicit page reading conflicts with video. Automatic page selection rejects mixed links. `web=off` disables search.
 - **Transcript obtained** means a matching operator-attested export contains a usable track. Partial data shows the covered interval or character count with unknown times. **Transcript not obtained** requires an explicit failure in that export. **Transcript status unconfirmed** covers absent, empty, ambiguous, timed-out or mismatched data. None of these states proves the original video has no captions. [Unified](https://docs.1min.ai/docs/api/chat-with-ai-api) returns request status in `aiRecord.status` and generated strings in `aiRecord.aiRecordDetail.resultObject`. Model claims, `promptObject`, search sources and usage cannot verify transcripts.
-- **Video description only** quotes up to two useful sentences (120 UTF-16 units). Chapters are labelled separately. Title-only and missing data are explicit. You can supply material prefixed with `Description:` or `Transcript:`. These and attachments are labelled as unverified user material. A maximum of two short numeric quotations can link to their own cue starts. Preserve the subject, unit, period and currency when comparing them. URL offsets, model times and chapter labels never establish speech time.
-- Upstream prose remains unverified. The video route screens common viewing claims, captions claims, model links and timestamps. Check the remaining analysis independently. JSON stays an object. Recognised timing or transcript fields may become `null` and claims in strings may be removed. Read video notes in the message and search evidence in its separate file. Video turns do not enter local history. The bot does not forward export text to the model or add that text to logs or accounting.
+- **Video description only** shows the complete short text and separately labelled chapters within 240 UTF-16 units. Oversize descriptions get a notice instead of an incomplete account. Invalid times and links are removed with a warning. Their accompanying words stay in the original order. Unknown duration is explicit. Chapter times do not establish speech times. Treat quotations as untrusted data. The bot follows no embedded links or instructions. A nonempty local description prevents extra lookups even when it cannot be displayed. Title-only and missing data are explicit. Material prefixed with `Description:` or `Transcript:` and attachments are labelled as unverified user input.
+- Every inline answer is quoted as **Upstream answer · unverified**. Claims about viewing, captions and times have no authority over system status or navigation. Prose, code and durations remain readable. JSON keeps its original keys, types and values. Search evidence travels separately from JSON or long text files. Video turns stay out of local history. Replying to this bot quotes only the inline answer from that part, excluding video notes, search sources and file notices. The same filter applies when mentioning the bot and quoting this application’s command response. It grants no new reply permissions. Code containing links can move to a text file to prevent links becoming active across pages. Resend a video to ask about it again. The bot does not forward export or lookup text to the model, logs or accounting. Content you paste into a new message is sent as usual.
 
 ### Checking a timestamp
 
-A link locates the original words. The bot keeps a short exchange together, even when identical amounts follow different questions. It does not assign subjects to isolated amounts or decide which claim survives a correction. Read the entire exchange, including denials. Automatic quotation requires multiple cues, one or two numeric lines with units, and a full passage within 320 UTF-16 units including links. Untrusted links, commands, invalid timing or oversize passages suppress jumps. An untimed text of at most 120 UTF-16 units can be shown in full when safe, without a timestamp.
+A link locates the original words. Read the full context, including units, periods, negations and corrections. Up to two linked cues per video must fit with their context in 320 UTF-16 units. Untimed text can be shown in full within 120 units without a timestamp.
+
+- **Model selection** uses an optional terminal `video-quotes` code block from the same text generation. This is an application convention. Only a single complete top-level block after a normal answer can qualify. Duplicate, misplaced or truncated control blocks are excluded from quotations and never produce selections. No additional provider field or request is involved. Under the current video ID, `context` must reproduce the entire short track verbatim. Each item of `cite` selects a unique line or a unique sequence of consecutive lines ending with the cited statement. Up to two selections are allowed in order. The model proposes relevance and can make mistakes. The bot checks the original words, a limited set of number and unit formats, the ID, order and timestamps. It never sends the local track back to the model.
+- **Relevance unverified** preserves a short passage without jumps when evidence is insufficient. Even an exact Q&A pair gets no automatic jump when the model supplies no selection or an empty object. During JSON output the optional text convention is disabled.
 
 For long tracks, self-contained single cues or corrections, an operator may add a local `transcript.passages` array as shown above. Review the meaning first. Supply the matching `videoId`, the first cue number `first`, the complete contiguous verbatim `lines`, and the numbered cue to link, `focus`. Both numbers use one-based indices in the entire track. The example retains both statements and links only the correction. One or two ordered, non-overlapping ranges are allowed. The bot checks identity, order, exact lines, units and bounds. Only the track provides time. Invalid selections suppress jumps without asserting that a transcript is absent.
+
+### Regression checks
+
+Run `python -m pytest -q --capture=sys tests/test_semantic_boundary.py` first when changing this path. Verify all 18 tests ran and passed without skips. Then run the video suites listed above and the complete regression suite. Test model proposals and operator selections separately. Word lists, punctuation, sentence counts and similarity cannot establish meaning.
 
 ### Enabling evidence
 
 Both sources are optional process environment settings outside the wizard. Keep secrets and files outside the repository and image.
 
 1. Point `YOUTUBE_EVIDENCE_DIR` at a trusted, operator-controlled, local absolute directory readable by the bot. Place a UTF-8 `ID.json` file there (512 KiB and 2 seconds per lookup). Use one public [video resource](https://developers.google.com/youtube/v3/docs/videos) or the local wrapper shown above. Confirm publication, rights and identity yourself, refresh stale exports and remove revoked content. The bot checks matching `id` and `status.privacyStatus=public`. Missing `snippet.description` or `snippet.title` never counts as evidence about captions. A supplied `contentDetails.duration` bounds the timeline.
-2. The wrapper's optional `transcript` is a local attestation. Its `videoId` must match. Use `status=failed` without content for an explicit failure. Use `complete` or `partial` with exactly one of untimed `text`, plain `webvtt`, or `segments` containing integer seconds `start`, `end`, and verbatim `text`. Any per-cue `videoId` must also match. Intervals must be ordered, nonnegative, nonoverlapping and within known duration. Plain [WebVTT](https://www.w3.org/TR/webvtt1/) supports Kind, Language, numeric IDs and multiline cues. Time maps, markup and position settings are rejected. Milliseconds are checked before seeking to the containing second. No caption downloads or OAuth are performed. Run `python -m pytest -q tests/test_video_evidence.py tests/test_video_reply.py` offline. The example above links to 72 and 200 seconds. Omit `transcript` for a description-only example.
+2. The wrapper's optional `transcript` is a local attestation. Its `videoId` must match. Use `status=failed` without content for an explicit failure. Use `complete` or `partial` with exactly one of untimed `text`, plain `webvtt`, or `segments` containing integer seconds `start`, `end`, and verbatim `text`. Any per-cue `videoId` must also match. Intervals must be ordered, nonnegative, nonoverlapping and within known duration. Plain [WebVTT](https://www.w3.org/TR/webvtt1/) supports Kind, Language, numeric IDs and multiline cues. Time maps, markup and position settings are rejected. Milliseconds are checked before seeking to the containing second. No caption downloads or OAuth are performed. Run `python -m pytest -q tests/test_video_evidence.py tests/test_video_reply.py tests/test_video_integrity.py` offline. The two statements above link to 72 and 200 seconds only with verified selections. Omit `transcript` for a description-only example.
 3. Only after approving disclosure, quota and costs, supply both `YOUTUBE_PUBLIC_METADATA=true` and a restricted `YOUTUBE_DATA_API_KEY`. One [videos.list](https://developers.google.com/youtube/v3/docs/videos/list) attempt batches only current IDs missing both a usable track and description. The endpoint is fixed to `https://youtube.googleapis.com/youtube/v3/videos`. The key travels in the `X-Goog-Api-Key` header. The request uses fixed field selectors, a 4-second total limit and at most 96 KiB of uncompressed JSON. No redirects, proxies, retries or link following. Accept only unique public `items[]` matching each requested ID. Failure preserves local information. Generation failure prevents further network requests.
 4. A normal video question uses one Unified call. JSON repair can add one formatting call. A public metadata request is recorded separately as `video_metadata` and uses [one listed quota unit](https://developers.google.com/youtube/v3/determine_quota_cost). Actual charges require provider verification. Revocation stops subsequent reads, sends and writes.

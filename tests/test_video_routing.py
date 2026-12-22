@@ -224,7 +224,10 @@ async def test_only_video_targets_do_not_start_reading(config_factory, monkeypat
         await bot.on_message(msg)
         assert 'result' in msg.original.edit.await_args.kwargs['content']
         check_route(rt, calls, guards, 'chat-with-ai')
-        assert question in calls[0][1]['promptObject']['prompt']
+        prompt = calls[0][1]['promptObject']['prompt']
+        expected = question.replace(f'[{VIDEO}](', '[…](')
+        assert expected in prompt and f'[{VIDEO}](' not in prompt
+        assert prompt.count(VIDEO) == expected.count(VIDEO)
     finally:
         await bot.close()
 

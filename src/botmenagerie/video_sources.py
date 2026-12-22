@@ -59,6 +59,87 @@ def destinations(urls) -> tuple[str | None, ...]:
     return tuple(result)
 
 
+# Only literal destinations admitted by the original Markdown parser may
+# reach media detection. Never re-parse a label or quoted text as a target.
+_VIDEO_URL = re.compile(
+    r'(?:(?:https?:)?//(?:[^\s/@<>?#]{1,255}@)?|(?<![a-z0-9_.-]))'
+    r'(?:[a-z0-9_-]{1,63}\.){0,20}(?:youtu\.be|youtube(?:-nocookie)?\.com)\.?(?::[0-9]{1,5})?/',
+    re.I | re.ASCII)
+_CLOSING = {'(': ')', '[': ']', '{': '}'}
+
+
+def _mask_media(text):
+    """Mask non-target references, including ports and balanced URL queries.
+
+    Stop before Markdown delimiters and neighbouring prose. This recogniser
+    can only remove a navigation target, never authorise one.
+    """
+    kept = []
+    cursor = 0
+    for host in _VIDEO_URL.finditer(text):
+        if host.start() < cursor:
+            continue
+        kept.extend((text[cursor:host.start()], '…'))
+        cursor = host.end()
+        closing = []
+        query = False
+        suffix = None
+        while cursor < len(text):
+            char = text[cursor]
+            if char.isspace() or char in '<>"\\`':
+                break
+            if char in '?#':
+                query = True
+            # Non-ASCII prose may touch the URL. A later literal video ID
+            # proves that such text was still inside a query parameter.
+            if query and char in '?&' and text.startswith('v=', cursor + 1) and ID.match(text, cursor + 3):
+                suffix = None
+            if not char.isascii():
+                if not query:
+                    break
+                if suffix is None:
+                    suffix = cursor
+            if char in _CLOSING:
+                closing.append(_CLOSING[char])
+            elif char in ')]}':
+                if not closing or closing.pop() != char:
+                    break
+            cursor += 1
+        if suffix is not None:
+            cursor = suffix
+    kept.append(text[cursor:])
+    return ''.join(kept)
+
+
+def model_text(text, targets=()):
+    """Project the current question's url_spans onto the model-facing copy.
+
+    A quote, attachment or history message never receives permission to add
+    a target. Keep ordinary prose, Markdown labels and unrelated web links.
+    """
+    parts = []
+    cursor = 0
+    seen = set()
+    for start, _, url in targets:
+        parts.append(_mask_media(text[cursor:start]))
+        key = video_id(url)
+        path = url.split('/', 3)[-1]
+        if key:
+            # A single canonical destination carries no tracking parameters,
+            # embedded videos or misleading start times into media detection.
+            parts.append('https://youtu.be/' + key if key not in seen else '…')
+            seen.add(key)
+        elif _VIDEO_URL.search(path) or '%' in path or path.count('v=') > 1:
+            parts.append('…')
+        else:
+            # Keep the existing route for an unresolved direct destination.
+            # Unknown IDs are never used to look up evidence.
+            parts.append(url)
+        cursor = start + len(url)
+    parts.append(_mask_media(text[cursor:]))
+    return ''.join(parts)
+
+
 @dataclass(frozen=True, repr=False)
 class Source:
     video: dict = field(default_factory=dict)
@@ -74,7 +155,7 @@ def _object(pairs):
     return value
 
 
-def _decode(data: bytes) -> dict:
+def decode_object(data: bytes) -> dict:
     value = json.loads(data.decode('utf-8-sig'), object_pairs_hook=_object)
     if not isinstance(value, dict):
         raise ValueError('Expected an object')
@@ -107,7 +188,7 @@ def _archive(directory: str, key: str) -> Source:
             raw = fp.read(MAX_LOCAL + 1)
         if len(raw) > MAX_LOCAL:
             return Source(issue='invalid')
-        record = _decode(raw)
+        record = decode_object(raw)
     except FileNotFoundError:
         return Source()
     except (ValueError, OSError, RecursionError):
@@ -160,7 +241,7 @@ async def _receive(transport, request):
                 data.extend(chunk)
         if len(data) > MAX_PUBLIC:
             raise ValueError('Oversize video response')
-        return _decode(bytes(data))
+        return decode_object(bytes(data))
     finally:
         await response.aclose()
 

@@ -17,6 +17,7 @@ from .routing import (ChannelScope, HintCooldown, hint_destination, resolve_chan
                       strip_bot_mentions, resolve_reply_message, quote_payload, quote_readable,
                       managed_bot_role_mentions, directly_mentioned, is_own_message)
 from .web_evidence import evidence_json
+from .video_evidence import VIDEO_FRAME, answer_label, quote_target, video_chunks
 from .output import discord_tables, split_discord
 from .ui import ui, search_note, provider_failure, provider_error_text, validation_text
 from .config import DEFAULT_HINT
@@ -55,10 +56,13 @@ def render_reply(cfg: Config, reply: Reply, *, json_output: bool = False) -> tup
     header = f'**{name} · {model}**'
     if reply.truncated:
         header += tr('\n(Output limit reached; ask to continue.)', '\n（已達輸出上限，可追問繼續。）')
+    if reply.video_note:
+        header = VIDEO_FRAME + header
     # Header length (including astral characters/escaping) is measured in UTF-16.
     limit = min(cfg.reply_chunk_units, 2000 - _utf16units(header) - 24)
     evidence = search_note(cfg.ui_locale, reply.search_status)
-    video = reply.video_note + '\n' if reply.video_note else ''
+    video = reply.video_note
+    en = cfg.ui_locale == 'en'
     if json_output:
         if reply.truncated:
             raise ProviderError('Incomplete JSON response')
@@ -73,18 +77,31 @@ def render_reply(cfg: Config, reply: Reply, *, json_output: bool = False) -> tup
         suffix = '\n\n' + evidence if evidence else ''
         if reply.sources and evidence:
             suffix += '\n' + '\n'.join(f'<{url}>' for url in reply.sources)
-        chunks = _split_text(video + display + suffix, limit, cfg.reply_max_parts) if limit > 0 else None
-        if chunks:
-            return ([f'{header}\n{chunk}' if len(chunks) == 1 else
-                     f'{header} · {n}/{len(chunks)}\n{chunk}' for n, chunk in enumerate(chunks, 1)], [])
+        if video:
+            chunks = video_chunks(header, video, suffix, display, _split_text,
+                                  cfg.reply_chunk_units, cfg.reply_max_parts, en=en)
+            if chunks:
+                return chunks, []
+        else:
+            chunks = _split_text(display + suffix, limit, cfg.reply_max_parts) if limit > 0 else None
+            if chunks:
+                return ([f'{header}\n{chunk}' if len(chunks) == 1 else
+                         f'{header} · {n}/{len(chunks)}\n{chunk}' for n, chunk in enumerate(chunks, 1)], [])
         content = tr('Full reply attached.', '完整回覆見附件。')
         if evidence:
             content += '\n' + evidence
-        files = [('answer.txt', (reply.text + suffix).encode('utf-8'))]
+        files = [('answer.txt', (reply.text if video else reply.text + suffix).encode('utf-8'))]
+        if video and (sidecar := search_attachment(reply)):
+            files.append(sidecar)
     if any(len(data) > cfg.reply_file_max_bytes for _, data in files):
         raise RequestError('Reply exceeds the configured attachment limit; ask for a smaller output.')
     # Keep status and verified links visible even for JSON or a long answer.
-    summary = header + '\n' + video + content
+    if video:
+        content = video + '\n\n' + answer_label(en) + '\n' + content
+    summary = header + '\n' + content
+    if video and _utf16units(summary) > 2000:
+        # Shorten decorative identity before sacrificing a source or attachment.
+        summary = VIDEO_FRAME + '…' + ('\n' + header.split('\n', 1)[1] if reply.truncated else '') + '\n' + content
     if _utf16units(summary) > 2000:
         raise RequestError('Reply exceeds the configured attachment limit; ask for a smaller output.')
     return [summary], files
@@ -316,7 +333,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
     def describe_provider_error(exc):
         note = ''
         if isinstance(exc, VideoProviderError):
-            note = exc.note + '\n\n'
+            note = VIDEO_FRAME + exc.note + '\n\n'
             exc = exc.failure
         code, status = provider_failure(exc)
         log.warning('Provider request failed; code=%s status=%s; content redacted', code, status)
@@ -397,7 +414,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                               and (not message.reference or not cfg.reply_context_enabled or target is not None))
             quoted_context = None
             if message.reference and cfg.reply_context_enabled:
-                quoted_context = quote_payload(message, target)
+                quoted_context = quote_payload(message, quote_target(target, self))
                 if quoted_context is None and not replying:
                     if can_deliver():
                         try:

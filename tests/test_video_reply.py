@@ -49,6 +49,9 @@ async def test_verified_video_reply(config_factory, tmp_path, monkeypatch, case)
     if case == 'denies':
         model += '這支影片沒有字幕。'
     if case in ('times', 'pair'):
+        lines = ['單店月租 5 萬', '三店合計月租 12 萬']
+        block = json.dumps({A: {'context': lines, 'cite': lines}}, ensure_ascii=False)
+        model += '\n```video-quotes\n' + block + '\n```'
         archive(tmp_path, A, transcript={'status': 'complete', 'segments': [
             {'start': 72, 'end': 78, 'text': '單店月租 5 萬'},
             {'start': 200, 'end': 208, 'text': '三店合計月租 12 萬'}]})
@@ -62,14 +65,19 @@ async def test_verified_video_reply(config_factory, tmp_path, monkeypatch, case)
         assert not rt.history.items
     assert [route for route, _ in calls] == ['chat-with-ai']
     result = event.edit_original_response.await_args.kwargs['content']
-    assert '這段討論成本' in result
+    fields, quoted = result.split('\n>>> ', 1)
+    assert '上游回覆 · 未核實' in fields and quoted == model.split('\n```')[0]
+    assert '這段討論成本' not in fields and '這段討論成本' in quoted and 'video-quotes' not in result
     if case in ('claims', 'denies', 'description', 'pair'):
         assert '逐字稿取得狀態未確認' in result
-        assert '沒有字幕' not in result and '我看過' not in result
+        assert '沒有字幕' not in fields and '我看過' not in fields
+        if case in ('claims', 'denies'):
+            assert '已取得逐字稿' not in fields and '&t=' not in result
     if case in ('description', 'pair'):
         assert '僅依影片說明欄' in result and '租金與人事成本' in result
     if case in ('times', 'pair'):
-        assert '已取得逐字稿' in result
+        assert '已取得逐字稿' in fields and '模型選段' in fields
+        assert fields.count('&t=') == 2 and '&t=' not in quoted
         for quote, second in [('單店月租 5 萬', 72), ('三店合計月租 12 萬', 200)]:
             assert any(quote in line and f'{A}&t={second}s' in line for line in result.splitlines())
         assert '&t=99' not in result
@@ -309,8 +317,14 @@ async def test_permission_lost_after_first_video_message(config_factory, tmp_pat
 async def test_maximum_video_note_remains_visible_with_json(config_factory, tmp_path):
     keys = [A, B, 'demoC000003']
     for key in keys:
-        archive(tmp_path, key, transcript={'status': 'partial', 'segments': [
-            {'start': n, 'end': n + 1, 'text': '單店月租 5 萬' + '🌰' * 30} for n in (72, 200)]})
+        # JSON has no text selection block. Exercise the same six-link size
+        # bound with two independently verified local selections per video.
+        parts = [(71, '單店月租？'), (72, '單店月租 5 萬' + '🌰' * 30),
+                 (199, '三店合計？'), (200, '三店合計 12 萬' + '🌰' * 30)]
+        segments = [{'start': n, 'end': n + 1, 'text': line} for n, line in parts]
+        passages = [{'videoId': key, 'first': i + 1, 'focus': i + 2,
+                     'lines': [parts[i][1], parts[i + 1][1]]} for i in (0, 2)]
+        archive(tmp_path, key, transcript={'status': 'partial', 'segments': segments, 'passages': passages})
     async with session(config_factory, text='{"ok":true}', ui_locale='en', bot_name='*' * 64) as (_, calls, ask):
         event = interaction()
         await ask(event, ' '.join('https://youtu.be/' + key for key in keys), json_output=True)
@@ -342,6 +356,9 @@ async def test_source_passages_are_independent_of_upstream_claims(config_factory
     archive(tmp_path, A, transcript=track)
     archive(tmp_path, B, description='另一次訪問。')
     model = f'請留意租約。[03:20](https://youtu.be/{B}?t=200) [01:12](https://youtu.be/{A}?t=72)'
+    if case in ('first', 'all'):
+        block = json.dumps({A: {'context': lines, 'cite': [lines[1]]}}, ensure_ascii=False)
+        model += '\n```video-quotes\n' + block + '\n```'
     async with session(config_factory, text=model) as (rt, calls, ask):
         event = interaction()
         await ask(event, f'比較 https://youtu.be/{A}?t=42 https://youtu.be/{B}', public=False)
@@ -357,6 +374,8 @@ async def test_source_passages_are_independent_of_upstream_claims(config_factory
             assert output.count('&t=') == 1
             assert output.index(lines[0]) < output.index(f'{A}&t=200s') < output.index(lines[1])
             assert '其他內容' not in output
+            assert ('模型選段' in output) == (case in ('first', 'all'))
+            assert ('管理員標註' in output) == (case == 'correction')
         else:
             assert '&t=' not in output
 
