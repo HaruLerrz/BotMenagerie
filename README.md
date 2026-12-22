@@ -45,7 +45,8 @@
 **可選能力**
 
 - 所有文字供應商可處理本機擷取的文字、程式碼、CSV 與 XLSX；Excel 使用受限制的解壓量、列數、工作表數及字元預算，超出時明確標示截斷。
-- `PROVIDER=onemin` 專用 Unified API：可上傳 PNG/JPG/WEBP/GIF、PDF、Word，支援強制搜尋、根據時效性關鍵字觸發的自動搜尋、YouTube 網址逐字稿嘗試，以及與 JSON 輸出的組合。來源 metadata 由供應商回傳並獨立存放；格式整理最多增加一次相容 API 呼叫。實際支援和費用取決於服務商、模型與帳號。
+- `PROVIDER=onemin` 專用 Unified API 可上傳 PNG/JPG/WEBP/GIF、PDF、Word，支援搜尋、YouTube 網址逐字稿嘗試及 JSON 輸出。供應商提供的來源資料獨立存放。格式整理最多增加一次相容 API 呼叫。實際支援和費用取決於服務商、模型與帳號。
+- 預設 `web=auto` 不會依問題用字直接搜尋。1min.AI 互動模式預設關閉。開啟後，僅在本輪提供搜尋工具、模型有效呼叫且權限仍有效時，才會在文字請求後再送一次搜尋。遠端附件及 YouTube 要搭配搜尋，請選 `web=on`。如要確保本輪不搜尋，請選 `web=off`，單在問題寫「不要搜尋」無法保證模型不選用工具。詳見[功能設定](docs/CONFIGURATION.md)與[用量記錄](docs/USAGE-ACCOUNTING.md)。
 - [公開 HTTPS 網址讀取](docs/PUBLIC-LINKS.md)預設關閉。開啟 `EXTRA_ENABLED` 和 `URL_READ_ENABLED` 後，各文字供應商均可在 `ask` 勾選 `read_links=true`。無正文時不呼叫模型，有正文時最多一次。標註及回覆的自動選取只開放給內建 1min.AI 端點的 `qwen3.7-flash`，還需啟用互動模式且工具回合數大於零。此路徑可能使用一至兩次模型請求，語意判斷可能出錯。網址讀取請與附件、JSON、強制搜尋與 YouTube 分開使用。
   每次預設最多 8 個網址，可調為 1–8 個。每批最多並行 2 個，排隊與重新導向共用 12 秒。每頁最多讀入 1 MiB，提供最多 1,800 字元的靜態摘錄。回覆會列出文字來源和是否截斷，未截斷也可能只讀到部分內容。
 - `EXTRA_ENABLED` 管理搜尋、附件、YouTube 與網址讀取，另有各自開關。`JSON_ENABLED`、`HISTORY_ENABLED` 獨立生效。已知不支援的組合會先拒絕，通過檢查後即使取文失敗或模型逾時仍可能計入一次提問。

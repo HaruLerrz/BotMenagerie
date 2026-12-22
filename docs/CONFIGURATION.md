@@ -36,13 +36,13 @@ Only `public` controls `ask` visibility. `public=False` restricts Discord displa
 | `GROUP_DAILY_LIMIT` | `0` | `3` | 先留 `3` | 擁有者查全服務次數。先設總預算，超出預期就停機核帳。0 取消該本機限制。 |
 | `OUTPUT_LOCALE` | `none` | `none` | 可選 `zh-TW` | 以合成中文、網址與程式碼核對本機轉換。改回 `none`。介面與草稿語言另用 `UI_LOCALE`。 |
 | `EXTRA_ENABLED` | `true` | `false` | 按需 `true` | 開啟前先將搜尋、附件、影片與網址四個子項都關閉，逐一核對 `about` 再選用。總開關關閉可同時停四項。 |
-| `SEARCH_ENABLED` | `true` | `false` | 按需 `true` | 需總開關及搜尋適配器。查 `about`。單次 `web=off` 同時擋關鍵字與模型選擇，關閉此欄可停全域搜尋。 |
+| `SEARCH_ENABLED` | `true` | `false` | 按需 `true` | 需總開關及搜尋適配器。查 `about`。單次 `web=off` 會停用搜尋及搜尋工具，關閉此欄可停全域搜尋。 |
 | `ATTACHMENTS_ENABLED` | `true` | `false` | 按需 `true` | 查本機文字、圖片與文件三種能力。遠端原檔可能外送，追問需再附，本機擷取文字可能進記憶。關閉即拒絕附件。 |
 | `YOUTUBE_ENABLED` | `true` | `false` | 按需 `true` | 需總開關及供應商支援。查 `about`，逐字稿不保證可得。關閉此欄停用影片處理。 |
 | `JSON_ENABLED` | `true` | `false` | 按需 `true` | 獨立於總開關。查 `about`，只交付驗證過的物件，必要時可能多一次整理費用。關閉可拒絕 JSON。 |
 | `ONEMIN_INTERACTIVE_ENABLED` | `false` | `false` | 確認模型後可選 `true` | 需相容 1min.AI 模型。先關後兩項，看 `about` 的串流與工具狀態。關閉也會停用自選網址。 |
 | `LOCAL_TOOLS_ENABLED` | `true` | `false` | 按需 `true` | 需互動模式及 `TOOL_MAX_ROUNDS>0`。時鐘和計算在本機，後續模型請求可能收費。關閉後核對工具停用。 |
-| `AUTO_SEARCH_TOOL_ENABLED` | `true` | `false` | 按需 `true` | 另需可搜尋、互動及正工具輪數。模型可選一次搜尋。關閉後 `auto` 仍有關鍵字直搜。 |
+| `AUTO_SEARCH_TOOL_ENABLED` | `true` | `false` | 按需 `true` | 需支援搜尋、啟用互動模式且工具輪數大於零。模型可選一次搜尋。關閉後 `auto` 不搜尋，仍可在支援的請求選 `web=on`。 |
 | `ONEMIN_MODEL_CHECK_ENABLED` | `false` | `false` | 通常 `false` | 單獨同意後才設 `true`。同步指令前發一次已驗證身分的模型清單請求，非生成功能驗證。關閉後重啟不再檢查。 |
 | `URL_READ_ENABLED` | `false` | `false` | 通常 `false` | 另行授權、確認讀取政策和預算後才與總開關一起開。看 `about` 的明示及自選兩欄。關閉此欄同時停兩者。 |
 
@@ -85,7 +85,7 @@ Thread access requires a genuine SDK thread, cached parent in the same guild, bo
 
 討論串沿用指定上級頻道及該伺服器的角色／擁有者授權，記憶、reset 與提醒 CD 仍使用實際串 ID；私人串成員資格不明時拒絕，封存或鎖定串不發公開提醒。關閉討論串 AI 後，可用的錯誤頻道串仍遵循獨立的提醒設定。
 
-Reply context requires both parties' View Channel and Read Message History, matching message/guild/channel IDs, a non-ephemeral explicit reply (not a forward), and at most one 5-second fetch if unresolved. Discord may redact referenced text without Message Content Intent. Quoted text is bounded to 2,000 characters (JSON block <= 2,400), treated as untrusted data and never directly retained in history. The current question controls automatic search and YouTube handling. Quoted text does not enable model-requested search. If the bot cannot verify readable text from another author, it asks for the original locally, even when a new link is present. A verified reply to this bot may supply fresh links.
+Reply context requires both parties' View Channel and Read Message History, matching message/guild/channel IDs, a non-ephemeral explicit reply (not a forward), and at most one 5-second fetch if unresolved. Discord may redact referenced text without Message Content Intent. Quoted text is bounded to 2,000 characters (JSON block <= 2,400), treated as untrusted data and never directly retained in history. The current question determines YouTube handling. Requests with quoted text do not offer the search tool. If the bot cannot verify readable text from another author, it asks for the original locally, even when a new link is present. A verified reply to this bot may supply fresh links.
 
 ## Runtime settings / 行為數值
 
@@ -150,7 +150,7 @@ Output normalization is local and does not call an AI model. `zh-TW` uses the in
 
 網址讀取與供應商搜尋分開。`web=off` 只停用搜尋。要禁止讀取，保留 `URL_READ_ENABLED=false`。設定變更需重啟服務。
 
-`EXTRA_ENABLED`, `SEARCH_ENABLED`, `ATTACHMENTS_ENABLED`, `YOUTUBE_ENABLED`, `JSON_ENABLED` and `HISTORY_ENABLED` control existing capabilities, additionally limited by the provider. The default is `ONEMIN_INTERACTIVE_ENABLED=false`. Enable it only for a compatible 1min.AI model. Set `LOCAL_TOOLS_ENABLED=false` to disable the calculator and clock, or `AUTO_SEARCH_TOOL_ENABLED=false` to retain keyword-only automatic search. The ordinary text interactive route can request one Unified search; explicit search, media, and YouTube already use the Unified route. `web=off` disables web search, not separately configured YouTube handling.
+`EXTRA_ENABLED`, `SEARCH_ENABLED`, `ATTACHMENTS_ENABLED`, `YOUTUBE_ENABLED`, `JSON_ENABLED` and `HISTORY_ENABLED` control existing capabilities, additionally limited by the provider. The default is `ONEMIN_INTERACTIVE_ENABLED=false`. Enable it only for a compatible 1min.AI model. Set `LOCAL_TOOLS_ENABLED=false` to disable the calculator and clock. With `AUTO_SEARCH_TOOL_ENABLED=false` or zero tool rounds, `web=auto` cannot search. Eligible interactive text requests can use one model-requested Unified search. The wording of a question never forces a search. Remote media and YouTube requests use Unified without a search unless `web=on` is explicitly selected and allowed. `web=off` disables web search for the turn. YouTube handling has its own switch.
 
 | Setting | Default | Valid range |
 | --- | --- | --- |

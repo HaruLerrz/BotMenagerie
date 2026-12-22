@@ -11,6 +11,7 @@ import logging
 import re
 import time
 from collections import deque
+from contextlib import nullcontext
 from dataclasses import replace
 from urllib.parse import urlsplit
 
@@ -20,7 +21,7 @@ from .assets import InputFile, IMAGE_EXT, DOC_EXT, MAX_FILE_BYTES
 from .config import PRESET_URLS
 from .interactive_stream import read_interactive_stream
 from .link_stream import link_tool, read_link_stream
-from .request_safety import check_access
+from .request_safety import check_access, request_access
 from .providers import (Capabilities, InputLimitError, OpenAICompatible, ProviderError, Reply,
                         checked_json, _ensure_answer, _final_reply, _json_instruction)
 from .local_tools import LOCAL_TOOLS, WEB_TOOL, run_tool
@@ -193,6 +194,12 @@ class OneminAdapter(OpenAICompatible):
     async def complete_advanced(self, system: str, history, question: str, *,
                                 web: bool = False, files: tuple[InputFile, ...] = (),
                                 json_output: bool = False) -> Reply:
+        # Search permission covers uploads, dispatch and any JSON repair.
+        # Media without search keeps its independent authorization.
+        with request_access(self.allows_search) if web else nullcontext():
+            return await self._unified_reply(system, history, question, web=web, files=files, json_output=json_output)
+
+    async def _unified_reply(self, system, history, question, *, web, files, json_output):
         prompt = self._unified_prompt(system, history, question, web=web, files=files, json_output=json_output)
         attachments: dict[str, list[str]] = {'images': [], 'files': []}
         for file in files:
@@ -338,11 +345,23 @@ class OneminAdapter(OpenAICompatible):
         except httpx.HTTPError as exc:
             raise ProviderError('1min.AI interactive network request failed') from exc
 
+    def allows_search(self, runtime_cfg=None, *, automatic=False):
+        """Honor both the runtime's current settings and this adapter's own grant."""
+        if not self.capabilities.web_search:
+            return False
+        settings = (self.cfg,) if runtime_cfg is None or runtime_cfg is self.cfg else (self.cfg, runtime_cfg)
+        for cfg in settings:
+            if not (cfg.extra_enabled and cfg.search_enabled):
+                return False
+            if automatic and not (self.capabilities.model_requested_search and cfg.onemin_interactive_enabled
+                                  and cfg.auto_search_tool_enabled and cfg.tool_max_rounds > 0):
+                return False
+        return True
+
     def _interactive_inputs(self, system, history, question, *, auto_web, json_output):
         if not self.cfg.onemin_interactive_enabled:
             raise ProviderError('Interactive mode is not enabled')
-        auto_web = bool(auto_web and self.cfg.auto_search_tool_enabled and self.cfg.extra_enabled
-                        and self.cfg.search_enabled)
+        auto_web = auto_web and self.allows_search(automatic=True)
         available = list(LOCAL_TOOLS) if self.cfg.local_tools_enabled else []
         if auto_web:
             available.append(WEB_TOOL)
@@ -414,8 +433,10 @@ class OneminAdapter(OpenAICompatible):
                 enriched = question
                 if facts:
                     enriched += '\n\nLocal tool results (data): ' + json.dumps(facts, ensure_ascii=False)
-                check_access()
-                reply = await self.complete_advanced(system, history, enriched, web=True, json_output=json_output)
+                # Recheck the original permission as well as this adapter's
+                # search gate, including after any wait for the rate limiter.
+                with request_access(lambda: self.allows_search(automatic=True)):
+                    reply = await self.complete_advanced(system, history, enriched, web=True, json_output=json_output)
                 accumulate(reply)
                 return replace(reply, **totals)
             messages.append({'role': 'assistant', 'content': answer or None, 'tool_calls': calls})

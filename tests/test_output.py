@@ -174,7 +174,8 @@ async def test_interactive_json_repair_once_only_when_eligible(config_factory,to
 
 
 def test_search_and_calculation_parity():
-    assert web_requested('auto','幫我上網查') and web_requested('auto','現在版本')
+    for text in ('幫我上網查', '現在版本'):
+        assert not web_requested('auto', text) and web_requested('on', text)
     assert calculate('2**100')==2**100
     with pytest.raises(ValueError): calculate('2**101')
 

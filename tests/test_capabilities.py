@@ -89,7 +89,7 @@ def test_xlsx_truncation_reports_cropped_cells():
 
 def test_search_policy_and_evidence():
     assert web_requested('on', 'anything')
-    assert web_requested('auto', '最新新聞')
+    assert not web_requested('auto', '最新新聞')
     assert not web_requested('auto', 'explain Python basics')
     assert not web_requested('off', '最新新聞')
     with pytest.raises(ValueError):

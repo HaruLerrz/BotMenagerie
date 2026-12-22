@@ -19,7 +19,7 @@ python -m botmenagerie.setup_wizard set --key URL_READ_MAX_LINKS --stdin-value
 - 裸網址和下一個行內連結之間請留空格。行內連結只讀括號內的目的地。標籤裡顯示的網址不會成為目標。邊界不清楚，或同時包含影片和網頁時，請分開提問。即使只允許讀一頁，仍會先檢查整個問題與符合資格的引用。
 - 當次問題優先，其後才是允許的引用。依首次出現順序去重並編號，只納入設定上限內的候選。模型只可選一次，不能新增網址或跟隨頁內連結。模型應略過單純貼網址、否定、轉述、例句、附條件、延後或意思不明的要求。**語意可能誤判**。如需完全由使用者控制，可保持 `ONEMIN_INTERACTIVE_ENABLED=false`，這也會停用該供應商的一般互動工具。
 - 提及或合法回覆時，本次只貼 YouTube 影片網址會依影片設定處理，不會啟動網頁選擇器。引用中的網址無法主動觸發影片解讀。另有一般網頁要讀，請分開提問。
-- 模型未選取、設定不支援或回傳格式錯誤時，請查看本機提示。需要讀取時另行使用 `read_links=true`。只有網址取文要求與附件、JSON、強制搜尋及 YouTube 分開。支援的普通提問可組合這四種功能。`web=off` 關閉關鍵字直搜及模型請求的搜尋，不會另外關閉影片或取文。
+- 模型未選取、設定不支援或回傳格式錯誤時，請查看本機提示。需要讀取時另行使用 `read_links=true`。只有網址取文要求與附件、JSON、強制搜尋及 YouTube 分開。支援的普通提問可組合這四種功能。`web=off` 關閉搜尋及搜尋工具，影片和取文仍依各自設定運作。
 - 看不到正文時會逐項說明，不會要求模型猜測投影片內容。需要分析完整文件時，可另開一次提問，附上有權分享的 PDF，前提是已啟用附件且模型支援該格式。
 
 ### 怎麼看讀取結果
@@ -60,7 +60,7 @@ Leave a space between a plain URL and the next inline link. Only the destination
 
 When your mention or eligible reply contains only YouTube links, video settings apply without a page selector. Quoted text alone cannot trigger video processing. Ask about ordinary pages separately.
 
-Only the built-in `onemin` endpoint with `qwen3.7-flash`, interactive mode enabled and at least one tool round can offer automatic selection. A current mention or reply with eligible URLs can use one model call to select or decline, plus at most one tool-free answer when there is text. Intent recognition can be wrong. Keep interactive mode off to require explicit reads. Unknown configurations get a local hint. Page reading is separate from files, JSON, forced search and YouTube. Supported ordinary requests may combine those features. `web=off` disables keyword and model-requested search only. A missing quote from another author cannot be bypassed by adding a new URL. All configurations have offline coverage. The [earlier live cases](https://github.com/HaruLerrz/BotMenagerie/pull/15#issuecomment-7858930511) used one 1min.AI preset with simulated Discord before the extraction update. Live Discord **page reading**, other models, general intent accuracy and charges remain unverified. The [release text trial](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978) did not test URLs.
+Only the built-in `onemin` endpoint with `qwen3.7-flash`, interactive mode enabled and at least one tool round can offer automatic selection. A current mention or reply with eligible URLs can use one model call to select or decline, plus at most one tool-free answer when there is text. Intent recognition can be wrong. Keep interactive mode off to require explicit reads. Unknown configurations get a local hint. Page reading is separate from files, JSON, forced search and YouTube. Supported ordinary requests may combine those features. `web=off` disables search and its tool. It leaves page reading and YouTube controls unchanged. A missing quote from another author cannot be bypassed by adding a new URL. All configurations have offline coverage. The [earlier live cases](https://github.com/HaruLerrz/BotMenagerie/pull/15#issuecomment-7858930511) used one 1min.AI preset with simulated Discord before the extraction update. Live Discord **page reading**, other models, general intent accuracy and charges remain unverified. The [release text trial](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978) did not test URLs.
 
 | Status | Meaning and next step |
 | --- | --- |
