@@ -1,24 +1,26 @@
 # Setup wizard and current Prompt / 共用設定精靈與角色設定
 
-BotMenagerie uses a common local editor for the desktop GUI, terminal TUI and scriptable CLI. R4 covers [80 shared settings](OPERATOR-REFERENCE.md) with local validation and 13 provider choices. See [trial and daily values](CONFIGURATION.md#daily). Editing settings does not start the bot or contact a model.
+BotMenagerie uses a common local editor for the desktop GUI, terminal TUI and scriptable CLI. v0.3.0 covers [80 shared settings](OPERATOR-REFERENCE.md) with local validation and 13 provider choices. See [trial and daily values](CONFIGURATION.md#daily). Editing settings does not start the bot or contact a model.
 
 **從原設定目錄開啟 / Open from your profile folder**　[首次安裝](GETTING-STARTED.zh-TW.md#install) · [First install](QUICKSTART.en.md#2-install-in-an-empty-folder) · [更新、重裝與切回 / Update and rollback](WINDOWS-UPDATE.md)。
 
-[v0.2.0](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0) · [Windows ZIP](WINDOWS-UPDATE.md#kit) · [Verify the download](WINDOWS-UPDATE.md#kit-en). Use the same virtual environment for GUI and TUI. After `install.py new`, skip `init`.
+[v0.3.0 下載與驗證 / Downloads](release-0.3.0/RELEASE.md) · [Windows ZIP](WINDOWS-UPDATE.md#kit) · [Verify the download](WINDOWS-UPDATE.md#kit-en). Use the same virtual environment for GUI and TUI. After `install.py new`, skip `init`. An existing profile never needs initialization.
 
-Windows 依教學安裝後，每次只開一個編輯器。以下三行分別開啟視窗、打開英文終端選單、列出 80 個欄位的設定狀態。請選一行。重裝至第二個環境時改用 `.venv-0.2.0-b`。
+Windows 依教學安裝後，每次只開一個編輯器。以下三行分別開啟視窗、打開英文終端選單、列出 80 個欄位的設定狀態。請選一行。重裝至第二個環境時改用 `.venv-0.3.0-b`。
 
 ```powershell
-.\.venv-0.2.0\Scripts\python.exe -m botmenagerie.setup_wizard gui
-.\.venv-0.2.0\Scripts\python.exe -m botmenagerie.setup_wizard tui
-.\.venv-0.2.0\Scripts\python.exe -m botmenagerie.setup_wizard list
+.\.venv-0.3.0\Scripts\python.exe -m botmenagerie.setup_wizard gui
+.\.venv-0.3.0\Scripts\python.exe -m botmenagerie.setup_wizard tui
+.\.venv-0.3.0\Scripts\python.exe -m botmenagerie.setup_wizard list
 ```
 
 If Tk is unavailable, run the second command. The package registers one console command, `botmenagerie`. The wizard is a Python module. In the examples below substitute the Python and console executables from your active environment. Use `init --apply` only when creating a new profile. Stop the service before a restore and run `check` before restarting.
 
 ## 檔案、草稿與啟動環境 / File, draft and startup
 
-以下新增操作以 R4 原始碼為準。固定發行包的指令請見[版本辨識](WINDOWS-UPDATE.md)。精靈只讀選定目錄。尚無檔案時標示範本，缺少可推導的行為值時顯示「使用預設」，其餘區分明設、空白無效、必填缺漏、未儲存及條件停用。切換供應商時，未填的 `BASE_URL` 旁會顯示已知內建端點。這些都不能證明現役服務採用該值。
+本篇適用於 v0.3.0。`ask` 只有 `public`，私人選 `public=False`，公開選 `public=True`，省略依 `PUBLIC_DEFAULT`，出廠公開。換版或切回後獲准連線時，請[逐伺服器核對同步](WINDOWS-UPDATE.md#sync)並重開表單，欄位不合即取消。私人只限制 Discord 顯示。初次練習請採[低額度與進階功能關閉的設定](CONFIGURATION.md#daily)。
+
+精靈只讀選定目錄。尚無檔案時標示範本，缺少可推導的行為值時顯示「使用預設」，其餘區分明設、空白無效、必填缺漏、未儲存及條件停用。切換供應商時，未填的 `BASE_URL` 旁會顯示已知內建端點。這些都不能證明現役服務採用該值。
 
 只檢視、預覽或更改他欄不會把缺省欄位補進舊檔。GUI 驗證失敗會定位到能辨識的欄位並保留編輯。CLI `list` 只列狀態。`config-export` 含可推導值與非機密欄位，請私下保管。只匯入實際要改的欄位，重複鍵和憑證遮罩會被拒絕。伺服器編輯、直接欄位、`set`、`guild-import` 與 `config-import` 共用路由防護。若另有分列路由，先核對 `botmenagerie migrate-guilds` 的預演，不能以清空登錄表恢復未經確認的路由。
 
@@ -36,9 +38,9 @@ At smaller window sizes, the category selector keeps every page reachable with C
 
 ## Current Prompt editing
 
-`UI_LOCALE` sets the R4 GUI, Bot and newly generated role draft language. The TUI and CLI prompts stay in English. Changing the language leaves the existing role and unsaved text alone. `OUTPUT_LOCALE` controls optional answer conversion separately. The preview uses the same trimmed official `BOT_NAME` as startup. Only the literal `{{BOT_NAME}}` expands. Blank names are rejected. An absent name uses the package default. This does not change `COMMAND_GROUP`.
+`UI_LOCALE` sets the v0.3.0 GUI, Bot and newly generated role draft language. The TUI and CLI prompts stay in English. Changing the language leaves the existing role and unsaved text alone. `OUTPUT_LOCALE` controls optional answer conversion separately. The preview uses the same trimmed official `BOT_NAME` as startup. Only the literal `{{BOT_NAME}}` expands. Blank names are rejected. An absent name uses the package default. This does not change `COMMAND_GROUP`.
 
-R4 的 `prompt-show` 讀原文，`prompt-preview` 顯示加入正式名稱後的內容，兩者都可能含私人角色，請只在自己的終端使用。TUI 選 `p` 再選 `v` 可看同樣預覽。角色檔更換後先儲存設定、重載目標，才可寫入或回復。預覽的換行會統一，備份保留原始位元組。
+v0.3.0 的 `prompt-show` 讀原文，`prompt-preview` 顯示加入正式名稱後的內容，兩者都可能含私人角色，請只在自己的終端使用。TUI 選 `p` 再選 `v` 可看同樣預覽。角色檔更換後先儲存設定、重載目標，才可寫入或回復。預覽的換行會統一，備份保留原始位元組。
 
 The default running persona is `persona.txt`, selected by `PROMPT_FILE` in `.env`. **Editing the current Prompt does not require creating or activating an additional Prompt file.**
 
@@ -89,7 +91,7 @@ Existing legacy Discord route policies require equivalent migration before chang
 
 ## Security and acceptance status
 
-The [release receipt](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978) covers v0.2.0. The [earlier matrix](READINESS-2026-12-19.md) is historical. R4 uses offline tests. Use disposable profiles with synthetic credentials. Hosted tests require separate owner approval.
+The [release receipt](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978) covers v0.2.0. The [earlier matrix](READINESS-2026-12-19.md) is historical. v0.3.0 uses offline tests. Use disposable profiles with synthetic credentials. Hosted tests require separate owner approval.
 
 ## Configuration backup, restore and scriptable import
 

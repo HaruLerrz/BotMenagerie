@@ -1,10 +1,10 @@
 # Your first reply with BotMenagerie
 
-**[v0.2.0 release page](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0)** · [Pinned program](https://github.com/HaruLerrz/BotMenagerie/tree/82532fe8f84bed8ec131d56ea619717edd8c1513) · [Review evidence](release-0.2.0/README.md)
+**[Published releases](https://github.com/HaruLerrz/BotMenagerie/releases)** · [v0.3.0 source and file hashes](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.3.0) · [Windows verification](WINDOWS-UPDATE.md#kit-en). If v0.3.0 is missing, wait or follow the [v0.2.0 instructions for that release](https://github.com/HaruLerrz/BotMenagerie/blob/v0.2.0/docs/QUICKSTART.en.md).
 
-**Choose by installation.** The published v0.2.0 Windows ZIP and source `82532fe` use `private=True`. The R4 source branch uses `public=False`. Both limit Discord visibility to you. Cancel if the form does not match the program you started. [Check per-server sync](WINDOWS-UPDATE.md#sync).
+**v0.3.0 `ask` accepts only `public` for visibility.** Select `public=False` for a private Discord reply and `public=True` for the channel. Omission follows `PUBLIC_DEFAULT`, **public out of the box**. Providers can still receive private requests. `private=True` identifies v0.2.0 only. After switching or rolling back, [verify sync in every server](WINDOWS-UPDATE.md#english) when authorized to connect. Reopen the form and cancel if the fields differ.
 
-**Already have a profile?** Go to [Windows update, reinstall and rollback](WINDOWS-UPDATE.md#english). Keep your existing accounts, environment and data. These first-time instructions use commit `82532fe8f84bed8ec131d56ea619717edd8c1513`. The [older checks](READINESS-2026-12-19.md) cover development builds.
+**Already have a profile?** Follow [Windows update, reinstall and rollback](WINDOWS-UPDATE.md#english). Keep your accounts, environment and data. Never run `init` again.
 
 You need a private Discord test server you can manage, a computer that stays awake and online, and an eligible API account. This guide uses one channel and one operator. You can follow this guide without editing Python code, using Git, renting a server or installing Docker. New-account signup and a live first reply with a new account require separate verification.
 
@@ -17,54 +17,50 @@ You need a private Discord test server you can manage, a computer that stays awa
 
 ## 2. Install in an empty folder
 
-Choose one method. [Verify the Windows ZIP and run `new`](WINDOWS-UPDATE.md#kit-en). It creates your environment and initializes the profile. Skip the source commands below, open the [wizard](SETUP-PROMPT.md) there and continue with section 3. For a manual installation use the pinned source below instead.
-
-On Windows, get [Python](https://www.python.org/downloads/windows/) with Tk. Use a maintained, patched build of Python 3.11 or later before connecting real accounts. The examples show the 3.12 series used offline. Substitute your chosen version throughout, including `py install 3.12` with the [Python Install Manager](https://docs.python.org/3/using/windows.html) if needed. Updating pip does not update Python. In PowerShell, run `py -3.12 --version` and `py -3.12 -m tkinter`. Check for your chosen version and close the Tk demo window. Use a new folder outside version control and cloud sync. Run one line at a time and stop on any error. The first pip command updates older installers inside this virtual environment. Keep the full `#sha256=` fragment. If the archive hash changes, stop and check the project instructions.
+On Windows, use a maintained [Python](https://www.python.org/downloads/windows/) 3.11+ with Tk, venv and the Python launcher. These examples use 3.12. Run one line at a time in PowerShell. Stop at any error. Check `py -3.12 --version` and close the test window opened by `py -3.12 -m tkinter`. Choose a private, unsynced location. If any folder already exists, stop and check it.
 
 ```powershell
 Set-Location -LiteralPath $HOME
 New-Item -ItemType Directory -Path MenaFirst -ErrorAction Stop
-Set-Location -LiteralPath MenaFirst
-py -3.12 -m venv .venv-0.2.0
-.\.venv-0.2.0\Scripts\python.exe -m pip install --only-binary=:all: "pip>=26.3.1"
-.\.venv-0.2.0\Scripts\python.exe -m pip install "https://github.com/HaruLerrz/BotMenagerie/archive/82532fe8f84bed8ec131d56ea619717edd8c1513.zip#sha256=c3625e4a06582f4526fc8c4f2059df97fe79b57cf5345d05d8aa370b000443cd"
-.\.venv-0.2.0\Scripts\python.exe -m pip check
-.\.venv-0.2.0\Scripts\python.exe -m pip show botmenagerie
-.\.venv-0.2.0\Scripts\python.exe -I -B -c "import botmenagerie as b; from pathlib import Path; from importlib.metadata import version; from hashlib import sha256; from botmenagerie import page_text as p, setup_wizard as w; print(version('botmenagerie'), b.__version__, p.__file__); print(*(sha256(Path(m.__file__).read_bytes()).hexdigest() for m in (p,w)), sep=chr(10))"
+New-Item -ItemType Directory -Path MenaFiles -ErrorAction Stop
+Set-Location -LiteralPath MenaFiles
 ```
 
-Look for `No broken requirements found`, both versions equal to `0.2.0`, and a module under `MenaFirst\.venv-0.2.0\Lib\site-packages`. Compare both hashes with the [identity table](WINDOWS-UPDATE.md#identity). Stop on a mismatch. Keep local paths private. Only initialize a fresh profile.
+Download `BotMenagerie-0.3.0-Windows.zip` and `SHA256SUMS` from v0.3.0 into `MenaFiles`. [Verify the checksum list and ZIP, then extract](WINDOWS-UPDATE.md#kit-en) into the sibling `MenaKit`. From `MenaFiles` run the next two commands once. Skip them if you have already run `new`.
 
 ```powershell
-.\.venv-0.2.0\Scripts\botmenagerie.exe init --apply
-Get-ChildItem -Force -Name
-.\.venv-0.2.0\Scripts\python.exe -m botmenagerie.setup_wizard gui
+Set-Location -LiteralPath ..\MenaFirst
+py -3.12 -I -B ..\MenaKit\install.py new
 ```
 
-If the desktop cannot open, use the terminal wizard in the same folder.
+Check [both versions, paths and hashes](WINDOWS-UPDATE.md#identity). `new` already created `.env` and `persona.txt`. For a **manual wheel or sdist** installation instead, follow [B and C](WINDOWS-UPDATE.md#manual) including the single fresh initialization. From the profile directory choose one editor. Close one before opening another.
 
 ```powershell
-.\.venv-0.2.0\Scripts\python.exe -m botmenagerie.setup_wizard tui
+.\.venv-0.3.0\Scripts\python.exe -m botmenagerie.setup_wizard gui
+.\.venv-0.3.0\Scripts\python.exe -m botmenagerie.setup_wizard tui
 ```
 
-On Linux or macOS with Python 3.11+ and Tk, use the following instead. Some Linux distributions package venv separately, for example as `python3.12-venv` for Python 3.12. On a headless terminal replace `gui` with `tui`.
+On Linux or macOS with Python 3.11+ and Tk, use the following instead. Some Linux distributions package venv separately, for example as `python3.12-venv` for Python 3.12. On a headless terminal replace `gui` with `tui`. Download `botmenagerie-0.3.0-py3-none-any.whl` into `$HOME/MenaFiles`. At the prompt enter the version page's **wheel** SHA-256. Stop on any failure. Check both versions, your environment path and the [two module hashes](WINDOWS-UPDATE.md#identity) before initialization.
 
 ```sh
 mkdir -m 700 "$HOME/MenaFirst"
 cd "$HOME/MenaFirst"
-python3 -m venv .venv-0.2.0
-.venv-0.2.0/bin/python -m pip install --only-binary=:all: "pip>=26.3.1"
-.venv-0.2.0/bin/python -m pip install "https://github.com/HaruLerrz/BotMenagerie/archive/82532fe8f84bed8ec131d56ea619717edd8c1513.zip#sha256=c3625e4a06582f4526fc8c4f2059df97fe79b57cf5345d05d8aa370b000443cd"
-.venv-0.2.0/bin/python -m pip check
-.venv-0.2.0/bin/python -m pip show botmenagerie
-.venv-0.2.0/bin/python -I -B -c "import botmenagerie as b; from pathlib import Path; from importlib.metadata import version; from hashlib import sha256; from botmenagerie import page_text as p, setup_wizard as w; print(version('botmenagerie'), b.__version__, p.__file__); print(*(sha256(Path(m.__file__).read_bytes()).hexdigest() for m in (p,w)), sep=chr(10))"
-.venv-0.2.0/bin/botmenagerie init --apply
-.venv-0.2.0/bin/python -m botmenagerie.setup_wizard gui
+python3 -m venv .venv-0.3.0
+.venv-0.3.0/bin/python -m pip install --only-binary=:all: "pip>=26.3.1"
+.venv-0.3.0/bin/python -I -B -c 'from pathlib import Path; import hashlib, re; h=input("Wheel SHA-256: ").strip().lower(); f=Path("../MenaFiles/botmenagerie-0.3.0-py3-none-any.whl"); raise SystemExit(0 if re.fullmatch("[0-9a-f]{64}",h) and hashlib.sha256(f.read_bytes()).hexdigest()==h else "STOP: wheel mismatch")'
+.venv-0.3.0/bin/python -m pip install ../MenaFiles/botmenagerie-0.3.0-py3-none-any.whl
+.venv-0.3.0/bin/python -m pip check
+.venv-0.3.0/bin/python -m pip show botmenagerie
+.venv-0.3.0/bin/python -I -B -c "import botmenagerie as b; from pathlib import Path; from importlib.metadata import version; from hashlib import sha256; from botmenagerie import page_text as p, setup_wizard as w; print(version('botmenagerie'), b.__version__, p.__file__); print(*(sha256(Path(m.__file__).read_bytes()).hexdigest() for m in (p,w)), sep=chr(10))"
+.venv-0.3.0/bin/botmenagerie init --apply
+.venv-0.3.0/bin/python -m botmenagerie.setup_wizard gui
 ```
 
 The virtual environment holds the application. `init --apply` creates `.env` and `persona.txt` in the current directory. Run it once. If `.env` already exists, keep it and reopen the wizard. Protect this folder, including backups.
 
 ## 3. Configure the wizard
+
+**Trial settings** differ from the factory defaults. Keep the first run private, owner-only and low quota. Choose [daily settings](CONFIGURATION.md#daily) separately after the trial.
 
 The 80-field GUI starts in Traditional Chinese. Select **English** in **語言 / Language** and use **Category** to move between sections. Save to retain your language choice.
 
@@ -86,25 +82,25 @@ The 80-field GUI starts in Traditional Chinese. Select **English** in **語言 /
 
 ## 4. Connect and send one question
 
-Close the wizard and run the local check from your data folder. If you changed `COMMAND_GROUP`, substitute the new group for `menagerie` throughout. On Linux or macOS replace `.\.venv-0.2.0\Scripts\botmenagerie.exe` with `.venv-0.2.0/bin/botmenagerie`.
+Close the wizard and run the local check from your data folder. If you changed `COMMAND_GROUP`, substitute the new group for `menagerie` throughout. On Linux or macOS replace `.\.venv-0.3.0\Scripts\botmenagerie.exe` with `.venv-0.3.0/bin/botmenagerie`.
 
 ```powershell
-.\.venv-0.2.0\Scripts\botmenagerie.exe check
+.\.venv-0.3.0\Scripts\botmenagerie.exe check
 ```
 
 Continue only after `Configuration OK` and a review of permissions and costs. Stop any old process before starting this one.
 
 ```powershell
-.\.venv-0.2.0\Scripts\botmenagerie.exe run
+.\.venv-0.3.0\Scripts\botmenagerie.exe run
 ```
 
-1. `Configuration OK` confirms local validation only. A compatible endpoint can pass without a key, so check that you filled `API_KEY`. After `run` wait for `Bot connected`.
+1. `Configuration OK` confirms local validation only. A compatible endpoint can pass without a key, so check that you filled `API_KEY`. After authorized startup wait for `Bot connected`. Confirm sync in every guild, close any old form and reopen `ask`. Cancel if `public` is missing.
 2. In `#mena-test`, select `/menagerie help`, `/menagerie about` and `/menagerie usage`. These commands do not request AI generation. Expect **Explicit link reading disabled**. The `ask` form always lists `read_links`. Actual reads need `EXTRA_ENABLED`, `URL_READ_ENABLED` and text support. Automatic selection also requires compatible tools. Keep link reading off during setup.
-3. With quota confirmed, select `/menagerie ask` and enter `Give me one name for a green cat.` in `question`. For the Windows ZIP or `82532fe` choose `private=True`. Only R4 source uses `public=False`. Keep `web=off` and leave `read_links`, `json_output` and files unset. A private reply limits Discord visibility. The provider still receives your question and persona.
+3. With quota confirmed, select `/menagerie ask` and enter `Give me one name for a green cat.` in `question`. Select `public=False`. Keep `web=off` and leave `read_links`, `json_output` and files unset. A private reply limits Discord visibility. The provider still receives your question and persona.
 4. Look for a relevant answer. Check `/menagerie usage`, the owner’s `/menagerie usage_stats` (UTC) and provider usage separately. Press **Ctrl+C** in the terminal to stop. To reconnect, return to the same folder and run `check`, `run` and `/menagerie help` without reinstalling.
 
 Missing commands? Check Guild Install, the application, server ID and channel permissions. Sync runs per server. Failure on the first server stops startup. An additional server can log `Additional guild command sync failed` with only a status code while others continue. Check every server. For API errors, verify token and account (401/403), model and base URL (404) or available quota (429). Keep IDs, local paths, tokens, chat text and account URLs private. Rotate exposed keys at their issuer, update the wizard and restart.
 
-**Verification scope**　The [R3 release receipt](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978) records one private text response with an existing test account. Usage moved from 0/1 to 1/1 and remained 1/1 after a Windows stop and reconnect. This guide suggests a cap of three. R4 checks were offline. New accounts, general free access, final billing, live page reading, other providers and platforms still need separate checks.
+**Verification scope**　The [v0.2.0 R3 release receipt](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978) records one private text response with an existing test account. Usage moved from 0/1 to 1/1 and remained 1/1 after a Windows stop and reconnect. This guide suggests a cap of three. v0.3.0 checks are offline. New accounts, general free access, final billing, live page reading, other providers and platforms still need separate checks.
 
 [繁中完整教學](GETTING-STARTED.zh-TW.md) · [Free plans and Groq fallback (繁中)](FREE-PROVIDERS.zh-TW.md#groq-備援) · [Advanced configuration](CONFIGURATION.md) · [Provider adapters](PROVIDERS.md) · [Backup and restore](SETUP-PROMPT.md)

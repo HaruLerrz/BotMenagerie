@@ -15,7 +15,9 @@ Transport is Discord Gateway outbound WebSocket + HTTPS calls to your chosen AI 
 
 ## Release and branch
 
-The [v0.2.0 Windows ZIP](WINDOWS-UPDATE.md#kit-en) and pinned source `82532fe` use `private=True` for a private `ask`. This R4 source branch uses `public=False`. Both can contact a provider. See the [R3 receipt](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978) for one Windows text trial with an existing account. R4 uses offline verification. No account, price, platform or container coverage follows from the deployment examples.
+Use the [v0.3.0 Windows ZIP or verified package](WINDOWS-UPDATE.md#kit-en). `ask` accepts only `public`. Choose `public=False` for private Discord display or `public=True` for a channel reply. Omission follows `PUBLIC_DEFAULT` (factory public). Providers may still receive input. `private=True` identifies v0.2.0 only. On every authorized switch or rollback, verify sync per guild, reopen the form and cancel on a mismatch. Start with the [low-quota, owner-only trial](CONFIGURATION.md#daily) and advanced features disabled.
+
+The [v0.2.0 receipt](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978) covers one text trial on an existing account. v0.3.0 verification is offline. The examples below do not establish account, price, platform or container coverage.
 
 ## First start
 
@@ -76,6 +78,6 @@ See Docker’s [stop](https://docs.docker.com/reference/cli/docker/compose/stop/
 
 ## Upgrade without replacing live settings
 
-**Windows package users**　Follow the [side-by-side update and rollback guide](WINDOWS-UPDATE.md#english). Stop any existing process and protect your profile and database first. Keep the working directory and the paths in your configuration unchanged. The published Windows kit supports a separate environment. A source installation is also available. This guide describes intended operations, without an R4 deployment.
+**Windows package users**　Follow the [side-by-side update and rollback guide](WINDOWS-UPDATE.md#english). Stop any existing process and protect your profile and database first. Keep the working directory and the paths in your configuration unchanged. Use `.venv-0.3.0` or `.venv-0.3.0-b` for the second installation. The installer never starts the bot. This guide describes intended operations. No v0.3.0 deployment is included.
 
 Keep the current `.env`, SQLite database and named volume. The packaged template supplies defaults for omitted behavior fields. For a conservative reorder of existing settings in a **repository checkout**, the current directory must contain regular `.env` and `.env.example` files. Run `botmenagerie organize-env`, then `botmenagerie organize-env --apply` only after preview succeeds. The command uses that local repository catalog, not the packaged setup template; missing or unsafe files are refused without changes. For a wheel-installed profile, edit settings with the shared setup wizard instead. Missing settings remain comments. **The organizer uses `.env.backup-*`; the shared setup wizard uses `.env.setup-backup-*`.** These are distinct backup mechanisms, and both are excluded from Git and Docker by `.env.*`. Do not upload backups. POSIX file permissions are 0600; protect Windows directories with appropriate local access controls. Recreate the running bot/container after actual value changes, not merely comment formatting.

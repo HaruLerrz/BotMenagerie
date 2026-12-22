@@ -2,7 +2,7 @@
 
 [80 欄與六指令對照 / Generated reference](OPERATOR-REFERENCE.md) · [出廠、試跑與日常 / Daily settings](#daily)
 
-[GUI, TUI and CLI](SETUP-PROMPT.md) share **80 fields** in R4 source, including the Docker build setting and two public link controls. Use the [tested source](QUICKSTART.en.md) for a fresh profile.
+[GUI, TUI and CLI](SETUP-PROMPT.md) share **80 fields** in v0.3.0, including the Docker build setting and two public link controls. Use the [v0.3.0 quickstart](QUICKSTART.en.md) for a fresh profile.
 
 共用精靈有 80 欄。`UI_LOCALE` 控制桌面與 Bot 介面，預設 `zh-TW`，可選 `en`。終端導引使用英文。模型回覆的 OpenCC 轉換由 `OUTPUT_LOCALE` 另行設定，預設 `none`。
 
@@ -11,13 +11,17 @@ The package template and `.env.example` contain the field catalog. Keep your own
 <a id="daily"></a>
 ## 從首次試跑到日常群組 / From a first trial to daily use
 
-**先決定誰能問，再決定誰能看到答案，最後核對哪些內容會送出。** `GUILDS_JSON` 限定伺服器、頻道與人員。`public=false` 只限制 Discord 顯示，供應商仍可能收到問題、角色指示、引用、歷史或附件。首次試跑用獨立私人文字頻道、擁有者本人與測試 Bot，明填 `allow_members=false`。先保留現有授權，不要將一般成員設成可用來測試公開顯示。
+v0.3.0 的 `ask` 只認 `public`。`public=False` 限本人，`public=True` 公開，省略依 `PUBLIC_DEFAULT`（出廠公開）。舊 `private=True` 僅供辨認 v0.2.0。換版、切回後，獲准連線時[逐伺服器確認同步](WINDOWS-UPDATE.md#sync)，重開表單，不符先取消。
 
-下表是 **R4 原始碼** 的手動選項，沒有自動套用或啟動。出廠值供查閱，首次欄是刻意收緊的練習設定。日常欄每列獨立選用。先保存舊值和備份，改一項、用精靈驗證、儲存，再以 `botmenagerie check` 核對啟動環境。只有獲准上線後才重啟並核對該伺服器的 `help` 與 `about`。若不符，改回該列先前的值並重啟。異常計費或外送請先停機。不要將表格整批匯入。
+Only `public` controls `ask` visibility. `public=False` restricts Discord display. `public=True` posts to the channel. Omission follows `PUBLIC_DEFAULT` (factory public). Recheck sync on each server after any authorized switch, reopen the form and cancel on a mismatch. Providers may still receive input.
+
+**先決定誰能問，再決定誰能看到答案，最後核對哪些內容會送出。** `GUILDS_JSON` 限定伺服器、頻道與人員。`public=False` 只限制 Discord 顯示，供應商仍可能收到問題、角色指示、引用、歷史或附件。首次試跑用獨立私人文字頻道、擁有者本人與測試 Bot，明填 `allow_members=false`。先保留現有授權，不要將一般成員設成可用來測試公開顯示。
+
+下表是 **v0.3.0** 的手動選項，沒有自動套用或啟動。出廠值供查閱，首次欄是刻意收緊的練習設定。日常欄每列獨立選用。先保存舊值和備份，改一項、用精靈驗證、儲存，再以 `botmenagerie check` 核對啟動環境。只有獲准上線後才重啟並核對該伺服器的 `help` 與 `about`。若不符，改回該列先前的值並重啟。異常計費或外送請先停機。不要將表格整批匯入。
 
 | 欄位 | 出廠 | 首次 | 日常選項 | 條件、影響、核對與切回 |
 | --- | --- | --- | --- | --- |
-| `PUBLIC_DEFAULT` | `true` | `false` | `true` | `ask` 省略 `public` 才採用。看選項描述。`public=false` 僅本人，`public=true` 在頻道。想預設私下回答就改回 `false`。 |
+| `PUBLIC_DEFAULT` | `true` | `false` | `true` | `ask` 省略 `public` 才採用。看選項描述。`public=False` 僅本人，`public=True` 在頻道。想預設私下回答就改回 `false`。 |
 | `ABOUT_PUBLIC` | `false` | `false` | `true` | 先確認服務商與模型名稱可揭露。`about` 會公布兩者及功能，改回 `false` 即僅本人。 |
 | `MESSAGE_CONTENT_INTENT` | `false` | `false` | 視需要 `true` | 直接標註 Bot 不需要此開關。明確標註它的受管理身分組或未提及的回覆，需在 Portal 及本機都開啟。看 `help`，不用就兩處關閉。 |
 | `REPLY_TO_BOT_ENABLED` | `true` | `false` | `true` | 未提及時需上一列、真人新文字及能核實回覆的是本 Bot。只附檔不觸發。一般回覆及提及都在頻道顯示。關閉此欄即不接未提及回覆。 |
@@ -40,11 +44,11 @@ The package template and `.env.example` contain the field catalog. Keep your own
 | `ONEMIN_MODEL_CHECK_ENABLED` | `false` | `false` | 通常 `false` | 單獨同意後才設 `true`。同步指令前發一次已驗證身分的模型清單請求，非生成功能驗證。關閉後重啟不再檢查。 |
 | `URL_READ_ENABLED` | `false` | `false` | 通常 `false` | 另行授權、確認讀取政策和預算後才與總開關一起開。看 `about` 的明示及自選兩欄。關閉此欄同時停兩者。 |
 
-**第一次**只用無敏感資料的短文字。R4 的 `ask` 選 `public=false`、`web=off`，不附檔，不勾 `json_output` 或 `read_links`。可用功能還取決於適配器與模型。需要純明示取文時，保持互動模式關閉。切換前閱讀[網址限制](PUBLIC-LINKS.md)和[服務商差異](PROVIDERS.md)。
+**第一次**只用無敏感資料的短文字。v0.3.0 的 `ask` 選 `public=False`、`web=off`，不附檔，不勾 `json_output` 或 `read_links`。可用功能還取決於適配器與模型。需要純明示取文時，保持互動模式關閉。切換前閱讀[網址限制](PUBLIC-LINKS.md)和[服務商差異](PROVIDERS.md)。
 
 **容量驗證**只在[離線測試](../tests/test_daily_use.py)中依序把 `MAX_OUTPUT_TOKENS`、`MAX_CONCURRENT`、`HISTORY_TURNS`、`HISTORY_CHARS` 設成 16384、5、30、60000。通用值仍是 2048、3、20、35000。上游輸出上限可能更低，併發增加也會提高主機負擔。保留自己的 `PROVIDER`、`MODEL`、`API_KEY`、`DATA_DIR`、費用及能力限制。
 
-**English.** Keep a single approved owner-only route. Trial settings above use private slash responses, three personal and service attempts, no history and no optional outbound features. For R4 use `public=false` and `web=off`. Access, visibility and outbound data are independent. For daily use review one row at a time. Restore the previous value to revert, save, check the process environment, then restart only when authorized. Compare `help` and `about`. Publishing `about` discloses the model and provider. Direct mentions and accepted message replies are public. For unmentioned text replies, enable the content intent in the Portal and in the file, enable replies, and ensure the original bot message can be verified. Quoting is separate. Reset clears both local scopes for that person here. It cannot erase provider records. The larger capacity example is for offline tests only.
+**English.** Keep a single approved owner-only route. Trial settings above use private slash responses, three personal and service attempts, no history and no optional outbound features. For v0.3.0 use `public=False` and `web=off`. Access, visibility and outbound data are independent. For daily use review one row at a time. Restore the previous value to revert, save, check the process environment, then restart only when authorized. Compare `help` and `about`. Publishing `about` discloses the model and provider. Direct mentions and accepted message replies are public. For unmentioned text replies, enable the content intent in the Portal and in the file, enable replies, and ensure the original bot message can be verified. Quoting is separate. Reset clears both local scopes for that person here. It cannot erase provider records. The larger capacity example is for offline tests only.
 
 ## Identity, access and routing / 名稱、權限、路由
 

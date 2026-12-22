@@ -1,8 +1,12 @@
 # 操作對照 / Operator reference
 
-本表適用於 R4 原始碼。由套件範本、精靈說明、程式直接讀取位置和離線 discord.py 指令樹產生。指令群與公開預設使用出廠值，實際部署請看 `help`。未啟動 Bot，未讀取操作者的設定。
+本表適用於 v0.3.0。由套件範本、精靈說明、程式直接讀取位置和離線 discord.py 指令樹產生。指令群與公開預設使用出廠值，實際部署請看 `help`。未啟動 Bot，未讀取操作者的設定。
 
-Generated for R4 source. Run `python tests/test_operator_reference.py --write` from the checkout after an editable install. Run without `--write` to check. The index shows direct Config reads. Adapter and model support can differ.
+Generated for v0.3.0. Run `python tests/test_operator_reference.py --write` from the checkout after an editable install. Run without `--write` to check. The index shows direct Config reads. Adapter and model support can differ.
+
+`ask` 只接受 `public`。私人選 `public=False`，公開選 `public=True`。省略時依 `PUBLIC_DEFAULT`，出廠公開。換版或切回後，獲准連線時逐伺服器確認同步並重開表單。欄位不符就取消。私人只限制 Discord 顯示。
+
+Use `public=False` for private Discord visibility and `public=True` for channel replies. Omission uses `PUBLIC_DEFAULT` (factory public). Providers may still receive the request. After an authorized switch in either direction, [verify each server](WINDOWS-UPDATE.md#sync) and reopen the form. Cancel if the options differ.
 
 ## 六個指令 / Six commands
 

@@ -1,59 +1,24 @@
-# Windows 更新、同版重裝與切回
+# Windows 安裝、並存更新與切回
 
-[English](#english) · [首次安裝](GETTING-STARTED.zh-TW.md#install) · [開啟精靈](SETUP-PROMPT.md) · [送驗紀錄](release-0.2.0/README.md)
+[English instructions](#english) · [首次設定](GETTING-STARTED.zh-TW.md#install) · [換版後同步](#sync) · [驗證 ZIP](#kit) · [手動安裝](#manual) · [檢查檔案](#identity) · [切回](#rollback)
 
-**[v0.2.0 正式版](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0)** · [Windows 安裝包](#kit) · [R3 發行回執](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978)。也可用 B 節已核對的 [GitHub 程式 ZIP](https://github.com/HaruLerrz/BotMenagerie/archive/82532fe8f84bed8ec131d56ea619717edd8c1513.zip)。以下正式版指令適用 Windows PowerShell 5.1，逐行執行，有錯就停。
+**v0.3.0** · 先在 [GitHub Releases](https://github.com/HaruLerrz/BotMenagerie/releases) 核對版本。只使用 [v0.3.0 專頁](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.3.0)列出的檔名、大小及 SHA-256。若該版尚未列出或缺檔，請保留現況。使用 [v0.2.0](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0) 時請看[該版指南](https://github.com/HaruLerrz/BotMenagerie/blob/v0.2.0/docs/WINDOWS-UPDATE.md)，兩版的安裝包和校驗值不能混用。
 
 <a id="sync"></a>
 
-## 先辨識程式和指令 / Identify the program and command
+## 換版與切回都要逐伺服器確認
 
-| 安裝來源 / Installation | 私人回答 / Only you | 公開回答 / Channel |
-| --- | --- | --- |
-| 正式版 v0.2.0 Windows ZIP、固定來源 `82532fe` | `private=True` | `private=False` |
-| 本分支 R4 原始碼，未發行 | `public=False` | `public=True` |
+**v0.3.0 的 `ask` 只認 `public`。** 私人選 `public=False`，公開選 `public=True`，省略依 `PUBLIC_DEFAULT`，出廠公開。舊 `private=True` 只供 v0.2.0 辨識。私人回覆只限制 Discord 顯示，外部供應商仍可能收到內容。直接提及及訊息回覆會公開。
 
-**換版及切回都要做。** 兩者可能都顯示 `0.2.0`。下方 B、C 的固定來源、套件載入位置與雜湊只用來辨識正式版。R4 另用乾淨環境和可追溯的來源提交或 wheel 雜湊。不要用新版覆蓋原虛擬環境，也不要拿舊雜湊替新版背書。
+1. 先完成下方安裝和本機檢查。只在獲准連線且已確認費用時啟動一份程式。每次換版或切回都要重新同步。第一個伺服器同步失敗會中止啟動，其餘可能單獨失敗。
+2. 逐一確認伺服器、Bot、`COMMAND_GROUP`、`help` 及 `about`。關閉舊表單，重開 `ask` 核對選項，無須送出問題。欄位不符就取消，先查該伺服器同步和執行檔位置。程式不轉換舊選項。
+3. 首試限本人、私人頻道、個人與全服務各 3 次，選 `public=False`、`web=off`，關閉進階功能。見[出廠、首次試跑、日常自選](CONFIGURATION.md#daily)。
 
-1. 依 A 停機、關閉自動重啟並私下備份。保留設定目錄和完整帳本。開發候選可在同一設定目錄另建 `.venv-r4`，用該環境的 Python 安裝已核對來源的本機 wheel。**不要重做 `init`**。先跑該環境的 `python -m pip check`、`botmenagerie check`，核對 `PROMPT_FILE`、路由及 `DATA_DIR`。
-2. 核准連線後，只啟動選定的一份。啟動時會在每個已設定的伺服器同步。第一個失敗會中止，其他伺服器可能各自失敗。逐一確認 Bot、`COMMAND_GROUP` 和 `help`，重新開啟 `ask` 查看欄位，無需送出問題。
-3. 遇到快取、欄位混用或方向不符，先取消。核對執行路徑及該伺服器同步狀態。R4 對未知欄位只私下提示重開，不代為轉換。切回後也要重新同步，保留最新 SQLite，避免重複扣額。
+<a id="protect"></a>
 
-For either direction, stop the first instance, preserve the whole profile and database, and use a separate virtual environment. Compare source and installed path even when version strings match. After authorized startup, check each server and reopen the form without sending a prompt. The first sync failure stops startup. A later guild can fail separately. Cancel on a field mismatch. Do not reset the database when switching back.
+## A　先保護資料
 
-## 先選一條路
-
-| 目前狀態 | 下一步 |
-| --- | --- |
-| 還沒有設定資料夾 | 用[新手安裝](GETTING-STARTED.zh-TW.md#install)，只在空白資料夾初始化一次。 |
-| 已有 `.env`，要安裝正式版 | 保留既有環境，依下方 A 到 D 操作。R4 測試另見[辨識與同步](#sync)。 |
-| 已安裝 0.2.0，想同版重裝 | 依 A 到 D 操作，把每個 `.venv-0.2.0` 換成 `.venv-0.2.0-b`。保留原本的 `.venv-0.2.0`。 |
-| 更新失敗或想切回 | 停止新版程序，跳到 [E](#rollback)。 |
-
-<a name="kit"></a>
-
-## Windows 安裝包
-
-1. 先備妥有安全更新的 Python 3.11 以上、py、venv 及 Tcl/Tk。以下用 3.12 示範。安裝會連線下載相依套件。已有設定請先完成 A，切勿在新資料夾更新。
-2. 到 [v0.2.0 發行頁](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0)下載 `BotMenagerie-0.2.0-Windows.zip` 和 `SHA256SUMS`，不要選 GitHub 自動產生的 Source code。在下載目錄執行以下指令。先比對清單本身與發行頁，再比對 ZIP 與清單、發行頁的完整 SHA-256。任一缺漏或不符就停。C 節的原始碼 ZIP 雜湊只適用於 B。
-
-```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\SHA256SUMS
-Get-FileHash -Algorithm SHA256 -LiteralPath .\BotMenagerie-0.2.0-Windows.zip
-Get-Content -LiteralPath .\SHA256SUMS
-```
-
-3. 核對後解壓到空的 `MenaKit`，確認內有 `install.py`。把安裝包目錄和資料目錄放在同一層，兩者不可互相包含。新裝請另建空的 `MenaFirst`，更新或重裝請回到原有 `.env` 目錄。在資料目錄開啟 PowerShell，**只執行下表一行**。成功後跳過 B，失敗則保留舊環境並依 E 檢查。
-
-| 用途 / Purpose | 指令 / Command |
-| --- | --- |
-| 新裝並初始化一次 / New | `py -3.12 -I -B ..\MenaKit\install.py new` |
-| 更新舊版 / Upgrade | `py -3.12 -I -B ..\MenaKit\install.py upgrade` |
-| 同版另裝 / Reinstall | `py -3.12 -I -B ..\MenaKit\install.py reinstall` |
-
-4. 在 C 核對版號、載入位置與兩個 Python 檔案。重裝請在 C 和 D 改用 `.venv-0.2.0-b`。新裝請從同一目錄開啟[設定精靈](SETUP-PROMPT.md)，儲存後再執行 D 的檢查。更新及重裝直接到 D。
-
-## A　停機並保護資料
+**新裝**請先備好 Python 和資料夾，直接到 B。**更新或重裝**請先完成以下三步。
 
 1. 停止現有服務與精靈。若在 PowerShell 執行，按 Ctrl+C，等提示字回來。若曾設自動重啟，先確認已停下來。同一個 Bot 只能執行一份。這些指令不會替你停機。
 2. 以私人方式備份整份設定資料夾，包括隱藏的 `.env`、`.env.private`、其他備份、`PROMPT_FILE` 指定的檔案及完整 `DATA_DIR`。預設為 `persona.txt`、`data`。SQLite 的 `usage.sqlite3` 及可能存在的同名輔助檔都要保留。自訂到別處的資料也要另存。舊虛擬環境請保留在原位，勿搬移、覆寫或上傳。
@@ -67,86 +32,115 @@ py -3.12 --version
 
 範例使用 Python 3.12。需要另有可取得安全更新的 Python 3.11 以上、py 啟動器和 venv，視窗還需要 Tcl/Tk。選用其他版本時請一併替換 `3.12`。安裝會向可信的套件來源取得安裝工具、建置工具和預設相依。使用 Bedrock 或 Vertex 時還要在新環境安裝對應的[選用相依](PROVIDERS.md)，先確認你的組合另有驗證。若有同名環境變數，啟動時優先於檔案。**不要再執行初始化或覆蓋設定。**
 
-## B　在原資料夾建立新環境
+<a name="kit"></a>
 
-預設舊環境是 `.venv`。請先記下實際啟動路徑。如果第一行報錯或看到已有同名資料夾，停止整段操作。切勿把剩餘指令貼到既有環境。以下操作不需要管理員、啟用腳本或修改執行原則。
+## B　下載與校驗 / Verify the download
+
+準備有安全更新的 Python 3.11 以上、`py`、venv 及 Tcl/Tk。以下在 Windows PowerShell 5.1 用 3.12 示範。預設安裝會從套件索引下載相依。逐行操作，出錯或退出碼非 0 就停。
+
+1. 在私有、不同步的位置準備同層目錄。`MenaFiles` 放下載檔，`MenaKit` 留待解壓，`MenaFirst` 是空白的新設定目錄或你原有的工作目錄。**設定目錄與安裝包不可互相包含**。已有同名目錄請先確認內容，不覆寫。
+2. 從 v0.3.0 專頁把 `BotMenagerie-0.3.0-Windows.zip` 與 `SHA256SUMS` 下載到 `MenaFiles`。GitHub 自動提供的 Source code 另有用途。先在發行頁核對大小，從 `MenaFiles` 開啟 PowerShell，執行下段。提示時輸入發行頁上 **`SHA256SUMS` 自己的 64 碼 SHA-256**。手動安裝者把 `$asset` 改為[下方檔名](#manual)。
 
 ```powershell
-if (Test-Path -LiteralPath .\.venv-0.2.0) { throw 'Target exists. Stop.' }
-py -3.12 -m venv .venv-0.2.0
-.\.venv-0.2.0\Scripts\python.exe -m pip install --only-binary=:all: "pip>=26.3.1"
-.\.venv-0.2.0\Scripts\python.exe -m pip install "https://github.com/HaruLerrz/BotMenagerie/archive/82532fe8f84bed8ec131d56ea619717edd8c1513.zip#sha256=c3625e4a06582f4526fc8c4f2059df97fe79b57cf5345d05d8aa370b000443cd"
-.\.venv-0.2.0\Scripts\python.exe -m pip check
-.\.venv-0.2.0\Scripts\python.exe -m pip show botmenagerie
+$ErrorActionPreference = 'Stop'
+$expected = (Read-Host 'SHA256SUMS SHA-256 from the v0.3.0 release page').Trim()
+if ($expected -notmatch '^[a-fA-F0-9]{64}$' -or (Get-FileHash -Algorithm SHA256 -LiteralPath .\SHA256SUMS).Hash -ne $expected) { throw 'Invalid SHA256SUMS' }
+$asset = 'BotMenagerie-0.3.0-Windows.zip'
+$pattern = '^([a-f0-9]{64})  ' + [regex]::Escape($asset) + '$'
+$rows = @(Get-Content -LiteralPath .\SHA256SUMS -Encoding ASCII | Where-Object { $_ -cmatch $pattern })
+if ($rows.Count -ne 1 -or (Get-FileHash -Algorithm SHA256 -LiteralPath $asset).Hash -ne $rows[0].Substring(0,64)) { throw 'Invalid download' }
+Write-Output 'Verified'
 ```
 
-看到 `No broken requirements found`，並確認套件位置在新環境。若顯示下載雜湊錯誤，保留檢查碼，回專案核對，勿改用浮動分支。若缺少相依，先查所選 Python 版本與套件來源，保留舊環境直到新環境可用。
+看到 `Verified` 才繼續。若校驗失敗，不執行下載內容，不自行改掉預期值。選 ZIP 的人在同一個視窗解壓。選 wheel 或 sdist 的人跳到[手動安裝](#manual)。
+
+```powershell
+if (Test-Path -LiteralPath ..\MenaKit) { throw 'Keep existing kit. Choose another folder.' }
+Expand-Archive -LiteralPath .\BotMenagerie-0.3.0-Windows.zip -DestinationPath ..\MenaKit
+```
+
+進入**設定目錄**（例如 `Set-Location -LiteralPath ..\MenaFirst`）。只執行下表的一行。安裝器會再次核對內附的 wheel、安裝位置、套件與模組版號。`SOURCE.txt` 另列固定提交、該提交 ZIP、根清單和 wheel 的校驗值。
+
+| 情況 / Purpose | 指令 / Command | 目標 / Target |
+| --- | --- | --- |
+| 新裝，空白目錄，自動初始化一次 / New | `py -3.12 -I -B ..\MenaKit\install.py new` | `.venv-0.3.0` |
+| 已有 `.env`，保留資料 / Upgrade | `py -3.12 -I -B ..\MenaKit\install.py upgrade` | `.venv-0.3.0` |
+| 同版另裝，保留第一份 / Reinstall | `py -3.12 -I -B ..\MenaKit\install.py reinstall` | `.venv-0.3.0-b` |
+
+省略模式等於 `new`，只能在空目錄執行。可在指令末尾加 `--wheelhouse ..\Wheels`，只用備妥的可信 wheel（含適用的 `pip>=26.3.1` 和全部執行相依）。目標已存在會停止。若中途失敗，保留原環境與資料，先查失敗原因。已有設定時安裝器最後會跑 `check`。成功後到 C。重裝請將 C、D 各指令的 `.venv-0.3.0` 換成 `.venv-0.3.0-b`。
+
+<a id="manual"></a>
+
+### B 的替代方式 / Manual wheel or sdist
+
+從同版專頁取得 `botmenagerie-0.3.0-py3-none-any.whl` 或 `botmenagerie-0.3.0.tar.gz` 和 `SHA256SUMS`。依 B 校驗該檔，免解壓。從設定目錄逐行執行。使用 sdist 時，把第 4 行的檔名換成 `botmenagerie-0.3.0.tar.gz`，pip 會另取建置相依。若同版另裝，先將此處和 C、D 的環境名稱全部改成 `.venv-0.3.0-b`。
+
+```powershell
+if (Test-Path -LiteralPath .\.venv-0.3.0) { throw 'Target exists. Stop.' }
+py -3.12 -m venv .venv-0.3.0
+.\.venv-0.3.0\Scripts\python.exe -m pip install --only-binary=:all: "pip>=26.3.1"
+.\.venv-0.3.0\Scripts\python.exe -m pip install ..\MenaFiles\botmenagerie-0.3.0-py3-none-any.whl
+.\.venv-0.3.0\Scripts\python.exe -m pip check
+.\.venv-0.3.0\Scripts\python.exe -m pip show botmenagerie
+```
 
 <a name="identity"></a>
 
-## C　確認實際載入的版本與檔案
+## C　核對程式 / Check the installed package
 
 ```powershell
-.\.venv-0.2.0\Scripts\python.exe -I -B -c "import botmenagerie as b; from pathlib import Path; from importlib.metadata import version; from hashlib import sha256; from botmenagerie import page_text as p, setup_wizard as w; print(version('botmenagerie'), b.__version__, p.__file__); print(*(sha256(Path(m.__file__).read_bytes()).hexdigest() for m in (p,w)), sep=chr(10))"
+.\.venv-0.3.0\Scripts\python.exe -m pip check
+.\.venv-0.3.0\Scripts\python.exe -I -B -c "import botmenagerie as b; from pathlib import Path; from importlib.metadata import version; from hashlib import sha256; from botmenagerie import page_text as p, setup_wizard as w; print(version('botmenagerie'), b.__version__, p.__file__); print(*(sha256(Path(m.__file__).read_bytes()).hexdigest() for m in (p,w)), sep=chr(10))"
 ```
 
-**第一行**應有兩個 `0.2.0` 和本機路徑，包含 `.venv-0.2.0\Lib\site-packages\botmenagerie\page_text.py`。重裝則應在 `.venv-0.2.0-b`。第二、三行須與下表相符。檔案雜湊與整個安裝 ZIP 雜湊分開比對。
+應看到 `No broken requirements found`、兩個 `0.3.0` 和選定環境下的 `Lib\site-packages\botmenagerie\page_text.py`。最後兩行依序與下表比對。整包 SHA-256 另見發行頁。
 
 | 檔案 / File | SHA-256 |
 | --- | --- |
-| 下載 ZIP / source ZIP | `c3625e4a06582f4526fc8c4f2059df97fe79b57cf5345d05d8aa370b000443cd` |
-| 第二行 / page_text.py | `fae6393e9369b6f059e8d6704b34f78f9ea0f66ead3db4b2603c03cf8e904347` |
-| 第三行 / setup_wizard.py | `46fc5f5c5a9f7e02101255510668cc85edacc1c1020836b85ab838149f387c90` |
+| `page_text.py` | `fae6393e9369b6f059e8d6704b34f78f9ea0f66ead3db4b2603c03cf8e904347` |
+| `setup_wizard.py` | `b88b307c097f49e5bc0a06527e64c1b0d39a4e42996871e9fc47bdcfe61aeea4` |
 
-若要查舊版，把 C 的環境名稱改為原本的，例如 `.venv`，只查看結果。舊教學版 `3a1c680` 與合併版 `68a5b00` 都回報 `0.2.0.dev12`。前者正文雜湊以 `d278d152` 開頭，後者已與 0.2.0 相同。兩者的精靈雜湊都以 `8bdd3c97` 開頭。另見[三份來源的完整比對](release-0.2.0/README.md#sources)。
+**僅限手動安裝 wheel 或 sdist 且從未初始化的新目錄**，確認除虛擬環境外沒有資料，執行一次 `.\.venv-0.3.0\Scripts\botmenagerie.exe init --apply`。ZIP 新裝已完成初始化。已有資料一律不執行 `init`。
 
-## D　檢查設定後再選擇啟動
+<a id="check"></a>
 
-```powershell
-.\.venv-0.2.0\Scripts\botmenagerie.exe check
-.\.venv-0.2.0\Scripts\python.exe -m botmenagerie.setup_wizard gui
-```
+## D　設定與檢查 / Verify settings
 
-看到 `Configuration OK` 後再開精靈核對角色預覽、指令群組、各伺服器與成員權限。沒有要改的設定就直接關閉。若無法開窗，改用同一行把 `gui` 改為 `tui`。不要改用其他 Python。舊設定不會因更新自動開啟網址讀取。若有變更先儲存、關閉並重新執行 `check`。它只驗本機，不保證帳號可登入或額度充足。
-
-**只在已授權真人連線、舊程序已停、核對完帳號與費用後**才執行下一行。之後重開也用相同目錄及同一個環境名稱。
+從設定目錄開啟[精靈](SETUP-PROMPT.md)。新裝請先完成[首次設定](GETTING-STARTED.zh-TW.md#wizard)。更新者核對角色、權限、用量路徑和啟動環境，沒有要改的值就取消。需要終端選單時把 `gui` 換成 `tui`。關閉編輯器後再檢查。
 
 ```powershell
-.\.venv-0.2.0\Scripts\botmenagerie.exe run
+.\.venv-0.3.0\Scripts\python.exe -m botmenagerie.setup_wizard gui
+.\.venv-0.3.0\Scripts\botmenagerie.exe check
 ```
 
-先用自訂群組下的 `help`、`about`、`usage` 核對同步、網址功能狀態與用量。同步按伺服器分開進行，逐一核對。這三項不需要生成回答。不要為了驗證更新重設權杖或連續發問。
+`Configuration OK` 僅代表本機檢查通過。只有獲准連線且確認帳號和預算後，才另行執行 `.\.venv-0.3.0\Scripts\botmenagerie.exe run`。依[同步步驟](#sync)逐個確認。用 `usage` 檢查本機計數，無須向模型發問。
 
 <a name="rollback"></a>
 
-## E　安全切回
+## E　切回 / Roll back
 
-如果新版未通過檢查，勿啟動。若已啟動，先停機並確認服務已退出。保留最新設定與資料快照。回到原本的資料夾，改用**更新之前**的啟動檔。下例假設那是 `.venv`。同版重裝要切回第一份 0.2.0，請改用 `.venv-0.2.0`。
+停掉新程序與自動重啟，保留最新設定和資料快照。留在原設定目錄。從 `.venv-0.3.0-b` 切回第一份 0.3.0 時，執行下面兩行。若原環境另有名稱，改用原本執行檔，並按其版本指南核對。
 
 ```powershell
-.\.venv\Scripts\botmenagerie.exe check
+.\.venv-0.3.0\Scripts\python.exe -m pip check
+.\.venv-0.3.0\Scripts\botmenagerie.exe check
 ```
 
-檢查通過且有連線許可，才用該路徑把 `check` 換成 `run`。此處只切換程式。**不要把舊版 SQLite 蓋回去**，否則可能遺失新用量。若曾修改設定而無法通過，保持停機，在[本機核對備份差異](SETUP-PROMPT.md)，分別處理設定和角色檔。若資料庫不相容或損壞，保留現況，先查明原因再決定資料回復。這份測試只涵蓋表列的版本組合。
+確認角色與 `DATA_DIR` 未改。切回只改用哪個執行檔，**保留最新帳本**，不要覆蓋 SQLite。檢查失敗時保持停機，私下核對[備份差異](SETUP-PROMPT.md)。通過且獲准後才把選定路徑的 `check` 換成 `run`，再[核對每個伺服器](#sync)。本版驗收涵蓋 0.3.0 的兩套環境，未作跨版實測。
 
 <a name="english"></a>
 
 ## English
 
-For a fresh profile use the [English quickstart](QUICKSTART.en.md). Choose the [v0.2.0 Windows kit](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0) or the pinned program source in B. Use a maintained Python 3.11+ with venv and the Windows py launcher. The Windows examples use 3.12. Tcl/Tk is needed for the GUI. Use the same Python selection throughout.
+**v0.3.0 accepts only `public` for `ask` visibility.** Choose `public=False` for private Discord display or `public=True` for the channel. Omission follows `PUBLIC_DEFAULT` (factory public). Providers may still receive private input. `private=True` identifies v0.2.0 only. After a switch in either direction, check command sync in every guild when authorized to connect. First-server failure stops startup. Later guilds may fail individually. Reopen the form and cancel on any mismatch. No prompt is needed. Use the [owner-only trial settings](QUICKSTART.en.md#3-configure-the-wizard) before the first question.
 
 <a name="kit-en"></a>
 
 ### Windows ZIP
 
-For an existing profile, complete step 1 below first. Download `BotMenagerie-0.2.0-Windows.zip` and `SHA256SUMS` from [v0.2.0](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0). Run the [hash commands](#kit) in the download folder. Check the list itself against the release page, then the ZIP against both. Stop on any mismatch. Section C’s source ZIP digest applies only to B.
-
-Extract into an empty `MenaKit` beside your profile folder. From the empty `MenaFirst` folder or your existing profile directory, run exactly one [installer command](#kit) instead of B. Dependencies download during installation. Only `new` initializes a profile. Use `upgrade` with an existing configuration or `reinstall` for a second copy in `.venv-0.2.0-b`. Continue at step 3 with the correct environment. For a new profile [configure and save](SETUP-PROMPT.md) before running the check.
-
-### Pinned source and recovery
-
-1. Stop the bot and any automatic restart. Close the editor. Keep your previous environment in place. Privately back up the entire profile while stopped, including hidden files, Prompt, backups, the complete SQLite directory with sidecars and any external paths. In the original working directory run A. Expect `True`. Never initialize an existing profile.
-2. Run B one line at a time in Windows PowerShell. Stop on any error, existing target, unexpected dependency or digest mismatch. Keep the SHA-256 fragment. For a same-version reinstall, replace every `.venv-0.2.0` in B through D with `.venv-0.2.0-b`. Reinstall optional extras separately if required.
-3. In C verify both versions read `0.2.0`, the loaded file is under the intended environment, and the two hashes match in order. The two earlier development builds shared one version. The newer development build already shared the 0.2.0 article parser, so also check the wizard and path.
-4. In D run the local check. Verify your persona, command group and server policies in the wizard. Change `gui` to `tui` for terminal setup. Close the editor, check again after changes, and start only one authorized instance after reviewing costs. Confirm `help`, `about` and `usage` on each server under your configured group.
-5. To roll back, stop the new process and check the previous executable from the same directory as in E. Switch back to it only after validation. Keep the latest database. Restoring older usage data is a separate recovery decision. If validation fails, keep both environments and inspect backups offline.
+1. Use a maintained Python 3.11+ with Tk and venv. The examples use Windows PowerShell 5.1 and `py -3.12`. Follow the [first setup guide](QUICKSTART.en.md#2-install-in-an-empty-folder) for a new profile. For an existing one, [stop and back up first](#protect). Stop automatic restarts and close the wizard. Keep the old environment in place. Privately back up the whole profile, including hidden files, backups, persona, the SQLite directory with sidecars and any external paths. Run A from the original working directory and expect `True`. Never reinitialize it.
+2. Check [published releases](https://github.com/HaruLerrz/BotMenagerie/releases). If [v0.3.0](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.3.0) is absent or incomplete, wait or use the [v0.2.0 guide](https://github.com/HaruLerrz/BotMenagerie/blob/v0.2.0/docs/WINDOWS-UPDATE.md#english) for that version. Download `BotMenagerie-0.3.0-Windows.zip` and `SHA256SUMS` to `MenaFiles` beside the profile. Check sizes on the version page. Run the [B verification block](#kit) there, pasting the page’s SHA-256 of **SHA256SUMS itself**. Stop on errors, nonzero exits or mismatches. After `Verified` run the second block to extract into a new sibling `MenaKit`.
+3. Change to the empty `MenaFirst` or original profile directory. Use exactly one command in the B table. `new` (also the default) initializes once, `upgrade` requires `.env`, `reinstall` creates `.venv-0.3.0-b` beside the first environment. Existing targets are refused. Default installation downloads dependencies. Append `--wheelhouse ..\Wheels` for a trusted complete local set including pip. For a reinstall use the `-b` environment in C and D.
+4. **Manual alternative** — download the wheel or sdist named in [manual installation](#manual) instead. Use that exact filename as `$asset` in B, verify as above, skip extraction and run the manual block from your profile. Substitute the tarball filename on line 4 for sdist. It needs build dependencies too.
+5. In [C](#identity) check `pip check`, both `0.3.0` versions, the selected site-packages path and both hashes in order. Only a **fresh manual** profile needs `.\.venv-0.3.0\Scripts\botmenagerie.exe init --apply` once. In [D](#check) save the initial settings or inspect the existing ones, close the wizard and run `check`. Use the same Python for `gui` and `tui`. Check the account and costs separately before an authorized start. Confirm `help`, `about` and `usage` in each server.
+6. To [switch back](#rollback), stop the new process, keep the newest data, and validate the original environment in the same working directory. E shows returning from `-b` to the primary 0.3.0 environment. Check the original executable and recheck sync after an authorized restart. Keep both environments if validation fails. Do not overwrite SQLite or initialize again. Verification covers two 0.3.0 environments only.

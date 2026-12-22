@@ -1,12 +1,16 @@
 # Roadmap / 開發與驗收進度
 
-**[v0.2.0 已發布 / Released](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.2.0)** · [R3 發行回執](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978) · [封存候選校驗](release-0.2.0/README.md) · [歷史紀錄](READINESS-2026-12-19.md)
+**[版本與下載 / Releases](https://github.com/HaruLerrz/BotMenagerie/releases)** · [v0.3.0 更新重點](release-0.3.0/RELEASE.md) · [v0.2.0 發行回執](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978) · [封存候選校驗](release-0.2.0/README.md) · [歷史紀錄](READINESS-2026-12-19.md)
 
-> 第一次私人文字回答依安裝來源選擇。正式 Windows ZIP 及固定來源 `82532fe` 選 `private=True`。R4 原始碼選 `public=False`。Check [version and per-server sync](WINDOWS-UPDATE.md#sync) before sending.
+> v0.3.0 的 `ask` 只認 `public`。私人選 `public=False`，公開選 `public=True`，省略依 `PUBLIC_DEFAULT`（出廠公開）。`private=True` 僅供辨認 v0.2.0。After any authorized switch or rollback, [check sync on each server](WINDOWS-UPDATE.md#sync), reopen the form and cancel on a mismatch.
 
 勾選表示本列所述工作有證據。真實服務、平台與正式發布各自驗收。Checkmarks apply only to the scope named on each line.
 
-## Released scope / 已發行
+## v0.3.0 / 離線驗收
+
+- [x] [R4 #25](https://github.com/HaruLerrz/BotMenagerie/issues/25) 之 R4.3 [技術複驗已通過](https://github.com/HaruLerrz/BotMenagerie/pull/26#issuecomment-7932494268)。[六指令與 80 欄](OPERATOR-REFERENCE.md) · [日常設定](CONFIGURATION.md#daily) · [本版建置與驗證](release-0.3.0/README.md)。Offline technical review only. See [#26](https://github.com/HaruLerrz/BotMenagerie/pull/26) for the release checks.
+
+## Through v0.2.0 / 截至 v0.2.0 的歷史紀錄
 
 - [x] 公開原始碼、MIT、[繁中入門](GETTING-STARTED.zh-TW.md)與 [English quickstart](QUICKSTART.en.md)。Public repository and bilingual setup guides.
 - [x] [設定精靈](SETUP-PROMPT.md)涵蓋 80 欄、伺服器權限、角色編輯、備份差異與回復。GUI in Traditional Chinese or English, plus terminal and CLI setup.
@@ -14,14 +18,14 @@
 - [x] 身分、角色、頻道與討論串權限，短期記憶及[用量帳本](USAGE-ACCOUNTING.md)。Per-route access, bounded history and local accounting.
 - [x] [公開網址讀取](PUBLIC-LINKS.md)預設關閉。Explicit reads across text adapters, limited automatic selection and earlier live evidence for one preset.
 - [x] Windows 11 x64、Python 3.12 隔離新裝、兩個開發版升級、同版另裝及回復。Offline Discord SDK checks, simulated interruption, setup, local builds and dependency inventory.
-- [x] 正式版以既有測試帳戶完成一次私人回答、用量核對、Windows 停機與重連。One live text answer with persisted local counts after restart.
+- [x] v0.2.0 以既有測試帳戶完成一次私人回答、用量核對、Windows 停機與重連。One live text answer with persisted local counts after restart.
 - [x] 完成 #24 合併比對、六個正式附件的匿名下載核對和發行後隔離安裝。See the [release receipt](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978).
 
 ## Still open / 尚待驗收
 
 - [ ] 新帳戶首次使用、免費資格與最終帳單，真人 Discord 網址讀取及其他模型。New accounts, billing and live page reads remain open.
 - [ ] [平台 #22](https://github.com/HaruLerrz/BotMenagerie/issues/22) · [供應商與用量 #23](https://github.com/HaruLerrz/BotMenagerie/issues/23)。Native platforms, container permissions, cloud hosts and provider-specific costs and limits.
-- [ ] [R4 #25](https://github.com/HaruLerrz/BotMenagerie/issues/25) 由獨立監工複驗。[操作對照](OPERATOR-REFERENCE.md)與[日常設定](CONFIGURATION.md#daily)隨原始碼送審。R4 is an offline development change. No new release or deployment.
+- [ ] v0.3.0 真人 Discord、服務商、跨版本切換與部署。No live, cross-version or deployment trial for this release.
 
 ## Future work / 後續設計
 
