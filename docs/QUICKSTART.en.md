@@ -64,7 +64,7 @@ The virtual environment holds the application. `init --apply` creates `.env` and
 
 **Trial settings** differ from the factory defaults. Keep the first run private, owner-only and low quota. Choose [daily settings](CONFIGURATION.md#daily) separately after the trial.
 
-The 80-field GUI starts in Traditional Chinese. Select **English** in **語言 / Language** and use **Category** to move between sections. Save to retain your language choice.
+The GUI starts in Traditional Chinese. The current source tree provides 77 settings. Select **English** in **語言 / Language** and use **Category** to move between sections. Save to retain your language choice.
 
 - **Identity** → replace the entire masked `DISCORD_TOKEN` value. Enter your own user ID as `OWNER_USER_ID`. Keep `BOT_NAME=Menagerie`, `COMMAND_GROUP=menagerie` and `PROMPT_FILE=persona.txt`. The application ID is separate.
 - **Edit servers** → enter your server ID, mode `single` and the single channel ID. Set **Allow members** to `false` and **Allowed role ID** to `0`. Leave the hint blank. Choose **Stage add / update**, then **Done (save later)**.
@@ -100,6 +100,8 @@ Continue only after `Configuration OK` and a review of permissions and costs. St
 2. In `#mena-test`, select `/menagerie help`, `/menagerie about` and `/menagerie usage`. These commands do not request AI generation. Expect **Explicit link reading disabled**. The `ask` form always lists `read_links`. Actual reads need `EXTRA_ENABLED`, `URL_READ_ENABLED` and text support. Automatic selection also requires compatible tools. Keep link reading off during setup.
 3. With quota confirmed, select `/menagerie ask` and enter `Give me one name for a green cat.` in `question`. Select `public=False`. Keep `web=off` and leave `read_links`, `json_output` and files unset. A private reply limits Discord visibility. The provider still receives your question and persona.
 4. Look for a relevant answer. Check `/menagerie usage`, the owner’s `/menagerie usage_stats` (UTC) and provider usage separately. Press **Ctrl+C** in the terminal to stop. To reconnect, return to the same folder and run `check`, `run` and `/menagerie help` without reinstalling.
+
+For a supported YouTube question, put up to three videos in `ask` and leave page reading off. Check each transcript status, look for description-only labels and use linked numeric quotes to verify context. Replies quote only the inline model answer. Resend video links on follow-up. [Video evidence and optional lookup](YOUTUBE.md#english-guide)
 
 Missing commands? Check Guild Install, the application, server ID and channel permissions. Sync runs per server. Failure on the first server stops startup. An additional server can log `Additional guild command sync failed` with only a status code while others continue. Check every server. For API errors, verify token and account (401/403), model and base URL (404) or available quota (429). Keep IDs, local paths, tokens, chat text and account URLs private. Rotate exposed keys at their issuer, update the wizard and restart.
 

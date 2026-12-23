@@ -2,7 +2,15 @@
 
 ## Usage
 
+[影片回覆](YOUTUBE.md)每輪純影片提問照常計一次 Unified。模型建議引句不新增請求，文字量可能改變。只要本機已有非空說明，即使超出顯示限制也不補查。用量明細的 `youtube / videos.list / video_metadata` 專記選用的 Google 查詢，一次最多三個影片 ID。這是其他 API 嘗試，不增加模型生成或提問次數。若查詢時撤權，不再寫入該筆紀錄。影片回合不寫入本機記憶。
+
+An admitted video question normally uses one Unified generation. JSON repair can add one formatting attempt. A quote proposal uses the same generation and can change token counts. Local exports use no API quota. Even an oversized nonempty description prevents another lookup. The optional `video_metadata` attempt is counted separately from generation and carries no reported token or billing amount. Revocation stops subsequent writes, so interrupted requests can be absent from accounting.
+
 In the configured Discord channel, `/COMMAND_GROUP usage` retains the existing personal question-attempt count; the configured bot Owner can also see the existing service total. `/COMMAND_GROUP usage_stats days:1|7|30 export:false|true detailed:false|true` is Owner-only and ephemeral; use the actual slash command group configured for the bot. Enter the integer 1, 7 or 30 directly, or omit days for today (UTC). The default summary shows reported totals, sample counts and generation completeness; `detailed:true` adds percentile and feature statistics. Missing fields are grouped into one note; zero is shown when reported. Non-generation calls are counted separately. Export produces UTF-8 BOM `usage-daily.csv` with daily anonymous aggregate rows. No provider calls are made by reports. Question quotas reset at midnight in **TIMEZONE**. Accounting uses UTC midnight. These coincide with TIMEZONE=UTC. With Asia/Taipei the local counter rolls over at 16:00 UTC, eight hours before the UTC report changes day. Accounting begins on installation; deleted logs and past quota counts are not retroactively inferred as API calls.
+
+For one admitted 1min.AI text question with no uploads, local tool rounds or JSON repair, `web=on` sends one Unified request. In `web=auto`, an eligible model can answer in one text request or request a search, adding one Unified call. Each upload, extra tool round and JSON repair request also counts separately. A search request does not establish that sources were found or that a specific amount was billed.
+
+使用 1min.AI 時，一次提問只占一次本機配額。若不含上傳、本機工具後續回合與 JSON 整理，`web=on` 直接送出一次 Unified 請求。允許模型選用搜尋時，`web=auto` 先送一次文字請求，模型有效呼叫搜尋工具才再送一次 Unified 請求。每次實際送出都分別記帳。是否找到來源、實際費用多少，需另看供應商資料。
 
 The summary distinguishes admitted questions, upstream API attempts (including model list and uploads), model-generation attempts and non-success/incomplete calls. Each call has a locally generated UUID, correlated to its question UUID where applicable. The count represents observed API attempts, not proof of provider billing. Interrupted processes may lose an in-flight observation; write failures are shown as a process-local warning counter. No extra retries or usage queries are introduced. Native provider-internal operations and credential refreshes are outside this ledger.
 

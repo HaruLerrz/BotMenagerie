@@ -167,3 +167,38 @@ def test_gui_draft_language_and_rejected_overwrite(tmp_path, monkeypatch, capsys
         assert (tmp_path / 'persona.txt').read_bytes() == b'Test role\r\n'
 
     run_ui(monkeypatch, session, exercise, capsys)
+
+
+@pytest.mark.parametrize('invalid', [False, True])
+def test_retired_options_stay_inert_after_gui_save_and_restore(tmp_path, monkeypatch, capsys, invalid):
+    from botmenagerie.config import Config
+    from test_retired_output_settings import RETIRED, check_body, old_profile
+
+    session, rows = old_profile(tmp_path, invalid)
+    before = session.original
+    monkeypatch.setattr(wizard, '_gui_confirm', lambda *_: True)
+    monkeypatch.setattr(wizard, '_gui_backup_choice', lambda *a, **kw: session.configuration_backups()[0])
+
+    def exercise(root, widgets, control, button, language, status):
+        from tkinter import ttk
+
+        def check_controls():
+            labels = [str(w.cget('text')) for w in widgets if isinstance(w, ttk.Label)]
+            values = [w.get() for w in widgets if isinstance(w, ttk.Entry)]
+            assert RETIRED.isdisjoint(labels)
+            assert all('OLD_' not in value for value in labels + values + [status()])
+
+        check_controls()
+        control('DISCORD_TABLE_FORMAT').set('true')
+        button('validate').invoke()
+        assert status() == text('valid') and session.path.read_bytes() == before
+        button('save').invoke()
+        assert status() == text('saved') and rows in session.path.read_bytes()
+        check_body(Config.from_env(session.document.values(), root=tmp_path), tables=True)
+        button('restore_env').invoke()
+        assert session.path.read_bytes() == before
+        assert control('DISCORD_TABLE_FORMAT').get() == 'false'
+        check_controls()
+        check_body(Config.from_env(session.document.values(), root=tmp_path))
+
+    run_ui(monkeypatch, session, exercise, capsys)

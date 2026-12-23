@@ -214,12 +214,26 @@ async def test_search_and_media_no_history_on_request_or_repair(config_factory, 
         assert unified(advanced) == [{'role': 'user', 'content': question}]
         assert advanced['promptObject']['settings']['webSearchSettings']['webSearch'] is (
             route in ('automatic', 'explicit'))
+        requested = advanced['promptObject']['settings']['webSearchSettings']['webSearch']
+        prefix = advanced['promptObject']['prompt'].split('[{"role":', 1)[0]
+        assert prefix.count('web requested:') == 1 and f'web requested: {requested}.' in prefix
+        assert f'search requested {not requested}' not in prefix
+        assert 'No chat history or callable tools on this request.' in prefix
+        if route == 'automatic':
+            first = calls[0][1]['messages'][0]['content']
+            assert 'Only a listed web_search tool' in first and 'web requested:' not in first
+            assert 'Initial search requested' not in prefix
         assert result.search_status == ('missing' if route in ('automatic', 'explicit') else None)
         assert rt.history.get(KEY) == before
         assert OLD not in str(calls[len(routes):]) and '721904' not in str(calls[len(routes):])
         if repair:
             final = calls[-1][1]
             assert not tools(final)
+            assert [m['role'] for m in final['messages']] == ['system', 'user']
+            instructions = final['messages'][0]['content']
+            assert f'The preceding generation requested search: {requested}.' in instructions
+            assert 'No new search, chat history, file upload or tool is available.' in instructions
+            assert 'web requested:' not in instructions
             data = json.loads(final['messages'][-1]['content'])
             assert data['question'] == question and data['result'] == OUT
             assert json.loads(result.text) == {'ok': True}

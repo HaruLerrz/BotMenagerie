@@ -121,7 +121,7 @@ async def test_visible_article_and_noise(markup, source):
 @pytest.mark.parametrize('notice,status', [
     ('<input type="password">', 'access_denied'), ('<p>Please log in to read</p>', 'access_denied'),
     ('<p>Subscribe to continue</p>', 'access_denied'), ('<div class="paywall"></div>', 'access_denied'),
-    ('<p>請先登入</p>', 'access_denied'), ('<p>Enable JavaScript</p>', 'requires_js'),
+    ('<p>請先登入</p>', 'access_denied'), ('<p>Enable JavaScript</p>', 'access_denied'),
     ('<noscript>JavaScript is required</noscript>', 'requires_js'),
     (script(article(isAccessibleForFree=False)), 'access_denied'),
     (script({'@type': 'WebPage', 'isAccessibleForFree': False, 'url': PAGE}), 'access_denied'),
@@ -152,10 +152,16 @@ async def test_exact_excerpt_and_minimum_visible_body(length, plain):
 
 async def test_title_never_meets_body_threshold_and_counts_toward_cap():
     title = '<title>Sample</title>'
-    assert (await read(response(title + 'x' * 79))).status == 'metadata_only'
     body = 'x' * (1800 - len('Page title: Sample\n'))
-    exact = await read(response(title + body))
-    extra = await read(response(title + body + ' y'))
+    # A different title cannot grant access to the same unmarked HTML.
+    for unmarked in ('x' * 79, body, body + ' y'):
+        blocked = await read(response(title + unmarked))
+        assert blocked.status == 'access_denied' and not blocked.text
+        assert not links.link_report((blocked,))[1]
+    short = await read(response(title + '<p>' + 'x' * 79 + '</p>'))
+    assert short.status == 'metadata_only' and not short.text
+    exact = await read(response(title + '<p>' + body + '</p>'))
+    extra = await read(response(title + '<p>' + body + ' y</p>'))
     assert len(exact.text) == 1800 and exact.text == extra.text
     assert not exact.truncated and extra.truncated
 
@@ -515,7 +521,7 @@ async def test_layout_keeps_plain_intro_but_not_navigation_or_displaced_access_n
     intro = '<h1>森中步道</h1>'
     heading = await read(response(intro + '<article>' + '樹' * 75 + '</article>'))
     assert heading.text == '森中步道 ' + '樹' * 75
-    for signal, expected in [('請先登入', 'access_denied'), ('JavaScript is required', 'requires_js')]:
+    for signal, expected in [('請先登入', 'access_denied'), ('JavaScript is required', 'access_denied')]:
         result = await read(response(f'<div>{BODY}</div><article>{signal}</article><main>{TRAIL}</main>'))
         assert result.status == expected and not result.text
     assert (await read(response(f'<ul class="nav-menu"><li>{TRAIL}</li></ul>'))).status == 'empty'
@@ -616,7 +622,7 @@ async def test_separate_stories_and_listed_fields_stay_independent():
     assert (await read(response(page))).text == TRAIL + ' ' + UPDATE
 
 
-@pytest.mark.parametrize('signal,status', [('Sign in', 'access_denied'), ('Enable JavaScript', 'requires_js')])
+@pytest.mark.parametrize('signal,status', [('Sign in', 'access_denied'), ('Enable JavaScript', 'access_denied')])
 async def test_field_gates_still_apply_beyond_the_clipped_prefix(signal, status):
     page = (f'<article><p class="post-body">{BODY * 5}</p>'
             f'<div class="entry-content">{signal}</div></article>')
@@ -834,7 +840,11 @@ async def test_gate_and_json_ld_precedence_with_a_repeated_intro():
     intro = f'<div itemprop="description">{lead}</div>'
     visible = f'<article>{intro}<div itemprop="articleBody"><p>{lead}</p><p>{TRAIL}</p></div></article>'
     ld = script(article(url=PAGE))
-    selected = await read(response(ld + visible))
+    # Uncorroborated summary/body conflicts cannot be resolved by interpreting the lead.
+    original = await read(response(ld + visible))
+    assert original.status == 'access_denied' and not original.text
+    public = script(article(url=PAGE, isAccessibleForFree=True))
+    selected = await read(response(public + visible))
     assert selected.source == 'json-ld' and selected.text == BODY
     denied = await read(response(ld + visible.replace(lead, 'Sign in to continue')))
     assert denied.status == 'access_denied' and not denied.text

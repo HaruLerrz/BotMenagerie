@@ -47,6 +47,7 @@ VALIDATION_ZH = {
     'Fetched webpage text exceeds the configured request limit': '網頁摘錄超過本次內容上限，請減少網址或縮短問題。',
     'JSON output is disabled by the administrator': '管理員已停用 JSON 輸出。',
     'Attachments are disabled by the administrator': '管理員已停用附件。',
+    'Ask about at most three YouTube videos at once': '每次最多詢問三支 YouTube 影片。',
     'YouTube processing is disabled by the administrator': '管理員已停用 YouTube 解讀。',
     'Web search is disabled by the administrator': '管理員已停用網路搜尋。',
     'This provider does not support web search': '目前的供應商不支援網路搜尋。',

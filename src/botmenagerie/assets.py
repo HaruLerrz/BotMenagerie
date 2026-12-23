@@ -47,6 +47,8 @@ class PreparedFiles:
     local: tuple[dict, ...] = field(repr=False)
     remote: tuple[InputFile, ...]
     truncated: bool = False
+    # Peak per-file length at extraction, before any model-specific projection.
+    largest_local_text: int = field(default=0, repr=False, compare=False)
 
     def question_data(self, question: str, quoted_context: str | None) -> str:
         """Keep caller-controlled fields separate, even for text-only APIs."""
@@ -218,7 +220,7 @@ def prepare_files(files: tuple[InputFile, ...] | list[InputFile], *,
     locals_: list[dict] = []
     remote: list[InputFile] = []
     truncated = False
-    char_count = 0
+    char_count = largest = 0
     for file in files:
         check_access()
         if not isinstance(file, InputFile) or not isinstance(file.data, bytes):
@@ -247,8 +249,10 @@ def prepare_files(files: tuple[InputFile, ...] | list[InputFile], *,
         else:
             content['text'] = text
         # Count decoded payloads here. Runtime checks the exact encoded request.
+        largest = max(largest, len(text))
         char_count += len(text)
         if char_count > min(max_text_chars, MAX_LOCAL_CHARS) * min(max_count, MAX_ATTACHMENTS):
             raise AttachmentError('Combined attachment text exceeds limit')
         locals_.append(content)
-    return PreparedFiles(local=tuple(locals_), remote=tuple(remote), truncated=truncated)
+    return PreparedFiles(local=tuple(locals_), remote=tuple(remote), truncated=truncated,
+                         largest_local_text=largest)

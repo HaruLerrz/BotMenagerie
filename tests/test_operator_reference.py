@@ -23,7 +23,6 @@ RENAMED = {
     'OWNER_USER_ID': 'owner_id', 'PROMPT_FILE': 'system_prompt', 'GUILDS_JSON': 'guild_routes',
     'GOOGLE_CLOUD_PROJECT': 'google_project', 'GOOGLE_CLOUD_LOCATION': 'google_location',
     'TIMEZONE': 'timezone_name', 'OUTPUT_TERMS_JSON': 'output_terms',
-    'COLLAPSE_EMOJI_JSON': 'collapse_emoji', 'REMOVE_EMOJI_JSON': 'remove_emoji',
 }
 
 
@@ -45,7 +44,7 @@ def consumers():
 def field_rows(session):
     used = consumers()
     defaults = behavior_defaults()
-    assert len(session.fields) == 80
+    assert len(session.fields) == 77
     assert template_bytes().decode().replace('\r\n', '\n') == (ROOT / '.env.example').read_text(encoding='utf-8')
     assert set(defaults) == set(session.fields) - {'API_KEY', 'DISCORD_TOKEN', 'OWNER_USER_ID', 'MODEL'}
     attributes = {attr.name for attr in fields(Config)} | {'guild_routes'}
@@ -119,9 +118,9 @@ async def render():
         session = Session(root, mena_profile())
         lines = [
             '# 操作對照 / Operator reference', '',
-            f'本表適用於 v{__version__}。由套件範本、精靈說明、程式直接讀取位置和離線 discord.py 指令樹產生。'
+            f'本表反映這份原始碼（套件版本 v{__version__}）。由套件範本、精靈說明、程式直接讀取位置和離線 discord.py 指令樹產生。'
             '指令群與公開預設使用出廠值，實際部署請看 `help`。未啟動 Bot，未讀取操作者的設定。', '',
-            f'Generated for v{__version__}. Run `python tests/test_operator_reference.py --write` from the checkout '
+            f'Generated from this checkout (package version v{__version__}). Run `python tests/test_operator_reference.py --write` from the checkout '
             'after an editable install. Run without `--write` to check. '
             'The index shows direct Config reads. Adapter and model support can differ.', '',
             '`ask` 只接受 `public`。私人選 `public=False`，公開選 `public=True`。'
@@ -139,7 +138,7 @@ async def render():
         for left, right in zip(zh, en, strict=True):
             assert left[:2] == right[:2]
             lines.append('| ' + ' | '.join([*left, right[2]]) + ' |')
-        lines.extend(['', '## 80 個設定 / 80 settings', '',
+        lines.extend(['', f'## {len(session.fields)} 個設定 / {len(session.fields)} settings', '',
                       'GUI、TUI 和 CLI 共用設定欄位與驗證。機密、範例及占位內容不列為預設。'
                       '`GUILDS_JSON=[]` 需補授權路由。API 憑證及內建網址依服務商決定。', '',
                       'All editors share field definitions and validation. Blank defaults can be conditional. '
@@ -158,7 +157,7 @@ if __name__ == '__main__':
     if parser.parse_args().write:
         REFERENCE.write_bytes(asyncio.run(render()).encode('utf-8'))
     test_generated_operator_reference()
-    print('80 fields and six commands verified')
+    print('77 fields and six commands verified')
 
 
 def test_daily_table_factory_values_match_packaged_fields():

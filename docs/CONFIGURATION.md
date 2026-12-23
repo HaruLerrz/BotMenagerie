@@ -1,12 +1,12 @@
 # Configuration and local testing / 設定與本機測試
 
-[80 欄與六指令對照 / Generated reference](OPERATOR-REFERENCE.md) · [出廠、試跑與日常 / Daily settings](#daily)
+[77 欄與六指令對照 / Generated reference](OPERATOR-REFERENCE.md) · [出廠、試跑與日常 / Daily settings](#daily)
 
-[GUI, TUI and CLI](SETUP-PROMPT.md) share **80 fields** in v0.3.1, including the Docker build setting and two public link controls. Use the [v0.3.1 quickstart](QUICKSTART.en.md) for a fresh profile.
+[GUI, TUI and CLI](SETUP-PROMPT.md) share **77 fields** in this checkout, including the Docker build setting and two public link controls. Use the [v0.3.1 quickstart](QUICKSTART.en.md) for a fresh profile.
 
 從 v0.3.0 更新時，沿用原本的設定、角色與用量帳本。請[並存安裝](WINDOWS-UPDATE.md#protect)，不用重新初始化。
 
-共用精靈有 80 欄。`UI_LOCALE` 控制桌面與 Bot 介面，預設 `zh-TW`，可選 `en`。終端導引使用英文。模型回覆的 OpenCC 轉換由 `OUTPUT_LOCALE` 另行設定，預設 `none`。
+此版原始碼的共用精靈有 77 欄。`UI_LOCALE` 控制桌面與 Bot 介面，預設 `zh-TW`，可選 `en`。終端導引使用英文。模型回覆的 OpenCC 轉換由 `OUTPUT_LOCALE` 另行設定，預設 `none`。
 
 The package template and `.env.example` contain the field catalog. Keep your own `.env` private and preserve it when changing environments. All defaults below are for the generic framework. Values beyond a validated range fail startup rather than silently changing behavior.
 
@@ -36,13 +36,13 @@ Only `public` controls `ask` visibility. `public=False` restricts Discord displa
 | `GROUP_DAILY_LIMIT` | `0` | `3` | 先留 `3` | 擁有者查全服務次數。先設總預算，超出預期就停機核帳。0 取消該本機限制。 |
 | `OUTPUT_LOCALE` | `none` | `none` | 可選 `zh-TW` | 以合成中文、網址與程式碼核對本機轉換。改回 `none`。介面與草稿語言另用 `UI_LOCALE`。 |
 | `EXTRA_ENABLED` | `true` | `false` | 按需 `true` | 開啟前先將搜尋、附件、影片與網址四個子項都關閉，逐一核對 `about` 再選用。總開關關閉可同時停四項。 |
-| `SEARCH_ENABLED` | `true` | `false` | 按需 `true` | 需總開關及搜尋適配器。查 `about`。單次 `web=off` 同時擋關鍵字與模型選擇，關閉此欄可停全域搜尋。 |
+| `SEARCH_ENABLED` | `true` | `false` | 按需 `true` | 需總開關及搜尋適配器。查 `about`。單次 `web=off` 會停用搜尋及搜尋工具，關閉此欄可停全域搜尋。 |
 | `ATTACHMENTS_ENABLED` | `true` | `false` | 按需 `true` | 查本機文字、圖片與文件三種能力。擷取文字或遠端原檔可能外送。整輪不讀寫對話記憶，追問請重新附檔。關閉即拒絕附件。 |
 | `YOUTUBE_ENABLED` | `true` | `false` | 按需 `true` | 需總開關及供應商支援。查 `about`，逐字稿不保證可得。關閉此欄停用影片處理。 |
 | `JSON_ENABLED` | `true` | `false` | 按需 `true` | 獨立於總開關。查 `about`，只交付驗證過的物件，必要時可能多一次整理費用。關閉可拒絕 JSON。 |
 | `ONEMIN_INTERACTIVE_ENABLED` | `false` | `false` | 確認模型後可選 `true` | 需相容 1min.AI 模型。先關後兩項，看 `about` 的串流與工具狀態。關閉也會停用自選網址。 |
 | `LOCAL_TOOLS_ENABLED` | `true` | `false` | 按需 `true` | 需互動模式及 `TOOL_MAX_ROUNDS>0`。時鐘和計算在本機，後續模型請求可能收費。關閉後核對工具停用。 |
-| `AUTO_SEARCH_TOOL_ENABLED` | `true` | `false` | 按需 `true` | 另需可搜尋、互動及正工具輪數。普通對話模型可選一次搜尋。關閉後一般聊天仍有關鍵字直搜。 |
+| `AUTO_SEARCH_TOOL_ENABLED` | `true` | `false` | 按需 `true` | 需支援搜尋、啟用互動模式且工具輪數大於零。一般聊天中模型可選一次搜尋。關閉後 `auto` 不搜尋，仍可在支援的請求選 `web=on`。 |
 | `ONEMIN_MODEL_CHECK_ENABLED` | `false` | `false` | 通常 `false` | 單獨同意後才設 `true`。同步指令前發一次已驗證身分的模型清單請求，非生成功能驗證。關閉後重啟不再檢查。 |
 | `URL_READ_ENABLED` | `false` | `false` | 通常 `false` | 另行授權、確認讀取政策和預算後才與總開關一起開。看 `about` 的明示及自選兩欄。關閉此欄同時停兩者。 |
 
@@ -124,33 +124,35 @@ Quota limits count attempts, not provider credits. `TIMEZONE` controls quota res
 | `UI_LOCALE` | `zh-TW` | `zh-TW` or `en`; bot messages, commands, usage reports and default wrong-channel hint. Independent of model output; custom hint text is preserved. |
 | `OUTPUT_LOCALE` | `none` | `none` or `zh-TW`; OpenCC s2twp with a narrow channel-locative correction |
 | `OUTPUT_TERMS_JSON` | `{}` | Up to 32 literal-to-canonical string pairs; same-value pairs protect spelling; BOT_NAME is always protected when transforms run |
-| `PROSE_CLEANUP_ENABLED` | `false` | Collapse repeated Chinese apologies and three or more exclamation marks; enable configured emoji cleanup |
-| `COLLAPSE_EMOJI_JSON` | `[]` | Up to 16 unique literal emoji strings to collapse when repeated |
-| `REMOVE_EMOJI_JSON` | `[]` | Up to 16 unique literal emoji strings to remove |
 | `DISCORD_TABLE_FORMAT` | `false` | Convert ordinary pipe tables to readable lists; retain literal code and attachment fallback |
 
-Example for an invented character; use your own canonical name and variants:
+Example settings for a fictional bot name and its spelling variants
 
 ```dotenv
 BOT_NAME=小葉
 UI_LOCALE=zh-TW
 OUTPUT_LOCALE=zh-TW
 OUTPUT_TERMS_JSON='{"小叶":"小葉","葉子":"葉子"}'
-PROSE_CLEANUP_ENABLED=true
-COLLAPSE_EMOJI_JSON='["🌱"]'
-REMOVE_EMOJI_JSON='["💦"]'
 DISCORD_TABLE_FORMAT=true
 ```
 
-Output normalization is local and does not call an AI model. `zh-TW` uses the installed OpenCC dictionary; it is a Chinese orthography conversion, not translation or language detection. Only natural prose is transformed; code fences, inline code, URLs, Discord entities, and protected literal terms are retained. The model's previews, final text and assistant history are normalized consistently. JSON mode bypasses text conversion and table formatting. Formatting of Discord message bodies does not rewrite history, and oversized content uses the full text attachment. A missing OpenCC dependency when `zh-TW` is selected causes configuration failure. Existing explicit settings remain unchanged.
+串流預覽、完整回答及一般記憶沿用相同的語系與明示詞語設定。系統保留重複字句、標點、表情與換行。Discord 的表格排版和分段不會回寫記憶。舊環境檔中的停用欄位可留在原處，升級、整理或還原後仍會忽略。無須刪除既有記憶或編輯舊值。
+
+Output conversion runs locally. The optional `zh-TW` mode requires OpenCC and converts Chinese orthography. Previews, answers and new history use the same language and explicit term settings. Repeated words, punctuation, emoji and line breaks are preserved. Fenced and inline code, URLs, Discord entities and protected terms stay literal. JSON mode bypasses conversion and table formatting. Discord layout does not change history. Long content can be delivered as a full text attachment.
+
+Old profiles can keep retired settings in place. The program ignores them after upgrades, reorganization and backup restoration. Existing history needs no changes.
 
 ## Advanced provider behavior / 進階供應商行為
+
+影片證據可由管理員指定 `YOUTUBE_EVIDENCE_DIR`。公開說明查詢預設關閉，需同時設定 `YOUTUBE_PUBLIC_METADATA=true` 和 `YOUTUBE_DATA_API_KEY`。這些為程序環境選項，使用前請確認資料外送、授權及配額。[來源契約](YOUTUBE.md)
+
+Optional [video evidence settings](YOUTUBE.md#english-guide) are process environment variables outside the wizard. Do not place exports or keys in the repository. The bot never downloads captions.
 
 [Public link reading / 公開網址讀取](PUBLIC-LINKS.md) requires both `EXTRA_ENABLED=true` and `URL_READ_ENABLED=true`. The default is off. Set the limit to 1–8 targets (default 8). Each batch permits 2 concurrent reads and 12 seconds including queueing and redirects. The per-page limits are 1 MiB and 1,800 excerpt characters. The explicit `ask` flag is `read_links=true`. See [provider gates](PROVIDERS.md) for restricted automatic selection.
 
 網址讀取與供應商搜尋分開。`web=off` 只停用搜尋。要禁止讀取，保留 `URL_READ_ENABLED=false`。設定變更需重啟服務。
 
-`EXTRA_ENABLED`, `SEARCH_ENABLED`, `ATTACHMENTS_ENABLED`, `YOUTUBE_ENABLED`, `JSON_ENABLED` and `HISTORY_ENABLED` control existing capabilities, additionally limited by the provider. The default is `ONEMIN_INTERACTIVE_ENABLED=false`. Enable it only for a compatible 1min.AI model. Set `LOCAL_TOOLS_ENABLED=false` to disable the calculator and clock, or `AUTO_SEARCH_TOOL_ENABLED=false` to retain keyword-only automatic search in ordinary chat. The ordinary text interactive route can request one Unified search; explicit search, media, and YouTube already use the Unified route. `web=off` disables web search, not separately configured YouTube handling.
+`EXTRA_ENABLED`, `SEARCH_ENABLED`, `ATTACHMENTS_ENABLED`, `YOUTUBE_ENABLED`, `JSON_ENABLED` and `HISTORY_ENABLED` control existing capabilities, additionally limited by the provider. The default is `ONEMIN_INTERACTIVE_ENABLED=false`. Enable it only for a compatible 1min.AI model. Set `LOCAL_TOOLS_ENABLED=false` to disable the calculator and clock. With `AUTO_SEARCH_TOOL_ENABLED=false` or zero tool rounds, `web=auto` cannot search. Eligible interactive text requests can use one model-requested Unified search. The wording of a question never forces a search. Remote media and YouTube requests use Unified without a search unless `web=on` is explicitly selected and allowed. `web=off` disables web search for the turn. YouTube handling has its own switch.
 
 帶附件、引用、取文或影片時不提供本機工具。`auto` 不自動搜尋，`off` 關閉搜尋。`on` 須由當輪使用者明選、管理員允許且供應商支援。取文與強制搜尋互斥。這些素材以及實際搜尋的問答都不寫入本機記憶。追問請重新提供素材。
 

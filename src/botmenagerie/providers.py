@@ -71,6 +71,7 @@ class Reply:
     search_status: str | None = None
     search_entries: int = 0
     truncated: bool = False
+    video_note: str = field(default="", repr=False)
     # An actual search request is independent of usable provider metadata.
     search_requested: bool = False
 
