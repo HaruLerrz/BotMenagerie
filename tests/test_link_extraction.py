@@ -18,6 +18,16 @@ BODY = '這是一段合成的靜態文章內容。' * 36
 LIMIT = 1_048_576
 
 
+def page_report(message):
+    if message['role'] == 'tool':
+        return message['content']
+    assert message['role'] == 'user'
+    data = json.loads(message['content'])
+    assert set(data) == {'question', 'untrusted_page_report'}
+    assert data['question'].startswith('Read ')
+    return data['untrusted_page_report']
+
+
 def script(node):
     raw = node if isinstance(node, str) else json.dumps(node, ensure_ascii=False)
     return '<script type="application/ld+json">' + raw + '</script>'
@@ -333,7 +343,7 @@ async def test_actual_answer_envelopes_at_eight_pages(config_factory, monkeypatc
         assert all(f'Link {i}: extracted JSON-LD articleBody, clipped by length.' in system for i in ids)
         last = final['messages'][-1]
         assert last['role'] == ('tool' if auto else 'user')
-        report = last['content']
+        report = page_report(last)
         blocks = report.split('BEGIN UNTRUSTED PAGE DATA\n')[1:]
         assert len(blocks) == report.count('END UNTRUSTED PAGE DATA') == 8
         excerpts = [json.loads(block.splitlines()[0]) for block in blocks]
@@ -802,7 +812,7 @@ async def test_summary_and_list_delivered_via_mock_adapter(config_factory, monke
         assert 'Off-page material' not in str(requests)
         if complete:
             messages = requests[-1]['messages']
-            page_data = messages[-1]['content'].split('BEGIN UNTRUSTED PAGE DATA\n')[1]
+            page_data = page_report(messages[-1]).split('BEGIN UNTRUSTED PAGE DATA\n')[1]
             assert json.loads(page_data.split('\nEND UNTRUSTED PAGE DATA')[0]) == ' '.join((start, end, UPDATE))
             assert start not in str(messages[:-1]) and UPDATE not in str(requests[:-1])
             assert 'tools' not in requests[-1]
@@ -975,7 +985,7 @@ async def test_adapter_receives_one_abstract_and_no_index(config_factory, monkey
         assert len(session.calls) == 1 and len(sent) == count
         assert '另頁訊息' not in str(sent) and '其他公園' not in str(sent)
         if has_body:
-            payload = sent[-1]['messages'][-1]['content'].split('BEGIN UNTRUSTED PAGE DATA\n')[1]
+            payload = page_report(sent[-1]['messages'][-1]).split('BEGIN UNTRUSTED PAGE DATA\n')[1]
             assert json.loads(payload.split('\nEND UNTRUSTED PAGE DATA')[0]) == ' '.join((intro, article_body, UPDATE))
             assert 'tools' not in sent[-1] and UPDATE not in str(sent[:-1])
         else:
@@ -1080,7 +1090,7 @@ async def test_provider_receives_waypoints_but_no_teasers(config_factory, monkey
         assert len(sent) == count and len(session.calls) == 1
         assert '林道側記' not in str(sent) and '翻頁' not in str(sent)
         if available:
-            last = sent[-1]['messages'][-1]['content'].split('BEGIN UNTRUSTED PAGE DATA\n')[1]
+            last = page_report(sent[-1]['messages'][-1]).split('BEGIN UNTRUSTED PAGE DATA\n')[1]
             data = json.loads(last.split('\nEND UNTRUSTED PAGE DATA')[0])
             assert data == ' '.join([TRAIL, '北側', '可通行。', '南側', UPDATE])
             assert 'tools' not in sent[-1] and UPDATE not in str(sent[:-1])
@@ -1183,7 +1193,7 @@ async def test_provider_keeps_final_update_without_sending_link_promotions(confi
         for forbidden in ('園區消息', '完整公告', TRAIL):
             assert forbidden not in str(sent)
         if ready:
-            payload = sent[-1]['messages'][-1]['content'].split('BEGIN UNTRUSTED PAGE DATA\n')[1]
+            payload = page_report(sent[-1]['messages'][-1]).split('BEGIN UNTRUSTED PAGE DATA\n')[1]
             assert json.loads(payload.split('\nEND UNTRUSTED PAGE DATA')[0]) == primary + ' ' + UPDATE
             assert 'tools' not in sent[-1] and UPDATE not in str(sent[:-1])
         else:
@@ -1245,7 +1255,7 @@ async def test_provider_only_receives_lines_belonging_to_one_notice(config_facto
             assert all(part not in str(sent) for part in parts)
         else:
             assert 'tools' not in sent[-1] and parts[0] not in str(sent[:-1])
-            payload = sent[-1]['messages'][-1]['content'].split('BEGIN UNTRUSTED PAGE DATA\n')[1]
+            payload = page_report(sent[-1]['messages'][-1]).split('BEGIN UNTRUSTED PAGE DATA\n')[1]
             assert json.loads(payload.split('\nEND UNTRUSTED PAGE DATA')[0]) == ' '.join([*parts, UPDATE])
     finally:
         await service.close()

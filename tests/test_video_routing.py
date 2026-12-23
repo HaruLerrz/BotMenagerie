@@ -113,7 +113,7 @@ async def test_reply_does_not_promote_a_video_from_bot_text(config_factory, monk
         await bot.on_message(msg)
         assert 'Mock answer' in msg.original.edit.await_args.kwargs['content']
         check_route(rt, calls, guards, 'completions')
-        assert VIDEO not in rt.history.get((101, 202, 303, False))[0].content
+        assert not rt.history.get((101, 202, 303, False))
     finally:
         await bot.close()
 

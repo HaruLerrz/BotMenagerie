@@ -37,6 +37,8 @@
 
 - `/menagerie ask`（可改指令群組）、`reset`、`usage`、擁有者限定的 `usage_stats`、`help`、`about`；斜線指令可選私人回覆、經驗證的 JSON 物件、`web=auto/on/off`、兩份附件；直接 @ Bot 也可公開提問並附檔。
 - 對話依伺服器、頻道、使用者與公開或私人回覆區分，短期記憶重啟即消失。SQLite 保存含使用者 ID 的每日提問計數，另有 API 用量紀錄，不保存對話本文。請保護資料庫與備份。
+- **追問檔案時請重新附上。** 文字、程式碼、試算表、圖片和遠端文件都只用於當輪。帶入引用、網頁取文或影片時也一樣，不會帶入先前對話，這輪的問題、資料、摘要和回答都不寫回記憶。需要時請重新引用訊息或提供連結。下一輪普通對話仍可接續原有記憶。
+- 帶素材時不開放本機工具，`web=auto`、`web=off` 都不附加搜尋。需要搜尋時請明選 `web=on`，限管理員和供應商允許的組合，取文須分開。搜尋請求不帶聊天歷史，結果和問答不存入一般記憶。一般聊天只提供搜尋選項而未使用時，記憶照常。詳見[外送與記憶](docs/USAGE-ACCOUNTING.md)。
 - 每個伺服器預設開放一般成員（`allow_members: true`、`allowed_role_id: 0`）；可在 `GUILDS_JSON` 中獨立限制角色或僅擁有者。既有明確設定保留。
 - 13 個供應商設定選項，透過四種通訊方式實作文字聊天。僅有特定模型的歷史網址測試通過，詳見[能力與實測範圍](docs/PROVIDERS.md)。依實際 model、區域、部署及驗證情況，支援性不同；對話 API 失敗不自動重試。
 - Windows、macOS、Linux、Linux VPS、一般雲端 VM、Raspberry Pi 64 位元及 Docker 的建置方式。這些是部署路徑，不代表已在每種設備實機測試。
@@ -45,7 +47,7 @@
 **可選能力**
 
 - 所有文字供應商可處理本機擷取的文字、程式碼、CSV 與 XLSX；Excel 使用受限制的解壓量、列數、工作表數及字元預算，超出時明確標示截斷。
-- `PROVIDER=onemin` 專用 Unified API：可上傳 PNG/JPG/WEBP/GIF、PDF、Word，支援強制搜尋、根據時效性關鍵字觸發的自動搜尋、YouTube 網址逐字稿嘗試，以及與 JSON 輸出的組合。來源 metadata 由供應商回傳並獨立存放；格式整理最多增加一次相容 API 呼叫。實際支援和費用取決於服務商、模型與帳號。
+- `PROVIDER=onemin` 專用 Unified API：可上傳 PNG/JPG/WEBP/GIF、PDF、Word，支援強制搜尋、一般純文字聊天的時效性自動搜尋、YouTube 網址逐字稿嘗試，以及與 JSON 輸出的組合。來源 metadata 由供應商回傳並獨立存放；格式整理最多增加一次相容 API 呼叫。實際支援和費用取決於服務商、模型與帳號。
 - [公開 HTTPS 網址讀取](docs/PUBLIC-LINKS.md)預設關閉。開啟 `EXTRA_ENABLED` 和 `URL_READ_ENABLED` 後，各文字供應商均可在 `ask` 勾選 `read_links=true`。無正文時不呼叫模型，有正文時最多一次。標註及回覆的自動選取只開放給內建 1min.AI 端點的 `qwen3.7-flash`，還需啟用互動模式且工具回合數大於零。此路徑可能使用一至兩次模型請求，語意判斷可能出錯。網址讀取請與附件、JSON、強制搜尋與 YouTube 分開使用。
   每次預設最多 8 個網址，可調為 1–8 個。每批最多並行 2 個，排隊與重新導向共用 12 秒。每頁最多讀入 1 MiB，提供最多 1,800 字元的靜態摘錄。回覆會列出文字來源和是否截斷，未截斷也可能只讀到部分內容。
 - `EXTRA_ENABLED` 管理搜尋、附件、YouTube 與網址讀取，另有各自開關。`JSON_ENABLED`、`HISTORY_ENABLED` 獨立生效。已知不支援的組合會先拒絕，通過檢查後即使取文失敗或模型逾時仍可能計入一次提問。
@@ -57,7 +59,7 @@
 - `GUILDS_JSON` 集中設定所有伺服器、成員／角色權限與 single、allowlist、all、denylist 模式。既有部署可用 `botmenagerie migrate-guilds --apply` 安全遷移。詳見 [頻道政策](docs/CHANNEL-POLICIES.md)。
 - 錯誤頻道直接提及時，以本地固定文字指引授權且實際可檢視／傳訊的指定頻道。每個使用者、來源頻道與伺服器各自計算 CD，不使用 AI 或扣本機提問額度。錯誤頻道的 slash 指令提示為私人訊息，獨立於公開提示 CD。
 - 指定頻道支援直接提及及同頻道回覆 Bot；未提及時須以文字回覆可核實的本 Bot 訊息，只附檔不會啟動。另需 `MESSAGE_CONTENT_INTENT=true`（同時在 Discord Developer Portal 啟用）和 `REPLY_TO_BOT_ENABLED=true`。
-- `REPLY_CONTEXT_ENABLED=true`（預設）：回覆同頻道訊息並提及 Bot 時，僅讀取明確引用的可見文字；上限 2,000 字元且 JSON 資料塊最多 2,400 字元。引用文字可能送往 AI，不下載引用附件，不直接保存引用原文。無法取得時提示貼上原文，不呼叫 AI。
+- `REPLY_CONTEXT_ENABLED=true`（預設）：回覆同頻道訊息並提及 Bot 時，僅讀取明確引用的可見文字；上限 2,000 字元且 JSON 資料塊最多 2,400 字元。引用文字可能送往 AI，不下載引用附件。只要帶入原文，整輪就不讀取或更新一般聊天記憶。無法取得原文時，Bot 會在本機提示貼上文字，不呼叫 AI。例外是回覆已核實的本 Bot 訊息，但沒有可引文字時，仍可按本次新問題處理。此時若只送出一般提問，可按設定沿用聊天記憶。
 - `THREADS_ENABLED=true`（預設）允許指定頻道下可驗證授權的活躍討論串；實際討論串 ID 各自保存記憶、reset 與提醒 CD。需 Bot 及使用者具備 View Channel、Send Messages in Threads，Bot 另需 Read Message History。私人串需要可驗證的成員資格或管理討論串權限；缺少快取證據時拒絕。程式不主動加入或解封討論串。
 - 長回覆依 UTF-16 安全分段；無法保留完整格式時附原始文字檔。普通文字達輸出上限時保留已取得的內容並提示可追問；不完整 JSON 不作成功檔案交付。
 - `PROVIDER=onemin` 且 `ONEMIN_INTERACTIVE_ENABLED=true` 時可選擇原生串流文字、基本算術、設定時區的時間工具，以及模型主動要求的一次搜尋升級。僅對相容模型啟用；額外 API 呼叫可能另計費，沒有自動重試。既有 Unified 媒體／搜尋路徑不因工具設定改寫。

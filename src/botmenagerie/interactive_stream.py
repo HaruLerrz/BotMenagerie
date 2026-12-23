@@ -5,7 +5,7 @@ import json
 import re
 
 from .local_tools import parse_args
-from .providers import ProviderError
+from .providers import ProviderError, no_tool_calls
 from .request_safety import check_access
 
 MAX_TOTAL = 16_000_000
@@ -35,7 +35,7 @@ def _event(raw):
         event = json.loads(raw, object_pairs_hook=_unique, parse_constant=_nonfinite)
     except (ValueError, RecursionError):
         raise ProviderError('Malformed interactive stream') from None
-    _require(isinstance(event, dict) and event.get('error') is None)
+    _require(no_tool_calls(event) and event.get('error') is None)
     _require(event.get('usage') is None or isinstance(event['usage'], dict))
     return event
 

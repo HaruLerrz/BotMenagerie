@@ -249,7 +249,9 @@ async def test_discord_event_and_slash_routes_no_ai_cost(config,monkeypatch):
         target=Message(uid=999,bot=True)
         ref=NS(channel_id=202,message_id=1,resolved=target)
         reply=Message(mentioned=False,content='followup',ref=ref); await client.on_message(reply)
-        assert p.calls[-1][2].startswith('followup\n') and p.calls[-1][1][0].content=='hello'
+        data=json.loads(p.calls[-1][2])
+        assert data['question']=='followup' and json.loads(data['untrusted_discord_quote'])['text']==target.content
+        assert not p.calls[-1][1] and [m.content for m in r.history.get((101,202,303,False))]==['hello','answer']
         unrelated=Message(mentioned=False,content='no',ref=NS(channel_id=901,message_id=1,resolved=target)); await client.on_message(unrelated)
         unrelated.reply.assert_not_awaited()
         help_i=NS(guild=normal.guild,guild_id=101,channel_id=202,user=normal.author,response=NS(send_message=AsyncMock()))

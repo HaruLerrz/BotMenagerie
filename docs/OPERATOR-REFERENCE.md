@@ -101,8 +101,8 @@ All editors share field definitions and validation. Blank defaults can be condit
 
 | 欄位 / Key | 缺省 / Default | 用途 / Purpose | 直接讀取 / Direct reads |
 | --- | --- | --- | --- |
-| `ATTACHMENT_MAX_COUNT` | `2` | 附件數上限；協定最多 2 件。<br>Attachment-count limit; protocol ceiling is 2. | `attachment_max_count`<br>discord_bot.py, discord_guide.py, providers.py, runtime.py |
-| `ATTACHMENT_MAX_BYTES` | `8388608` | 單件附件位元組上限；協定最多 8 MiB。<br>Per-attachment byte limit; protocol ceiling is 8 MiB. | `attachment_max_bytes`<br>discord_bot.py, discord_guide.py, providers.py, runtime.py |
+| `ATTACHMENT_MAX_COUNT` | `2` | 附件數上限；協定最多 2 件。<br>Attachment-count limit; protocol ceiling is 2. | `attachment_max_count`<br>discord_bot.py, discord_guide.py, onemin.py, providers.py, runtime.py |
+| `ATTACHMENT_MAX_BYTES` | `8388608` | 單件附件位元組上限；協定最多 8 MiB。<br>Per-attachment byte limit; protocol ceiling is 8 MiB. | `attachment_max_bytes`<br>discord_bot.py, discord_guide.py, onemin.py, providers.py, runtime.py |
 | `ATTACHMENT_MAX_TEXT_CHARS` | `35000` | 附件解析文字字元上限。<br>Parsed attachment-text character limit. | `attachment_max_text_chars`<br>runtime.py |
 | `ATTACHMENT_READ_TIMEOUT_SECONDS` | `30` | 附件讀取逾時秒數。<br>Attachment-read timeout in seconds. | `attachment_read_timeout_seconds`<br>discord_bot.py |
 | `ATTACHMENT_PARSE_CONCURRENT` | `1` | 同時解析附件的工作數上限。<br>Maximum concurrent attachment parsers. | `attachment_parse_concurrent`<br>runtime.py |
@@ -127,9 +127,9 @@ All editors share field definitions and validation. Blank defaults can be condit
 | `SEARCH_ENABLED` | `true` | 允許使用搜尋能力；仍受服務商與模型支援限制。<br>Allow search, subject to provider and model support. | `search_enabled`<br>onemin.py, runtime.py |
 | `URL_READ_ENABLED` | `false` | 預設關閉。開啟後可明示讀公開 HTTPS 網頁。支援的 1min.AI 端點、模型和工具設定也允許提及或回覆時由模型自選。摘錄可能外送。<br>Off by default. Allows explicit public HTTPS reads and model selection on mentions or replies with an eligible 1min.AI endpoint, model and tools. Extracts may go to the model. | `url_read_enabled`<br>onemin.py, runtime.py |
 | `URL_READ_MAX_LINKS` | `8` | 每次可讀取 1 至 8 個網址，預設 8 個。與網路搜尋分開設定。<br>Read 1 to 8 links per request (default 8). Independent of web search. | `url_read_max_links`<br>onemin.py, runtime.py |
-| `ATTACHMENTS_ENABLED` | `true` | 允許處理附件；仍受服務商與格式支援限制。<br>Allow attachments, subject to provider and format support. | `attachments_enabled`<br>discord_bot.py, providers.py, runtime.py |
+| `ATTACHMENTS_ENABLED` | `true` | 允許處理附件；仍受服務商與格式支援限制。<br>Allow attachments, subject to provider and format support. | `attachments_enabled`<br>discord_bot.py, onemin.py, providers.py, runtime.py |
 | `YOUTUBE_ENABLED` | `true` | 允許處理 YouTube；仍受服務商支援限制。<br>Allow YouTube processing, subject to provider support. | `youtube_enabled`<br>runtime.py |
-| `JSON_ENABLED` | `true` | 允許經驗證的 JSON 輸出。<br>Allow validated JSON output. | `json_enabled`<br>runtime.py |
+| `JSON_ENABLED` | `true` | 允許經驗證的 JSON 輸出。<br>Allow validated JSON output. | `json_enabled`<br>onemin.py, runtime.py |
 | `HISTORY_ENABLED` | `true` | 依人、頻道或串及公開範圍分開，期限到或重啟後清空，與供應商留存無關。<br>Separate by user, channel or thread and visibility. Expires or clears on restart, independent of provider retention. | `history_enabled`<br>discord_guide.py, runtime.py |
 | `NATIVE_MEDIA_TYPES` | 空 / Blank | 逐模型啟用已驗證的 MIME 類型；留空＝僅文字。<br>Enable only verified per-model MIME types; empty = text only. | `native_media_types`<br>providers.py |
 | `NATIVE_MEDIA_MAX_TOTAL_BYTES` | `8388608` | 原生媒體每次請求的原始總位元組：1～12582912；預設 8 MiB。<br>Native-media raw bytes per request: 1..12582912; default 8 MiB. | `native_media_max_total_bytes`<br>providers.py |

@@ -68,8 +68,8 @@ async def test_csv_escapes_do_not_consume_the_only_slot(config_factory):
 async def test_unified_exact_serialized_limit(config_factory, as_json):
     changes = dict(text='{"ok":true}', cooldown_seconds=60)
     options = dict(question='read', web='on', json_output=as_json)
-    # Measure the prompt actually sent; one additional double quote in the
-    # same-size attachment adds exactly one character to the JSON encoding.
+    # Measure both JSON layers. Each quote replaces one plain character with
+    # four encoded characters. Vary the question by at most two to hit the limit.
     probe, sent = service(config_factory, **changes)
     try:
         await probe.ask(**USER, **options, files=files(PLAIN))
@@ -78,12 +78,14 @@ async def test_unified_exact_serialized_limit(config_factory, as_json):
     finally:
         await probe.close()
 
-    def pair(n):
-        return (InputFile('1.csv', b'"' * n + PLAIN[n:]), InputFile('2.csv', PLAIN))
+    def request(growth):
+        n, tail = divmod(growth, 3)
+        pair = (InputFile('1.csv', b'"' * n + PLAIN[n:]), InputFile('2.csv', PLAIN))
+        return options | dict(question='read' + 'x' * tail, files=pair)
 
     below, sent = service(config_factory, **changes)
     try:
-        await below.ask(**USER, **options, files=pair(gap - 1))
+        await below.ask(**USER, **request(gap - 1))
         check_counts(below, sent, 1, 1)
         assert len(sent[0][1]['promptObject']['prompt']) == 99_999
     finally:
@@ -91,8 +93,8 @@ async def test_unified_exact_serialized_limit(config_factory, as_json):
 
     rt, calls = service(config_factory, **changes)
     try:
-        await expect_local_refusal(rt, calls, **options, files=pair(gap + 1))
-        await rt.ask(**USER, **options, files=pair(gap))
+        await expect_local_refusal(rt, calls, **request(gap + 1))
+        await rt.ask(**USER, **request(gap))
         check_counts(rt, calls, 1, 1)
         assert len(calls[0][1]['promptObject']['prompt']) == 100_000
     finally:
@@ -119,22 +121,20 @@ async def test_discord_receives_actionable_reason(config_factory, locale, action
         await client.close()
 
 
-async def test_check_follows_history_trim_and_precedes_upload(config_factory):
-    # With room in the context, the encoded history puts the prompt over
-    # 100,000. With a smaller context, the oldest *pair* must be removed first.
+async def test_media_ignores_history_and_preflights_before_upload(config_factory):
+    # Neither a large nor a small context permits a single old history pair.
+    # An oversized escaped file is still rejected before uploading its companion.
     for limit in (90000, 40000):
         rt, calls = service(config_factory, context_max_chars=limit, combined_max_chars=39000)
         try:
             rt.history.add(KEY, 'older' + '"' * 30000, 'response')
-            batch = (PIC, InputFile('a.csv', CSV))
-            if limit == 90000:
-                await expect_local_refusal(rt, calls, files=batch)
-                assert len(rt.history.get(KEY)) == 2
-            else:
-                await rt.ask(**USER, question='read', files=batch)
-                check_counts(rt, calls, 1, 2)
-                assert [r for r, _ in calls] == ['assets', 'chat-with-ai']
-                assert 'older' not in calls[1][1]['promptObject']['prompt']
+            before = rt.history.get(KEY)
+            await expect_local_refusal(rt, calls, files=(PIC, InputFile('a.csv', CSV)))
+            await rt.ask(**USER, question='read', files=(PIC, InputFile('a.csv', PLAIN)))
+            check_counts(rt, calls, 1, 2)
+            assert [r for r, _ in calls] == ['assets', 'chat-with-ai']
+            assert 'older' not in calls[1][1]['promptObject']['prompt']
+            assert rt.history.get(KEY) == before
         finally:
             await rt.close()
 
@@ -188,10 +188,12 @@ async def test_dispatched_requests_still_count(config_factory, monkeypatch, kind
 
 
 async def test_late_search_escalation_is_already_a_model_call(config_factory):
-    rt, calls = service(config_factory, stream=[sse([call('web_search')])])
+    # Ordinary chat can still escalate. Use a synthetic question ceiling to
+    # exceed the 100k Unified envelope while staying within the 200k stream.
+    rt, calls = service(config_factory, stream=[sse([call('web_search')])], question_max_chars=20_000)
     try:
         with pytest.raises(ProviderError, match='Unified request exceeds input limit'):
-            await rt.ask(**USER, question='read', files=files(CSV))
+            await rt.ask(**USER, question='read' + '\x01' * 17_000)
         check_counts(rt, calls, 1, 1)
         assert calls[0][0] == 'completions' and not rt.history.items
     finally:
@@ -253,8 +255,8 @@ async def test_context_includes_final_instructions(config_factory, web, as_json)
             rt.history.add(KEY, 'p' * (95 + delta), 'prior')
             await rt.ask(**USER, **options)
             check_counts(rt, calls, 1, 1)
-            assert sent_context(calls[0]) == (89_900 if delta else 90_000)
-            assert ('prior' in str(calls[0])) == (not delta)
+            assert sent_context(calls[0]) == 89_900 and 'prior' not in str(calls[0])
+            assert [m.content for m in rt.history.get(KEY)] == ['p' * (95 + delta), 'prior']
         finally:
             await rt.close()
 
@@ -263,29 +265,30 @@ async def test_context_includes_final_instructions(config_factory, web, as_json)
 async def test_interactive_envelope(config_factory, tools):
     options = dict(question='read', web='auto' if tools else 'off', json_output=True)
 
-    def create():
-        return service(config_factory, stream=[answer('{"ok":true}')], local_tools_enabled=tools)
+    def create(growth=0):
+        # Exercise the encoded envelope on ordinary chat, where tools are still
+        # available. Each control character adds five and each quote one.
+        controls, quotes = divmod(growth, 5)
+        system = '\x01' * controls + '"' * quotes + 'P' * (35_000 - controls - quotes)
+        assert len(system) == 35_000
+        return service(config_factory, stream=[answer('{"ok":true}')], local_tools_enabled=tools,
+                       system_prompt=system)
 
     probe, sent = create()
     try:
-        await probe.ask(**USER, **options, files=files(PLAIN))
+        await probe.ask(**USER, **options)
         gap = 200_000 - len(json.dumps(sent[0][1], ensure_ascii=False))
-        assert 0 < gap < len(PLAIN) * 4
+        assert 0 < gap < 35_000 * 5
     finally:
         await probe.close()
 
-    def pair(n):
-        # Equal raw length. A control character expands by five, a quote by one.
-        controls, quotes = divmod(n, 5)
-        data = b'\x01' * controls + b'"' * quotes + PLAIN[controls + quotes:]
-        return InputFile('1.csv', data), InputFile('2.csv', PLAIN)
-
-    for delta in (-1, 0):
-        rt, calls = create()
+    for delta in (-1, 0, 1):
+        rt, calls = create(gap + delta)
         try:
-            if delta == 0:
-                await expect_local_refusal(rt, calls, **options, files=pair(gap + 1))
-            await rt.ask(**USER, **options, files=pair(gap + delta))
+            if delta > 0:
+                await expect_local_refusal(rt, calls, **options)
+                continue
+            await rt.ask(**USER, **options)
             check_counts(rt, calls, 1, 1)
             route, payload = calls[0]
             assert route == 'completions'
@@ -346,7 +349,7 @@ async def test_selection_limits(config_factory, monkeypatch, field):
 
 @pytest.mark.parametrize('followup', ['search', 'tool', 'repair'])
 async def test_late_context_is_checked_without_refunding_the_first_call(config_factory, followup):
-    options = dict(question='ask', web='auto', files=files(PLAIN), json_output=followup == 'repair')
+    options = dict(question='ask', web='auto', json_output=followup == 'repair')
 
     def create(size):
         if followup == 'search':
@@ -355,13 +358,14 @@ async def test_late_context_is_checked_without_refunding_the_first_call(config_f
             stream = [sse([call('calculator', '{"expression":"3+4"}')]), answer()]
         else:
             stream = [answer('x' * 500), answer('{"ok":true}')]
-        return service(config_factory, stream=stream, local_tools_enabled=True, system_prompt='P' * size)
+        return service(config_factory, stream=stream, local_tools_enabled=True, system_prompt='P' * size,
+                       combined_max_chars=5_000, context_max_chars=5_000)
 
     probe, sent = create(128)
     try:
         await probe.ask(**USER, **options)
         assert sent_context(sent[1]) > sent_context(sent[0])
-        size = 128 + 90_000 - sent_context(sent[1])
+        size = 128 + 5_000 - sent_context(sent[1])
     finally:
         await probe.close()
     for delta in (-1, 0, 1):
@@ -375,7 +379,7 @@ async def test_late_context_is_checked_without_refunding_the_first_call(config_f
             else:
                 await rt.ask(**USER, **options)
                 check_counts(rt, calls, 1, 2)
-                assert sent_context(calls[1]) == 90_000 + delta
+                assert sent_context(calls[1]) == 5_000 + delta
         finally:
             await rt.close()
 
@@ -386,7 +390,7 @@ async def test_late_context_is_checked_without_refunding_the_first_call(config_f
             await rt.ask(**USER, **options)
             check_counts(rt, calls, 1, 2)
             assert 'prior' in str(calls[0]) and 'prior' not in str(calls[1])
-            assert sent_context(calls[1]) == 89_900
+            assert sent_context(calls[1]) == 4_900
         finally:
             await rt.close()
 
@@ -436,7 +440,8 @@ async def test_explicit_read_boundaries(config_factory, monkeypatch, field, delt
             local_text='', auto_tool=False, json_output=False, read_links=True)
         masked = runtime.link_candidates(question, '', 1)[2]
         pages = results if stage == 'body' else ()
-        prompt = masked + '\n\nExplicitly requested webpage extracts:\n' + runtime.link_report(pages)[0]
+        prompt = json.dumps({'question': masked, 'untrusted_page_report': runtime.link_report(pages)[0]},
+                            ensure_ascii=False)
         facts = runtime.retrieval_facts(pages, (1,) if pages else ())
         instructions = runtime.LinkReading(facts, '').instructions(system)
         size = len(prompt) + (len(instructions) if field == 'context_max_chars' else 0)

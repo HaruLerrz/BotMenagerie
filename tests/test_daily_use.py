@@ -68,6 +68,8 @@ async def test_bilingual_status_uses_executable_routes_and_never_generates(confi
                 assert ('預設' if zh else 'default') in body
                 assert ('受管理' if zh else 'managed role') in body
                 assert ('重新附' if zh else 'reattach') in body
+                assert ('不帶入舊對話' if zh else 'skip history') in body
+                assert ('實際搜尋' if zh else 'actual searches') in body and 'web=on' in body
                 assert ('重啟' if zh else 'restart') in body
                 assert ('604800' in body) is on
                 assert ('read_links=true' in body and 'auto/on/off' in body and 'json_output' in body)
