@@ -607,7 +607,7 @@ _STATUS_ZH = {
     'blocked_redirect': '重新導向至受限位置',
     'redirect_loop': '網址重新導向循環',
     'too_many_redirects': '重新導向次數過多',
-    'access_denied': '網站拒絕存取或需要授權',
+    'access_denied': '網站拒絕存取或無法確認正文可公開讀取',
     'rate_limited': '網站已限制讀取頻率，請稍後再試',
     'requires_js': '頁面需要 JavaScript，無法讀取靜態正文',
     'http_error': '網站回傳錯誤狀態',

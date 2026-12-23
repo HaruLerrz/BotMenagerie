@@ -21,7 +21,7 @@ async def test_visible_article(phrase):
     ("<p>Subscribe to continue reading</p>", "access_denied"),
     ('<div class="paywall"></div>', "access_denied"),
     (script({"@type":"NewsArticle","isAccessibleForFree":False}), "access_denied"),
-    ("<p>Enable JavaScript to read</p>", "requires_js"),
+    ("<p>Enable JavaScript to read</p>", "access_denied"),
 ])
 async def test_gate_wins(gate, status):
     data = script({"@type":"Article","url":PAGE,"articleBody":BODY})

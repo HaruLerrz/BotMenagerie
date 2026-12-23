@@ -26,8 +26,9 @@ python -m botmenagerie.setup_wizard set --key URL_READ_MAX_LINKS --stdin-value
 
 每個編號沿用提問時的順序。成功時先看文字來源和是否因字數截斷，再看模型的回答。**未截斷也可能缺段落**，例如頁面有分頁或只有部分文字可見。網站列出的簡介、標題或分享頁都不能證明已取得正文。
 
-- 讀取器先檢查 HTTP 授權、密碼欄位、受限容器及轉址後當頁的非免費宣告。若頁面有獨立的登入或訂閱提示，即使另有長文或 JSON-LD，也只回報 `access_denied`。獨立的腳本要求（含 `noscript` 提示）會回報 `requires_js`。這兩種結果都不會附上正文。非免費宣告也會核對當頁 JSON-LD 的主實體與組成部分，僅在既有資料內解析同頁識別碼，無須再取頁。若有其他文字型的 `noscript` 後備內容，讀取器只接受可見的靜態正文。
-- 公開文章裡的引文、程式碼和教學例句會保留，例如「不需要登入」及「無須啟用 JavaScript」。讀取器依頁面結構和完整提示判別，無法辨識所有自訂介面。若一句提示單獨成段而沒有引文標記，可能會被當成存取限制。
+- 讀取器先檢查 HTTP 授權、密碼欄位、受限容器，以及轉址後當頁的非免費宣告。它也核對同頁 JSON-LD 的主實體和組成部分。像 `_:part` 這樣的空白節點識別碼只用來連結文件內的宣告，不能單獨證明文章公開，也不會觸發網路查詢。若網站拒絕存取，或獨立提示、遮擋元件和正文的關係不明，會回報 `access_denied`，不提供正文。此狀態也包括無法確認是否公開的頁面，不能據此認定需要付費。
+- 讀取器依網頁結構判斷，不從用詞猜測權限。一般頁首帳戶按鈕不會擋住獨立文章。引文、程式碼、翻譯表及「不需要登入」等教學例句可照常保留。只有標題和未聲明公開的結構化文章時，或不同區塊對正文歸屬有衝突時，可能會保守停讀。
+- 若頁面有文字型 `noscript` 後備內容，讀取器只採用可確認的可見靜態文章。缺少這類正文時回報 `requires_js`，不提供摘錄。一般警示或段落無法單獨證明頁面需要執行腳本。
 - 本機優先採用頁面中可辨識的 JSON-LD 文章正文，再找文章區、主要內容區或一般可見文字。需要登入、訂閱或執行 JavaScript 才能取得的內容不會另行抓取。
 - 每個回應最多 1 MiB（1,048,576 位元組），每頁摘錄含標題最多 1,800 字元。8 頁合計上限為 14,400 字元，另計問題、狀態和格式。每批最多同時讀取 2 頁，排隊和重新導向共用 12 秒。
 - 本機取得的摘錄可能送給模型供應商。讀取結果與供應商的搜尋能力分開，無法取得正文時請以逐項狀態為準。
@@ -68,7 +69,7 @@ Only the built-in `onemin` endpoint with `qwen3.7-flash`, interactive mode enabl
 | --- | --- |
 | `html`, `text` | The local reader reports the source and length clipping for each excerpt. Even an unclipped excerpt can be incomplete. |
 | `canva_page_only`, `metadata_only`, `requires_js`, `empty` | No verified document body. A Canva share page cannot establish which slides are available. Export to PDF and use a supported attachment instead. |
-| `blocked`, `blocked_redirect`, `access_denied` | A destination was restricted or access was refused. Do not supply credentials. |
+| `blocked`, `blocked_redirect`, `access_denied` | The destination was restricted, access was refused or public access could not be confirmed. Do not supply credentials. |
 | `redirect_loop`, `too_many_redirects` | Try the final public page directly. |
 | `rate_limited`, `http_error`, `unavailable` | Rate limit, upstream error or unsuccessful connection. Retry later if appropriate. |
 | `unsupported_content`, `unsupported_response`, `invalid_response`, `too_large` | Unsupported type, encoding, response or size. Use an authorized attachment if supported. |
@@ -77,8 +78,9 @@ Only the built-in `onemin` endpoint with `qwen3.7-flash`, interactive mode enabl
 
 - Public DNS names and HTTPS port 443 only. The connector checks all returned DNS answers and the connected TLS peer before sending the HTTP request. Each redirect is checked again. IP literals, mixed private/public answers, embedded credentials, recognized login paths and credential parameters are rejected. No environment proxies, stored cookies, JavaScript, linked subresources or automatic crawling.
 - Each response is limited to 1 MiB (1,048,576 bytes) of uncompressed HTML, XHTML or plain text. A batch allows two simultaneous reads and 12 seconds including queueing and up to four redirects per link. Shorter per-hop timeouts still apply.
-- The reader checks HTTP access, password fields, restricted containers and declarations about the final page after redirects. A standalone login or subscription prompt takes precedence over visible text and JSON-LD. It returns `access_denied`. A standalone script requirement, including a `noscript` notice, returns `requires_js`. Neither result includes an excerpt. Access checks follow main entities and parts within the same JSON-LD document without fetching identifiers. With other textual `noscript` fallbacks, only visible static text is eligible.
-- Quotes, code and examples in public prose remain readable, including “No login is required.” The reader relies on markup and complete prompts. It can miss custom interfaces or decline a page when an unmarked example occupies a whole block.
+- The reader checks HTTP access, password fields, restricted containers and the final page’s declarations after redirects. It checks main entities and parts within the existing JSON-LD without fetching identifiers. A blank node ID such as `_:part` links declarations in the document. It cannot establish public access by itself. An explicit restriction or an unresolved conflict between a notice, an overlay and the body returns `access_denied` with no excerpt. This status alone does not establish that a site charges for access.
+- The reader uses page structure to decide access. An account button in a site header does not block an independent public article. Quotes, code, translation tables and examples such as “No login is required” remain readable. A title paired only with structured text whose public access is unconfirmed, or conflicting claims to the article body, can stop a read.
+- A textual `noscript` fallback limits extraction to a visible static article. Without one, the reader returns `requires_js` and no excerpt. An alert or paragraph alone cannot prove that a script is required.
 - The reader looks for a matching JSON-LD `articleBody`, then an article, a main section or visible page text. A description alone never qualifies. It sends up to 1,800 characters per excerpt including any title (14,400 for eight pages) plus framing. Input and context limits still apply. Only the application supplies retrieval status to the system message. Model search is separate.
 - The first model turn receives a fixed policy, the masked current question and numbered labels containing source type and hostname or `restricted`. It receives no history, quoted body, operator persona or raw target. The adapter accepts just one `read_public_links` call with unique, in-range integers. Duplicate keys, a second declaration, invalid fragments or a missing finish or `[DONE]` stop the read. The answer request exposes no tools. The explicit path skips selection entirely.
 - Permission, concurrency, cooldown and attempt limits still apply. Extracts are marked as untrusted data. The reader does not act on text in pages or model responses. This turn is excluded from local conversation history. The destination still sees a request and the model provider can receive readable extracts. Masking recognizes common credentials but cannot detect all secrets. Never submit sensitive URLs, signed share links or confidential content.

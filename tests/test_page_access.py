@@ -43,7 +43,7 @@ async def test_literal_in_article_and_same_control_outside(tag, label):
     result = await extract(page)
     assert result.status == 'html' and label in result.text and BODY in result.text
     gated = await extract(page + f'<p>{label}</p>')
-    assert gated.status == ('requires_js' if label == 'Enable JavaScript' else 'access_denied')
+    assert gated.status == 'access_denied'
     assert not gated.text
 
 
@@ -52,11 +52,16 @@ async def test_title_and_structured_prose_are_not_controls(label):
     headline = f'How to translate “{label}”'
     body = f'{label} is the phrase used in this lesson. {BODY}'
     node = script({'@type': 'NewsArticle', 'url': PAGE, 'articleBody': body})
-    result = await extract(f'<title>{headline}</title>' + node)
-    assert result.source == 'json-ld' and headline in result.text and body in result.text
-    blocked = await extract(f'<title>{label}</title>' + node)
-    assert blocked.status == ('requires_js' if label == 'Enable JavaScript' else 'access_denied')
-    assert not blocked.text
+    # A title alone cannot distinguish a lesson from an interstitial.
+    published = script({'@type': 'NewsArticle', 'url': PAGE, 'articleBody': body,
+                        'isAccessibleForFree': True})
+    for title in (headline, label):
+        prefix = f'<title>{title}</title>'
+        blocked = await extract(prefix + node)
+        assert blocked.status == 'access_denied' and not blocked.text and not blocked.source
+        assert not links.link_report((blocked,))[1]
+        result = await extract(prefix + published)
+        assert result.source == 'json-ld' and title in result.text and body in result.text
 
 
 @pytest.mark.parametrize('gate', [
@@ -96,15 +101,16 @@ async def test_independent_control_beats_visible_and_structured_text(gate, after
     assert not readable and PRIVATE not in report and BODY not in report
 
 
-@pytest.mark.parametrize('gate', [
-    '<noscript><p>JavaScript is <b>required</b></p></noscript>',
-    '<section>Enable <span>Java</span>Script to read</section>',
-    '<div role="alert">請啟用 JavaScript</div>',
+@pytest.mark.parametrize('gate, alone, alongside', [
+    ('<noscript><p>JavaScript is <b>required</b></p></noscript>', 'requires_js', 'requires_js'),
+    ('<section>Enable <span>Java</span>Script to read</section>', 'metadata_only', 'access_denied'),
+    ('<div role="alert">請啟用 JavaScript</div>', 'access_denied', 'access_denied'),
 ])
-async def test_script_barrier_and_static_fallback(gate):
+async def test_script_barrier_and_static_fallback(gate, alone, alongside):
     for doc in (gate, gate + SCHEMA, SECRET + gate, SCHEMA + SECRET + gate):
         result = await extract(doc)
-        assert result.status == 'requires_js' and not result.text
+        assert result.status == (alone if doc == gate else alongside) and not result.text
+        assert not links.link_report((result,))[1]
     fallback = await extract('<noscript>Supplemental text.</noscript>' + VISIBLE)
     assert fallback.status == 'html' and OPEN in fallback.text and 'Supplemental text' not in fallback.text
 
@@ -135,10 +141,14 @@ async def test_navigation_and_other_documents_are_out_of_scope(other):
 async def test_unclosed_primary_alone_is_not_a_gate(container):
     node = script({'@type': 'Article', 'url': PAGE, 'articleBody': BODY})
     page = f'<body>{node}<{container}>'
-    public = await extract(page + 'This is a public lesson. ' + BODY + '</body>')
-    assert public.source == 'json-ld' and BODY in public.text
-    gated = await extract(page + '請先登入' + BODY + '</body>')
-    assert gated.status == 'access_denied' and not gated.text
+    for prefix in ('This is a public lesson. ', '請先登入'):
+        blocked = await extract(page + prefix + BODY + '</body>')
+        assert blocked.status == 'access_denied' and not blocked.text and not blocked.source
+        assert not links.link_report((blocked,))[1]
+        closed = await extract(page + f'<article><p>{prefix}{BODY}</p></article></{container.split()[0]}></body>')
+        assert closed.source == 'json-ld' and BODY in closed.text
+        visible = await extract(f'<{container}><p>{prefix}{BODY}</p>')
+        assert visible.status == 'html' and BODY in visible.text and prefix in visible.text
 
 
 @pytest.mark.parametrize('kind, expected', [('403', 'access_denied'), ('current', 'access_denied'),

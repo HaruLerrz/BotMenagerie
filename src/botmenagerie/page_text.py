@@ -39,8 +39,8 @@ _BODY_FIELDS = {'article-body', 'article-content', 'entry-body', 'entry-content'
                 'post-content', 'post-body', 'story-body', 'story-content', 'main-content'}
 _WIDGET_ROLES = {'navigation', 'complementary', 'contentinfo', 'banner', 'menu', 'menubar'}
 
-# A control occupies its own HTML block. Do not look for action words in
-# sentences, extracted excerpts, or a structured article's prose.
+# Only component identifiers and schema properties carry access declarations.
+# Rendered prose, including the spelling of a button or title, never does.
 _ACCESS_LABELS = {'pay-wall', 'login-required', 'requires-login', 'members-only',
                   'subscriber-only', 'subscribers-only', 'subscription-required', 'login-wall'}
 _SCHEMA_PREFIXES = ('', 'https://schema.org/', 'http://schema.org/', 'schema:')
@@ -48,165 +48,313 @@ _AVAILABILITY = {prefix + 'isaccessibleforfree' for prefix in _SCHEMA_PREFIXES}
 _EXAMPLES = {'q', 'blockquote', 'cite', 'pre', 'code', 'samp', 'kbd', 'textarea'}
 _INLINE_STYLE = {'span', 'strong', 'b', 'em', 'i', 'u', 'small', 'mark', 's', 'sub', 'sup',
                  'q', 'cite', 'code', 'samp', 'kbd'}
-_INLINE = _INLINE_STYLE | {'a', 'abbr', 'label', 'time', 'bdi', 'bdo', 'wbr'}
 _SIDE = {'aside', 'nav', 'footer', 'menu', 'template', 'svg', 'canvas', 'iframe',
          'object', 'style', 'script'}
-
-
-def _control_label(value, *, link, unfinished):
-    """Classify one control after joining its inline formatting."""
-    label = ''.join(value.casefold().split()).rstrip('.!。！')
-    en = label.removeprefix('please')
-    zh = label.removeprefix('請先').removeprefix('請')
-    if not link and (en in ('login', 'signin') or zh in ('登入', '登錄')):
-        return 'access_denied'
-    access = ('subscribersonly', 'subscriberonly', 'membersonly', 'memberonly',
-              '需要登入', '會員限定', '付費會員限定', '訂戶限定', '請先登入', '請先登錄')
-    if label in access:
-        return 'access_denied'
-    action, _, purpose = en.partition('to')
-    if purpose in ('read', 'continue', 'continuereading', 'unlock'):
-        if action in ('login', 'signin', 'signup', 'subscribe'):
-            return 'access_denied'
-        if action == 'enablejavascript':
-            return 'requires_js'
-    if zh.startswith(('登入', '訂閱')):
-        rest = zh[2:]
-        for joiner in ('後', '以', '才能', '才可', '即可'):
-            if rest.startswith(joiner) and rest[len(joiner):] in ('繼續', '閱讀', '查看', '繼續閱讀'):
-                return 'access_denied'
-    if en in ('enablejavascript', 'javascriptisrequired', 'javascriptrequired', 'javascriptisdisabled',
-              'javascriptdisabled', 'requiresjavascript', 'requirejavascript'):
-        return 'requires_js'
-    for command in ('啟用javascript', '開啟javascript'):
-        if zh.startswith(command) and zh[len(command):] in ('', '以繼續', '以閱讀'):
-            return 'requires_js'
-    # An implicitly closed primary can leave an access declaration joined
-    # to unstructured text. This conflict only affects a competing schema.
-    if unfinished and label.startswith(access):
-        return 'conflict'
-    return ''
 
 
 class _Continued(str):
     """A text node immediately following inline formatting in the same paragraph."""
 
 
+@dataclass
+class _Listing:
+    """A linked summary and a normal row can coexist in a list of directions."""
+    competing: bool = False
+    ordinary: bool = False
+
+
+@dataclass
+class _Row:
+    visible: bool = False
+    link: bool = False
+    body: bool = False
+
+
+@dataclass
+class _Owner:
+    """Ownership of visible prose is independent of excerpt length or order of selection."""
+    story: bool
+    parent: _Owner | None
+    text: bool = False
+    paragraph: bool = False
+    child_story: bool = False
+    unclosed: bool = False
+    summary: bool = False
+    fields: set[str] = field(default_factory=set)
+    common_marker: set[str] | None = None
+    trailing: _Listing | None = None
+
+    def observe(self, paragraph):
+        self.text = True
+        self.paragraph |= paragraph
+        # Resumed prose belongs to this owner. A list inside the prose cannot
+        # replace it or claim to be the rest of the article.
+        self.trailing = None
+
+    def unresolved(self, structured, published):
+        # Paragraphs attached to the outer layout cannot be assumed to belong
+        # to the separate story nested in it.
+        if not self.story and self.paragraph and self.child_story:
+            return True
+        # A linked collection that claims the tail of a body, without an
+        # independently identified story or local rows, is a competing source.
+        if (self.text and self.trailing and self.trailing.competing
+                and not self.trailing.ordinary and not self.child_story):
+            return True
+        # A paragraph and a separate container both claiming to be the whole
+        # body via styling alone lack a shared semantic body declaration.
+        if self.fields == {'paragraph', 'region'} and not self.common_marker:
+            return True
+        if not structured:
+            return False
+        if self.unclosed:
+            return True
+        # A layout paragraph has no demonstrated connection to a separate
+        # structured article. It can be an interstitial instead of prose.
+        if not self.story and self.paragraph and not self.fields:
+            return True
+        # A summary and a separate body may just be a preview. An explicit
+        # same-page public declaration resolves this uncertainty only.
+        if self.summary and self.fields and not published:
+            return True
+        # In a generic main, independent body regions don't identify the
+        # article whose full text the schema offers.
+        return not self.story and {'region', 'articleBody'} <= self.fields
+
+
+@dataclass
+class _Paragraph:
+    """Only prose on both sides can establish an inline non-modal example."""
+    text: bool = False
+    pending: bool = False
+
+
+@dataclass
+class _Scope:
+    block: str = 'document'
+    owner: _Owner | None = None
+    availability: list | None = None
+    excluded: bool = False
+    same_page: bool = False
+    hidden: bool = False
+    example: bool = False
+    chrome: bool = False
+    fallback: bool = False
+    link: bool = False
+    paragraph: _Paragraph | None = None
+    in_alert: bool = False
+    form: bool = False
+    inert: bool = False
+    listing: _Listing | None = None
+    row: _Row | None = None
+    claimed: bool = False
+
+
 class _Access:
-    """Observe independent controls before the excerpt selector can discard them."""
+    """Observe the entire bounded DOM before choosing or clipping an excerpt."""
 
-    def __init__(self):
-        self.path = [('document', False, False, True, False)]
-        self.parts = []
-        self.denied = self.js = self.fallback = False
-        self.noscript = 0
-        self.join = False
-        self.conflict = self.outside_link = False
+    def __init__(self, url):
+        self.url = url
+        self.path = [_Scope()]
+        self.owners = []
+        self.denied = self.fallback = self.join = False
+        self.detached = self.loose = self.heading = self.account = False
+        self.unwrapped = self.static_paragraph = False
 
-    def start(self, tag, info, names, roles, primary, unrelated, hidden):
-        parent, ignored, quoted, _, link = self.path[-1]
-        if tag == 'input' and info.get('type', '').strip().lower() == 'password':
+    def _declaration(self, tag, info, names, props, primary):
+        if (names & _ACCESS_LABELS or any('paywall' in name.split('-') for name in names)
+                or (primary and names & {'login', 'sign-in'})):
             self.denied = True
-        props = info.get('itemprop', '').casefold().split()
-        # Restriction markers in a different item or a secondary region
-        # describe that region. Article headers can declare page access.
-        side = unrelated or tag in _SIDE
-        if not (ignored or side):
-            if tag == 'meta':
-                props += [info.get(key, '').strip().casefold() for key in ('name', 'property')]
-            if not _AVAILABILITY.isdisjoint(props):
-                keys = ('content', 'value') if tag in ('data', 'meter') else ('content',)
-                if any(info.get(key, '').strip().casefold() in ('0', 'false') for key in keys):
-                    self.denied = True
-            # CSS identifiers are component names, including BEM wrappers.
-            if (names & _ACCESS_LABELS or any('paywall' in name.split('-') for name in names)
-                    or (primary and names & {'login', 'sign-in'})):
+        if tag == 'meta':
+            props += [info.get(key, '').strip().casefold() for key in ('name', 'property')]
+        if not _AVAILABILITY.isdisjoint(props):
+            keys = ('content', 'value') if tag in ('data', 'meter') else ('content',)
+            values = [info[key].strip().casefold() for key in keys if key in info]
+            if values:
+                self.denied |= any(v not in ('true', '1') for v in values)
+            elif tag not in _VOID:
+                return []
+        return self.path[-1].availability
+
+    def _region(self, current, tag, info, roles, props, story, main, marked, markers):
+        parent = self.path[-1]
+        # Modal or independent overlays take precedence even in a site header.
+        modal = info.get('aria-modal', '').strip().lower() == 'true' or tag == 'dialog'
+        overlay = not {'dialog', 'alertdialog'}.isdisjoint(roles)
+        if modal or (not current.example and overlay):
+            self.denied = True
+        if 'alert' in roles and not current.example:
+            paragraph = parent.paragraph
+            if paragraph is None or not paragraph.text or not parent.owner:
                 self.denied = True
-        if tag in _VOID:
-            if tag == 'hr' and not ignored:
-                self.flush()
-            elif tag == 'br':
-                # A line break is whitespace within a label, not a new control.
-                self.join = False
-                if not (ignored or quoted):
-                    self.parts.append(' ')
+            else:
+                paragraph.pending = True
+                current.in_alert = True
+        if current.example:
             return
-        if tag == 'noscript':
-            self.noscript += 1
+        # Inert form text is never a body. Active controls and submission
+        # endpoints matter even when the form label itself says nothing.
+        if (tag == 'button' or 'button' in roles or (tag == 'form' and 'action' in info)
+                or (current.form and tag in ('input', 'select', 'textarea'))):
+            if current.chrome:
+                self.account = True
+            else:
+                self.denied = True
+        if current.chrome:
+            return
+
+        summary = not {'description', 'abstract'}.isdisjoint(props) or 'doc-abstract' in roles
+        if tag in ('ul', 'ol') or not {'list', 'feed'}.isdisjoint(roles):
+            current.listing = _Listing()
+            current.row = None
+        elif tag == 'li' or 'listitem' in roles or (current.listing and not current.row):
+            current.listing = current.listing or _Listing()
+            current.row = _Row()
+        if current.listing:
+            current.claimed = summary or marked or (current.row is parent.row and parent.claimed)
+            return
+
+        if story or main or (marked and parent.owner is None):
+            current.owner = _Owner(story, parent.owner)
+            self.owners.append(current.owner)
+        if current.owner:
+            current.owner.summary |= summary
+            # Nested fields refine a single region. A shared component
+            # identifier also ties sibling blocks to the same body.
+            nested = parent.claimed and current.owner is parent.owner
+            current.claimed = marked or nested
+            if marked and not nested:
+                shape = 'paragraph' if current.paragraph else 'region'
+                current.owner.fields.add('articleBody' if 'articlebody' in props else shape)
+                shared = current.owner.common_marker
+                current.owner.common_marker = markers if shared is None else shared & markers
+
+    def start(self, tag, info, names, roles, story, main, marked, unrelated, hidden):
+        parent = self.path[-1]
+        if tag == 'input' and info.get('type', '').strip().lower() == 'password':
+            if parent.inert:
+                # A closed login UI cannot vouch for an unseen body.
+                self.account = True
+            else:
+                self.denied = True
+        closed = tag == 'dialog' and 'open' not in info
+        header = tag == 'header' or 'banner' in roles
+        current = _Scope(
+            block=parent.block if tag in _INLINE_STYLE or tag in ('a', 'abbr', 'bdi', 'bdo') else tag,
+            owner=parent.owner, listing=parent.listing, row=parent.row,
+            excluded=parent.excluded or tag in _SIDE or (unrelated and not header),
+            hidden=bool(parent.hidden or hidden or closed),
+            inert=parent.inert or tag == 'template' or closed,
+            in_alert=parent.in_alert,
+            form=parent.form or tag == 'form',
+            example=parent.example or tag in _EXAMPLES or 'blockquote' in roles,
+            chrome=parent.chrome or header,
+            fallback=parent.fallback or tag == 'noscript',
+            link=parent.link or (tag == 'a' and 'href' in info),
+            paragraph=_Paragraph() if tag == 'p' or 'paragraph' in roles else parent.paragraph)
+        # A secondary item normally has its own disclosures. A same-page
+        # itemid explicitly ties them back to this document, even in a sidebar.
+        if 'itemscope' in info and 'itemid' in info:
+            current.same_page = _document_ref(self.url, info['itemid']) is True
+        elif parent.excluded == current.excluded:
+            current.same_page = parent.same_page
+        if current.same_page or not current.excluded:
+            props = info.get('itemprop', '').casefold().split()
+            primary = story or main or marked or tag in ('html', 'body')
+            current.availability = self._declaration(tag, info, names, props, primary)
+            if not (current.excluded or current.hidden or current.fallback):
+                self._region(current, tag, info, roles, props, story, main, marked, names & _BODY_FIELDS)
         if tag not in _INLINE_STYLE:
             self.join = False
-        example = tag in _EXAMPLES or 'blockquote' in roles
-        if example and not (ignored or quoted):
-            if tag in _INLINE_STYLE:
-                # An inline example belongs to its containing sentence.
-                self.parts.append('\ufffc')
-            else:
-                self.flush()
-        if not (ignored or quoted) and (side or hidden) and tag not in _INLINE:
-            self.flush()
-        ignored = ignored or side
-        quoted = quoted or example or hidden
-        boundary = not (ignored or quoted) and (
-            tag not in _INLINE or primary or not _AVAILABILITY.isdisjoint(props)
-            or not {'button', 'dialog', 'alert'}.isdisjoint(roles))
-        if boundary:
-            self.flush()
-            if not _AVAILABILITY.isdisjoint(props):
-                parent = 'availability'
-            elif 'main' in roles:
-                parent = 'main'
-            else:
-                parent = tag
-        link = link or (tag == 'a' and 'href' in info and 'button' not in roles)
-        self.path.append((parent, ignored, quoted, boundary, link))
+        if tag not in _VOID:
+            self.path.append(current)
 
     def data(self, data):
-        block, ignored, quoted, _, link = self.path[-1]
-        if not ignored and not quoted:
-            self.parts.append(data)
-            if self.noscript and data.strip():
+        scope = self.path[-1]
+        if scope.availability is not None:
+            scope.availability.append(data)
+        elif data.strip() and not (scope.hidden or scope.excluded or scope.form):
+            if scope.fallback:
                 self.fallback = True
-            self.outside_link |= not link and bool(data.strip())
-        # Preserve actual spaces when typographic markup splits a word.
-        if block in ('p', 'title', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'):
+            elif scope.row:
+                scope.row.visible = True
+                scope.row.link |= scope.link
+                scope.row.body |= scope.claimed and not scope.link
+            elif scope.chrome or (scope.link and not scope.paragraph):
+                self.account = True
+            elif scope.owner:
+                if scope.paragraph and not scope.in_alert:
+                    scope.paragraph.text = True
+                    scope.paragraph.pending = False
+                scope.owner.observe(scope.paragraph is not None)
+            elif scope.block in ('title', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'):
+                self.heading = True
+            elif scope.paragraph or scope.block == 'section':
+                self.detached = True
+                self.static_paragraph |= scope.paragraph is not None
+            elif not scope.listing:
+                self.loose = True
+                self.unwrapped |= scope.block in ('document', 'html', 'body')
+        if scope.block in ('p', 'title', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'th', 'td', 'dt', 'dd', 'blockquote'):
             if self.join and data and not data[0].isspace():
                 data = _Continued(data)
             self.join = bool(data and not data[-1].isspace())
         return data
 
     def end(self, tag, implicit=False):
-        if tag == 'noscript':
-            self.noscript -= 1
-        if self.path[-1][3]:
-            self.flush(implicit)
+        scope = self.path.pop()
+        parent = self.path[-1]
+        if scope.paragraph is not parent.paragraph and scope.paragraph and scope.paragraph.pending:
+            self.denied = True
+        if scope.availability is not None and scope.availability is not parent.availability:
+            self.denied |= ''.join(scope.availability).strip().casefold() not in ('true', '1')
+        if scope.row and scope.row.visible and scope.row is not parent.row:
+            if scope.row.link and scope.row.body:
+                scope.listing.competing = True
+            else:
+                scope.listing.ordinary = True
+        if scope.listing and scope.listing is not parent.listing and scope.owner:
+            if scope.listing.competing or scope.listing.ordinary:
+                scope.owner.trailing = scope.listing
+        if scope.owner and scope.owner is not parent.owner:
+            scope.owner.unclosed = implicit
+            if scope.owner.text and parent.owner:
+                parent.owner.observe(False)
+                parent.owner.child_story |= scope.owner.story and scope.owner.paragraph
         if tag not in _INLINE_STYLE:
             self.join = False
-        self.path.pop()
 
-    def flush(self, implicit=False):
-        self.join = False
-        if not self.parts:
-            return
-        block = self.path[-1][0]
-        raw = ''.join(self.parts).strip()
-        self.parts.clear()
-        link = not self.outside_link
-        self.outside_link = False
-        if not raw:
-            return
-        if block == 'availability':
-            self.denied |= raw.casefold() in ('false', '0')
-            return
-        if block in ('document', 'html', 'body'):
-            # Unwrapped app shells can place a separate prompt before a
-            # placeholder. Only a complete initial instruction is considered.
-            raw = raw.partition('. ')[0]
-        signal = _control_label(raw, link=link, unfinished=block == 'main' and implicit)
-        self.conflict |= signal == 'conflict'
-        if signal == 'access_denied':
-            self.denied = True
-        elif signal == 'requires_js':
-            self.js = True
+    def stop(self, structured, published):
+        """Resolve explicit restrictions first, then conflicts between visible sources."""
+        if self.denied:
+            return 'access_denied'
+        if self.fallback and not any(o.story and o.paragraph for o in self.owners):
+            # A static document made of paragraphs can stand on its own.
+            # Never let that exception release a competing schema or layout.
+            if not self.static_paragraph or structured or self.owners or self.loose:
+                return 'requires_js'
+        # HTML with only loose text, even after a title, has no identifiable
+        # body. The text/plain transport has a separate, explicit contract.
+        if self.unwrapped and not self.owners:
+            return 'access_denied'
+        # Unattributed paragraphs stand apart from an independently claimed
+        # body. Loose text is also ambiguous between competing main and story.
+        if self.detached and (self.owners or structured or self.loose):
+            return 'access_denied'
+        story = any(o.story and o.text for o in self.owners)
+        if self.loose and (structured or (story and any(not o.story and o.text for o in self.owners))):
+            return 'access_denied'
+        if structured:
+            # A title or account area cannot stand in for the missing article.
+            if not story and (self.account or (self.heading and not published)):
+                return 'access_denied'
+            # Independent main and story roots cannot both own this schema.
+            if (any(o.story and o.parent is None for o in self.owners)
+                    and any(not o.story and o.parent is None for o in self.owners)):
+                return 'access_denied'
+        if any(o.unresolved(structured, published) for o in self.owners):
+            return 'access_denied'
+        return ''
 
 
 def _is_component(token: str, primary: bool) -> bool:
@@ -260,22 +408,6 @@ def _without_duplicates(pairs):
     return node
 
 
-def _same_page(url: str, ref: object) -> bool:
-    """Compare identifiers locally. A fragment may name a node on this page."""
-    if isinstance(ref, dict):
-        ids = [ref[k] for k in ('@id', 'url') if k in ref]
-        return bool(ids) and all(isinstance(i, str) and _same_page(url, i) for i in ids)
-    if not isinstance(ref, str) or not ref or len(ref) > 2048 or re.search(r'[\s\\\x00-\x1f]', ref):
-        return False
-    try:
-        here, other = urlsplit(url), urlsplit(urljoin(url, ref))
-        return (other.scheme == 'https' and other.username is None and other.port in (None, 443)
-                and other.hostname == here.hostname and (other.path or '/') == (here.path or '/')
-                and other.query == here.query)
-    except ValueError:
-        return False
-
-
 class _Articles:
     """Inspect only top-level entries and @graph. Never visit recommendation objects."""
     def __init__(self, url):
@@ -286,7 +418,7 @@ class _Articles:
         self.declarations = []
         self.entries = 0
         self.matches = 0
-        self.bound = False
+        self.bound = self.published = False
         self.body = ''
         self.metadata = False
 
@@ -345,8 +477,8 @@ class _Articles:
                 return
             self.metadata = True
             self.entries += 1
-            refs = [node[k] for k in ('url', '@id', 'mainEntityOfPage') if k in node]
-            if any(not _same_page(self.url, ref) for ref in refs):
+            refs = list(_locators(node))
+            if any(_document_ref(self.url, ref) is not True for ref in refs):
                 return
             body = node.get('articleBody')
             if not isinstance(body, str) or _MARKUP.search(body) or body.lstrip().startswith(('{', '[')):
@@ -360,6 +492,7 @@ class _Articles:
             if self.bound == bool(refs):
                 self.matches += 1
                 self.body = value
+                self.published = self.bound and _published(node)
 
     def selected(self):
         # Without identifiers, even a single usable body in a collection may
@@ -371,8 +504,15 @@ def _reject_constant(_):
     raise ValueError('Invalid JSON constant')
 
 
+def _blank_id(ref):
+    # A JSON-LD blank node has a local identity, never a navigable path.
+    return isinstance(ref, str) and ref.startswith('_:')
+
+
 def _document_ref(url, ref):
     """Compare local identifiers only. An invalid locator cannot prove another scope."""
+    if _blank_id(ref):
+        return None
     if not url or not isinstance(ref, str) or not ref or len(ref) > 2048 or re.search(r'[\s\\\x00-\x1f\x7f]', ref):
         return None
     try:
@@ -386,53 +526,90 @@ def _document_ref(url, ref):
         return None
 
 
+def _values(value):
+    """Unwrap bounded JSON-LD containers only along an explicit schema edge."""
+    if isinstance(value, list):
+        if not value:
+            yield None  # An empty identifier is not the absence of a field.
+        for item in value:
+            yield from _values(item)
+    elif isinstance(value, dict) and ('@list' in value or '@set' in value):
+        if value.keys() - {'@list', '@set', '@index'}:
+            yield value
+        for key in ('@list', '@set'):
+            if key in value:
+                yield from _values(value[key])
+    else:
+        yield value
+
+
 def _fields(node, *names):
     """Recognise the same schema properties in compact and full IRI form."""
     for name in names:
         for prefix in _SCHEMA_PREFIXES:
             key = prefix + name
             if key in node:
-                value = node[key]
-                yield from value if isinstance(value, list) else (value,)
+                yield from _values(node[key])
+
+
+def _published(node):
+    for value in _fields(node, 'isAccessibleForFree'):
+        if isinstance(value, dict):
+            value = value.get('@value')
+        if value is True or value == 'true':
+            return True
+    return False
 
 
 def _identifiers(node):
     for value in _fields(node, 'url', 'mainEntityOfPage'):
         if isinstance(value, dict):
+            ids = list(_fields(value, 'url'))
             if '@id' in value:
-                yield value['@id']
-            yield from _fields(value, 'url')
+                ids.append(value['@id'])
+            yield from ids or (None,)
         else:
             yield value
 
 
+def _locators(node):
+    # A recommendation excluded from access checks can never become
+    # an unbound article through a different spelling of the same property.
+    if '@id' in node and not _blank_id(node['@id']):
+        yield node['@id']
+    yield from _identifiers(node)
+
+
 def _restricted(declarations, url):
     """Follow only document ownership edges in the already bounded JSON-LD."""
-    pending, fragments = [], {}
+    def identity(ref):
+        if _blank_id(ref):
+            return ('blank', ref)
+        if _document_ref(url, ref):
+            return ('document', urlsplit(ref).fragment)
+        return None
+
+    pending, definitions = [], {}
     for node, primary in declarations:
-        key = node.get('@id')
-        if _document_ref(url, key):
-            fragment = urlsplit(key).fragment
-            if fragment:
-                fragments.setdefault(fragment, []).append(node)
-            else:
-                primary = True
+        key = identity(node.get('@id'))
+        if key == ('document', ''):
+            primary = True
+        elif key is not None:
+            definitions.setdefault(key, []).append(node)
         if primary or any(_document_ref(url, ref) for ref in _identifiers(node)):
             pending.append(node)
 
     seen = set()
     while pending:
         node = pending.pop()
-        key = node.get('@id') if isinstance(node, dict) else node
-        if _document_ref(url, key):
+        key = identity(node.get('@id') if isinstance(node, dict) else node)
+        if key is not None:
             # Pop once for cycles and retain all declarations with the same id.
-            pending.extend(fragments.pop(urlsplit(key).fragment, ()))
+            pending.extend(definitions.pop(key, ()))
         if not isinstance(node, dict) or id(node) in seen:
             continue
         seen.add(id(node))
-        refs = list(_identifiers(node))
-        if '@id' in node:
-            refs.append(node['@id'])
+        refs = list(_locators(node))
         if refs and all(_document_ref(url, ref) is False for ref in refs):
             continue  # Only disregard an unambiguously different document.
         for free in _fields(node, 'isAccessibleForFree'):
@@ -796,7 +973,7 @@ class _Document(HTMLParser):
         self.page = _Section(0, 'page')
         self.card = ''
         self.best = {'article': '', 'html': '', 'main': ''}
-        self.access = _Access()
+        self.access = _Access(url)
         self.hidden_primary = False
         self.sections = []
         self.order = _ReadingOrder()
@@ -837,7 +1014,7 @@ class _Document(HTMLParser):
         if (not types.isdisjoint(_ARTICLE_TYPES) and 'itemscope' in info
                 and _document_ref(self.articles.url, info.get('itemid')) is False):
             widget = True
-        self.access.start(tag, info, names, roles, primary, widget, hidden)
+        self.access.start(tag, info, names, roles, story, main, marked, widget, hidden)
         if tag in _VOID:
             return
         self.stack.append(tag)
@@ -962,13 +1139,12 @@ class _Document(HTMLParser):
     def result(self):
         while self.stack:
             self.handle_endtag(self.stack[-1], implicit=True)
-        self.access.flush()
         title, visible, articles = self.title.value, self.visible.value, self.articles
-        if (self.access.denied or _restricted(articles.declarations, articles.url)
-                or (self.access.conflict and articles.selected())):
+        if _restricted(articles.declarations, articles.url):
             return Extract('access_denied')
-        if self.access.js:
-            return Extract('requires_js')
+        stop = self.access.stop(bool(articles.selected()), articles.published)
+        if stop:
+            return Extract(stop)
         self._read_sections()
         static = self._visible_candidate()
         # A noscript fallback calls for visible text. A schema alone cannot

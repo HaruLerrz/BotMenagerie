@@ -207,7 +207,7 @@ async def test_hidden_sections_and_active_content_not_retrieved():
 @pytest.mark.parametrize(('response', 'status'), [
     (Response(b'<form><input type="password"></form>' + b'x' * 100), 'access_denied'),
     (Response(b'<title>Sign in to read</title>' + b'x' * 100), 'access_denied'),
-    (Response(b'Please enable JavaScript to continue. ' + b'x' * 100), 'requires_js'),
+    (Response(b'Please enable JavaScript to continue. ' + b'x' * 100), 'access_denied'),
     (Response(b'%PDF-1.7 mock', 'text/plain'), 'unsupported_content'),
     (Response(b'not really text\0', 'text/plain'), 'unsupported_content'),
     (Response(status=429), 'rate_limited'),
