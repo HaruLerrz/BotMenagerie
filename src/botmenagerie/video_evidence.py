@@ -6,20 +6,59 @@ import unicodedata
 from dataclasses import dataclass
 from types import SimpleNamespace
 
+from .public_links import _inline_destinations
 from .request_safety import check_access
-from .video_sources import Source, decode_object, local_source, model_text, public_sources
+from .video_sources import Source, decode_object, local_source, mask_links, model_text, public_sources, video_id
 
-# Recognise literal numbers with units, never subjects, corrections or intent.
-# Each link targets a verbatim passage, independent of generated prose.
-_AMOUNT = re.compile(
-    r'(?:[零〇一二兩两三四五六七八九十百千萬万億亿點点]{1,24}\s*(?:萬|万|億|亿|千|百|元|圓|塊|美元|日圓|日幣)|'
-    r'[$€£¥]\s*\d|(?:USD|EUR|NTD|TWD|JPY|HKD|RMB|CNY)\s*\d|'
-    r'\d[\d,.]*\s*(?:億|万|萬|千|百|元|圓|塊|%|％|人|家|件|間|公里|公斤|公尺|坪|噸|倍|'
-    r'km|kg|million|billion|thousand|percent|dollars?|people|units?|USD|EUR|NTD|TWD|JPY|HKD|CNY))', re.I)
+# These are display and data formats, never a test of relevance.
 _URL = re.compile(r'(?:[a-z]{1,12}://|www\.|youtu\.be/|youtube\.com/|discord\.gg/|'
-                  r"[A-Za-z0-9-]{1,63}\.(?:com|org|net|io|tw|dev|invalid)\b)[a-z0-9_.~!$%&'*+,;=:@/?#-]*", re.I)
-_CHAPTER = re.compile(r'^((?:\d{1,3}:)?\d{1,3}:[0-5]\d)\s+(.+)$')
-_SUPPLIED = re.compile(r'(?:說明欄?|逐字稿|字幕|影片描述|transcript|description|captions?)\s*[:：]\s*\S', re.I)
+                  r'[A-Za-z0-9-]{1,63}\.(?:com|org|net|io|tw|dev|invalid)\b)', re.I)
+_CHAPTER = re.compile(r'^((?:\d{1,3}:)?\d{1,3}:[0-5]\d)\s+(.+)$', re.ASCII)
+_DECIMAL = re.compile(r'\d+(?:[.,]\d+)*')
+
+
+def _quantity_field(text):
+    """Check the notation of an already selected cue. Do not choose a cue here.
+
+    Unit spelling is open. Only the operator or the upstream selector can
+    attest to what the number measures, or what the sentence means.
+    """
+    # Never let the next subtitle line act as the unit for a bare number.
+    # Width and compatibility forms affect notation only, not the words
+    # used in verbatim matching or in the displayed quote.
+    return any(_line_quantity(unicodedata.normalize('NFKC', line)) for line in text.splitlines())
+
+
+def _line_quantity(text):
+    for number in _DECIMAL.finditer(text):
+        prefix = text[:number.start()].rstrip()
+        after = text[number.end():].lstrip()
+        if ((prefix.endswith(':') and prefix[:-1].rstrip()[-1:].isdecimal())
+                or (after.startswith(':') and after[1:].lstrip()[:1].isdecimal())):
+            continue  # A clock/ratio is not a number with a unit.
+        if prefix and unicodedata.category(prefix[-1]) == 'Sc':
+            return True
+        # Three-letter prefix notation, without a currency dictionary.
+        if re.search(r'(?<![A-Za-z])[A-Z]{3}$', prefix):
+            return True
+        suffix = after[:1]
+        if suffix and (suffix.isalpha() or suffix in '%％‰‱' or unicodedata.category(suffix) == 'Sc'):
+            return True
+
+    # A written numeric scale (五萬, 十二萬) carries its own multiplier.
+    # A lone numeral inside an unsegmented word does not establish a field.
+    for i, char in enumerate(text):
+        if not char.isnumeric() or char.isdecimal():
+            continue
+        if i and text[i - 1].isnumeric() and unicodedata.numeric(char, 0) >= 100:
+            return True
+        tail = text[i + 1:]
+        if tail and tail[0].isspace() and tail.lstrip()[:1].isalpha():
+            return True
+        if (tail and tail[0].isalpha() and not tail[0].isnumeric()
+                and (len(tail) == 1 or not tail[1].isalpha())):
+            return True
+    return False
 
 
 def _clean(value):
@@ -71,6 +110,34 @@ def _has_description(video):
     return isinstance(raw, str) and bool(raw.strip())
 
 
+def _chapter_rows(lines, duration):
+    """Recognise an ordered list starting at zero, never infer a spoken time."""
+    rows = set()
+    previous = None
+    for index, line in enumerate(lines):
+        match = _CHAPTER.fullmatch(line.strip())
+        if not match or not match[2].strip(' …\t'):
+            previous = None
+            continue
+        parts = [int(n) for n in match[1].split(':')]
+        if len(parts) == 3 and parts[1] >= 60:
+            previous = None
+            continue
+        seconds = 0
+        for n in parts:
+            seconds = seconds * 60 + n
+        if duration is not None and seconds >= duration:
+            previous = None
+        elif seconds == 0:
+            previous = 0
+        elif previous is not None and seconds > previous:
+            rows.update((index - 1, index))
+            previous = seconds
+        else:
+            previous = None
+    return rows
+
+
 def _description(video, origin, tr):
     """Quote a complete short description. Never leave a prefix as the summary."""
     snippet = video.get('snippet')
@@ -88,56 +155,44 @@ def _description(video, origin, tr):
     if not description or len(description) > 5000:
         return origin + ' · ' + omitted
     duration = _duration(video)
-    # Keep the original order even when a correction crosses a chapter
-    # boundary. Reject a timestamp or a URL separately from its surrounding text.
+    # Mask destinations independently of any timestamp. Keep every clock
+    # verbatim, even if it cannot be used as chapter metadata.
+    original = description.splitlines()
+    lines = [mask_links(line, _URL) for line in original]
+    removed = lines != original
+    chapters = _chapter_rows(lines, duration) if duration is not None or 'contentDetails' not in video else set()
     groups = []
-    incomplete = False
-    for line in description.splitlines():
-        match = _CHAPTER.fullmatch(line.strip())
-        label, prefix = line, ''
-        if match:
-            stamp, label = match.groups()
-            seconds = 0
-            for piece in stamp.split(':'):
-                seconds = seconds * 60 + int(piece)
-            if ((stamp.count(':') == 2 and int(stamp.split(':')[1]) >= 60)
-                    or (duration is not None and seconds >= duration)):
-                incomplete = True
-            else:
-                prefix = _clock(seconds) + ' '
-        literal, removed = _URL.subn('…', label)
-        incomplete |= bool(removed)
-        if not literal.strip(' …\t'):
+    for i, line in enumerate(lines):
+        if not line.strip(' …\t'):
             continue
-        chapter = bool(prefix)
+        chapter = i in chapters
         if not groups or groups[-1][0] != chapter:
             groups.append((chapter, []))
-        groups[-1][1].append(prefix + _literal(literal))
+        groups[-1][1].append(_literal(line))
 
-    fields, seen = [], set()
-    budget = 240
-    for chapter, lines in groups:
-        if chapter:
-            heading = tr('說明欄章節', 'Description chapters')
-            if duration is None:
-                heading += tr(' · 片長未知', ' · duration unknown')
-            heading += f' · {origin} '
-        else:
-            heading = tr('**僅依影片說明欄**', '**Video description only**')
-            heading += f' · {origin} ' + tr('（未核實引文）', '(unverified quote)')
-        excerpt = (' · ' if chapter else ' ').join(lines)
-        # Repeated headings share the same bounded per-video display space.
-        if chapter in seen:
-            budget -= len(heading.encode('utf-16-le')) // 2 + 3
-        seen.add(chapter)
-        budget -= len(excerpt.encode('utf-16-le')) // 2
-        if budget < 0:
-            return origin + ' · ' + omitted
-        fields.append(heading + f'「{excerpt}」')
-    if not fields:
+    plain = tr('**僅依影片說明欄**', '**Video description only**')
+    plain += f' · {origin} ' + tr('（未核實引文）', '(unverified quote)')
+    heading = tr('說明欄章節', 'Description chapters')
+    if duration is None:
+        heading += tr(' · 片長未知', ' · duration unknown')
+    heading += f' · {origin} '
+
+    # Limit source text and formatting separately. Adjacent ordinary clocks
+    # share the same quotation as the correction, without repeated labels.
+    size = sum(len(line.encode('utf-16-le')) // 2 for _, rows in groups for line in rows)
+    if not groups or size > 240:
         return origin + ' · ' + omitted
-    if incomplete:
-        fields.append(tr('已略去連結或無效章節，請核對原文。', 'Links or invalid chapters omitted. Check the original.'))
+    fields = []
+    for chapter, rows in groups:
+        excerpt = (' · ' if chapter else ' ').join(rows)
+        fields.append((heading if chapter else plain) + f'「{excerpt}」')
+    # Repeated headings and line separators must also fit the original space
+    # for 240 UTF-16 units and one pair of headings. Never clip the final line.
+    frame = plain + '「」\n' + heading + '「」'
+    if len('\n'.join(fields).encode('utf-16-le')) > 480 + len(frame.encode('utf-16-le')):
+        return origin + ' · ' + omitted
+    if removed:
+        fields.append(tr('已略去連結，請核對原文。', 'Links omitted. Check the original.'))
     return '\n'.join(fields)
 
 
@@ -170,7 +225,9 @@ def _webvtt(value):
         if len(lines) < 2:
             raise ValueError('Missing cue')
         start, end = re.split(r'[ \t]+-->[ \t]+', lines[0])
-        phrase = ' '.join(lines[1:])
+        # Keep cue lines distinct through literal selection and quantity checks.
+        # Only the final display may fold whitespace.
+        phrase = '\n'.join(lines[1:])
         if '<' in phrase or '-->' in phrase:
             raise ValueError('Unsupported cue')
         cues.append(dict(start=_milliseconds(start), end=_milliseconds(end), text=phrase))
@@ -197,7 +254,7 @@ def _passage(key, cues, first, last, focus):
             return ()
         prefix = ''
         if index in focus:
-            if not _AMOUNT.search(phrase):
+            if not _quantity_field(phrase):
                 return ()
             prefix = f'[{_clock(start)}](<https://www.youtube.com/watch?v={key}&t={start}s>) '
         lines.append(prefix + f'「{_literal(phrase)}」')
@@ -465,8 +522,43 @@ async def video_notes(keys, ledger, *, en=False, supplied=False, failed=False, p
     return '\n\n'.join(notes)
 
 
+def _after_video_links(text):
+    """Return the first non-link field. Labels, including spaces, stay inside the link."""
+    spans = _inline_destinations(text)
+    cursor = 0
+    while cursor < len(text):
+        if text[cursor].isspace():
+            cursor += 1
+            continue
+        if cursor in spans:
+            start, closing = spans[cursor]
+            if closing is None:
+                break
+            raw = text[start:closing]
+            end = closing + 1
+            if end < len(text) and not text[end].isspace():
+                break
+        else:
+            end = cursor
+            while end < len(text) and not text[end].isspace():
+                end += 1
+            raw = text[cursor:end]
+        if raw.startswith('<') and raw.endswith('>'):
+            raw = raw[1:-1]
+        if not raw.lower().startswith(('https://', 'http://')) or video_id(raw) is None:
+            break
+        cursor = end
+    return text[cursor:]
+
+
 def supplied_material(question, has_files):
-    return bool(has_files or _SUPPLIED.search(question))
+    """An attachment or explicit field is user material, never a source grant."""
+    if has_files:
+        return True
+    field, separator, value = _after_video_links(question).replace('：', ':', 1).partition(':')
+    if not separator or field.strip(' \t').casefold() not in ('逐字稿', '說明欄', 'transcript', 'description'):
+        return False
+    return bool(_after_video_links(value))
 
 
 # Only disable actual navigation. The text of a slice, ratio, timetable or

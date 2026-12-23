@@ -87,10 +87,8 @@ def _inline_destinations(text: str) -> dict[int, tuple[int, int | None]]:
                 if label is not None:
                     links[label] = (start, token.start())
         else:
-            # Whitespace can occur in a label, but not in a literal destination.
+            # Line breaks, like spaces, never turn label text into a target.
             parentheses.clear()
-            if mark in '\r\n':
-                brackets.clear()
     return links
 
 
@@ -124,8 +122,6 @@ def quoted_link_prefix(text: str) -> str:
             open_labels.append(mark.start())
         elif mark[0] in (']', '](') and open_labels:
             open_labels.pop()
-        elif mark[0] in ('\r', '\n'):
-            open_labels.clear()
     if open_labels:
         prefix = _complete_quote_tokens(prefix[:open_labels[0]])
     return prefix

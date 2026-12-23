@@ -68,45 +68,101 @@ _VIDEO_URL = re.compile(
 _CLOSING = {'(': ')', '[': ']', '{': '}'}
 
 
-def _mask_media(text):
-    """Mask non-target references, including ports and balanced URL queries.
+# In prose a comma can separate a link and a number. A path or a query
+# can also contain commas. Require evidence of a field boundary as well.
+_NUMBER = r',[+\-]?\d+(?:,\d{3})*(?:\.\d+)?'
+_NUMBER_TAIL = re.compile(_NUMBER + r'(%|[A-Za-z]+)?$')
+_NUMERIC_FIELD = re.compile(_NUMBER)
+_QUOTE_END = re.compile(r"'(?=[:,;]?(?:\s|$))")
+_VIDEO_PARAMETER = re.compile(r'[?&]v=[A-Za-z0-9_-]{11}$')
 
-    Stop before Markdown delimiters and neighbouring prose. This recogniser
-    can only remove a navigation target, never authorise one.
-    """
+
+def _masked_end(text, host, pattern):
+    """Bound a bare URL without treating a list parameter as adjacent prose."""
+    end = host.end()
+    closing = []
+    query = False
+    suffix = None
+    previous = text[host.start() - 1] if host.start() else ''
+    framed = previous == '<' or text.endswith('](', 0, host.start())
+    next_link = False
+    while end < len(text):
+        char = text[end]
+        if char.isspace() or char in '<>"\\`':
+            break
+        # An angle-delimited URL owns all punctuation up to its closing
+        # delimiter. A ')' in a query must not expose the following fields.
+        if previous == '<':
+            end += 1
+            continue
+        if char in _CLOSING:
+            closing.append(_CLOSING[char])
+        elif char in ')]}':
+            if closing and closing[-1] == char:
+                closing.pop()
+            elif not (query and not framed and text.startswith(('&', '#', '='), end + 1)):
+                break
+        if not closing and not framed:
+            if char == ',' and pattern.match(text, end + 1):
+                next_link = True
+                break
+            if char == "'" and _QUOTE_END.match(text, end):
+                break
+        if char in '?#':
+            query = True
+        if char in '?&#=/' or (query and char == '%'):
+            # A subsequent query field/path proves earlier punctuation and
+            # non-ASCII characters were still part of the URL.
+            suffix = None
+        elif not char.isascii() and suffix is None:
+            suffix = end
+        end += 1
+    if previous == '<' or (framed and text.startswith(')', end)):
+        return end
+
+    boundary = suffix if suffix is not None else end
+    prefix = text[host.end():boundary]
+    # CSV columns, two neighbouring links, or a numeric value immediately
+    # followed by a unit. Never split on an interior comma alone.
+    amount = _NUMBER_TAIL.search(prefix)
+    if amount and not closing:
+        cut = host.end() + amount.start()
+        if not amount[1] or amount[1] == '%':
+            if previous == ',' or next_link or (suffix is not None and text[suffix].isalpha()):
+                return cut
+        # A complete bare authority or video ID followed by a numeric
+        # field needs no unit glued to it. A generic path or query can
+        # still legitimately end in a numeric list.
+        head = text[host.start():cut]
+        if _VIDEO_PARAMETER.search(head) or (not query and (
+                '/' not in head.split('://', 1)[-1] or video_id(head))):
+            return cut
+    if suffix is None:
+        if end > host.end() and text[end - 1] == ',' and end < len(text) and text[end].isspace():
+            return end - 1
+        return end
+    # Do not expose a non-ASCII parameter just because it is the last one.
+    # A complete literal ID is a known field boundary, as is prose punctuation.
+    if query and text[suffix] not in '，。！？；、：）' and not _VIDEO_PARAMETER.search(prefix):
+        # A Unicode query value can precede a separate amount too. No later
+        # query separator can follow suffix, and framed URLs ended above.
+        for field in _NUMERIC_FIELD.finditer(text, suffix, end):
+            unit = text[field.end():field.end() + 1]
+            if unit and not unit.isascii() and unit.isalpha():
+                return field.start()
+        return end
+    return suffix
+
+
+def mask_links(text, pattern=_VIDEO_URL):
+    """Only remove navigation targets. Never grant permission to follow a URL."""
     kept = []
     cursor = 0
-    for host in _VIDEO_URL.finditer(text):
+    for host in pattern.finditer(text):
         if host.start() < cursor:
             continue
         kept.extend((text[cursor:host.start()], '…'))
-        cursor = host.end()
-        closing = []
-        query = False
-        suffix = None
-        while cursor < len(text):
-            char = text[cursor]
-            if char.isspace() or char in '<>"\\`':
-                break
-            if char in '?#':
-                query = True
-            # Non-ASCII prose may touch the URL. A later literal video ID
-            # proves that such text was still inside a query parameter.
-            if query and char in '?&' and text.startswith('v=', cursor + 1) and ID.match(text, cursor + 3):
-                suffix = None
-            if not char.isascii():
-                if not query:
-                    break
-                if suffix is None:
-                    suffix = cursor
-            if char in _CLOSING:
-                closing.append(_CLOSING[char])
-            elif char in ')]}':
-                if not closing or closing.pop() != char:
-                    break
-            cursor += 1
-        if suffix is not None:
-            cursor = suffix
+        cursor = _masked_end(text, host, pattern)
     kept.append(text[cursor:])
     return ''.join(kept)
 
@@ -121,22 +177,32 @@ def model_text(text, targets=()):
     cursor = 0
     seen = set()
     for start, _, url in targets:
-        parts.append(_mask_media(text[cursor:start]))
+        parts.append(mask_links(text[cursor:start]))
         key = video_id(url)
         path = url.split('/', 3)[-1]
+        end = start + len(url)
+        # A target is already frozen. A display boundary can recover
+        # adjacent prose, never turn a malformed ID into a lookup.
+        host = _VIDEO_URL.match(text, start, end)
+        stop = min(end, _masked_end(text, host, _VIDEO_URL)) if host else end
+        if key and stop < end and video_id(text[start:stop]) != key:
+            stop = end
         if key:
             # A single canonical destination carries no tracking parameters,
             # embedded videos or misleading start times into media detection.
             parts.append('https://youtu.be/' + key if key not in seen else '…')
             seen.add(key)
-        elif _VIDEO_URL.search(path) or '%' in path or path.count('v=') > 1:
+        elif (stop < end or _VIDEO_URL.search(path) or '%' in path or path.count('v=') > 1
+              or any(ID.fullmatch(field) for field in re.split(r'[^A-Za-z0-9_-]+', path))):
+            # Never expose an alternate ID or nested video through an
+            # unresolved destination. Splitting here cannot grant a lookup.
             parts.append('…')
         else:
-            # Keep the existing route for an unresolved direct destination.
-            # Unknown IDs are never used to look up evidence.
+            # Preserve the original direct route, including an ordinary web
+            # link inside the field. It supplies no ID for local evidence.
             parts.append(url)
-        cursor = start + len(url)
-    parts.append(_mask_media(text[cursor:]))
+        cursor = stop
+    parts.append(mask_links(text[cursor:]))
     return ''.join(parts)
 
 

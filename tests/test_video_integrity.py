@@ -550,12 +550,12 @@ async def test_repeated_answer_requires_unique_verbatim_context(config_factory, 
         assert 'video-quotes' not in output and not rt.history.items
 
 
-@pytest.mark.parametrize('chapter,stamp', [
-    ('02:00 更正為十二萬元。參閱 https://example.invalid', '02:00'),
-    ('08:00 更正為十二萬元。', ''),
-    ('00:70:30 更正為十二萬元。', ''),
+@pytest.mark.parametrize('chapter', [
+    '02:00 更正為十二萬元。參閱 https://example.invalid',
+    '08:00 更正為十二萬元。',
+    '00:70:30 更正為十二萬元。',
 ])
-async def test_chapter_metadata_does_not_remove_a_correction(config_factory, tmp_path, monkeypatch, chapter, stamp):
+async def test_chapter_metadata_does_not_remove_a_correction(config_factory, tmp_path, monkeypatch, chapter):
     desc = '初估訂金五萬元。\n' + chapter + '\n最新一筆仍在確認。'
     archive(tmp_path, A, description=desc)
     event = interaction()
@@ -564,9 +564,10 @@ async def test_chapter_metadata_does_not_remove_a_correction(config_factory, tmp
         await ask(event, VIDEO, web='off')
         body = event.edit_original_response.await_args.kwargs['content']
         assert body.index('初估訂金五萬元。') < body.index('更正為十二萬元。') < body.index('最新一筆')
-        assert '已略去' in body and 'example.invalid' not in body and '&t=' not in body
-        assert ('說明欄章節' in body) == bool(stamp)
-        assert (chapter.split()[0] in body) == bool(stamp)
+        assert ('已略去連結' in body) == ('https://' in chapter)
+        assert 'example.invalid' not in body and '&t=' not in body
+        assert '說明欄章節' not in body and '未核實引文' in body
+        assert chapter.split()[0] + ' 更正為十二萬元。' in body
         assert len(calls) == rt.usage_meter.report()['calls'] == 1
         lookup.assert_not_called()
 
