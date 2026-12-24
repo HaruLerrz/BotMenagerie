@@ -1,8 +1,8 @@
 # Provider adapters / API 供應商
 
-**BotMenagerie v0.3.1** provides 13 configuration choices across four text API families. The table describes the implemented adapter and offline coverage. See [dated evidence](READINESS-2026-12-19.md) for the exact tested builds. Test account eligibility, model access, authentication and costs separately before use.
+**BotMenagerie v0.3.2** provides 13 configuration choices across four text API families. The table describes the implemented adapter and offline coverage. See [dated evidence](READINESS-2026-12-19.md) for the exact tested builds. Test account eligibility, model access, authentication and costs separately before use.
 
-13 個選項代表程式可設定的路徑。表中的 mock 使用合成回應。[v0.2.0 正式版回執](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978)記錄既有帳戶的一次私人文字回答。下述限定組合的真人取文紀錄來自更早的版本。v0.3.1 僅作離線驗證。其餘模型、區域、帳務與進階功能仍需個別驗證。
+13 個選項代表程式可設定的路徑。表中的 mock 使用合成回應。[v0.2.0 正式版回執](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978)記錄既有帳戶的一次私人文字回答。下述限定組合的真人取文紀錄來自更早的版本。v0.3.2 僅作離線驗證。其餘模型、區域、帳務與進階功能仍需個別驗證。
 
 | Service / 服務 | `PROVIDER` | Transport / 方式 | Configuration / 設定 | Status / 狀態 |
 | --- | --- | --- | --- | --- |
@@ -90,4 +90,4 @@ To support file and quote turns, implement a tool-free `complete` or provide `co
 
 For a tool-capable interactive adapter, set `Capabilities.local_tool_control=True` only if `preflight_interactive` and `complete_interactive` honor the per-turn `allow_local` flag. An optional `interactive_allowed(operator)` can further restrict the current grant. When search actually runs, send no prior history in that request. Set `Reply.search_requested=True` even without citations. A search status, source list or nonzero entry count also excludes the exchange from history. An unused tool offer does not.
 
-For 1min.AI, `ONEMIN_MODEL_CHECK_ENABLED=true` optionally checks the configured model via the authenticated model list at startup. A completed tool-capable text response can receive one native JSON formatting pass if needed; a native JSON failure or truncated response is rejected. Reported usage sums only counters actually returned by the provider.
+For 1min.AI, `ONEMIN_MODEL_CHECK_ENABLED=true` optionally checks the configured model via the authenticated model list at startup. Unified and eligible interactive text responses can receive one native JSON formatting pass if needed (see item 6 above). A native JSON failure or truncated response is rejected. Reported usage sums only counters actually returned by the provider.

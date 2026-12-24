@@ -6,28 +6,30 @@
 
 [English quickstart](docs/QUICKSTART.en.md) · [免費方案、資格與備援](docs/FREE-PROVIDERS.zh-TW.md) · [八個 Discord AI Bot 的使用方式](docs/OSS-COMPARISON.zh-TW.md)
 
-**[下載與校驗](https://github.com/HaruLerrz/BotMenagerie/releases)** · [v0.3.1 變更及安裝來源](docs/release-0.3.1/RELEASE.md) · [Windows 安裝包](docs/WINDOWS-UPDATE.md#kit) · [更新與切回](docs/WINDOWS-UPDATE.md#rollback)
+**[下載與校驗](https://github.com/HaruLerrz/BotMenagerie/releases)** · [v0.3.2 候選說明](docs/release-0.3.2/RELEASE.md) · [Windows 安裝包](docs/WINDOWS-UPDATE.md#kit) · [更新與切回](docs/WINDOWS-UPDATE.md#rollback)
 
-**從 v0.3.0 更新**　保留現有設定與資料，依[並存更新步驟](docs/WINDOWS-UPDATE.md#protect)安裝。這次修正撤權後的回覆、過長請求的計量、影片與文章分流、截斷引用和角色備份復原。指令、預設值與資料格式維持不變。
+**v0.3.2 發行候選**　一般安裝請先使用 [v0.3.1 正式版](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.3.1)與[該版入門](https://github.com/HaruLerrz/BotMenagerie/blob/v0.3.1/docs/GETTING-STARTED.zh-TW.md)。候選驗收請按[重建與校驗步驟](docs/release-0.3.2/README.md)核對同一提交的附件。
+
+**從 v0.3.1 更新**　請先備份，採用[並存安裝](docs/WINDOWS-UPDATE.md#protect)。這次調整搜尋與取文、影片引文時間碼及來源隔離，保留回答原文，複查權限，並在普通回覆全部送達後才寫入歷史。六個指令維持不變，三個舊版回覆整理選項已停用。[設定與切回注意事項](docs/CONFIGURATION.md)
 
 ### 先選回答的可見範圍
 
-**v0.3.1 的 `ask` 只認 `public`。** 私人選 `public=False`，公開選 `public=True`。省略時依 `PUBLIC_DEFAULT`，**出廠公開**。私人只限制 Discord 顯示，供應商仍可能收到問題和角色內容。直接提及及訊息回覆會公開。
+**v0.3.2 的 `ask` 只認 `public`。** 私人選 `public=False`，公開選 `public=True`。省略時依 `PUBLIC_DEFAULT`，**出廠公開**。私人只限制 Discord 顯示，供應商仍可能收到問題和角色內容。直接提及及訊息回覆會公開。
 
-首次請限定擁有者及一個私人頻道，將個人與全服務每日上限各設為 3，設 `PUBLIC_DEFAULT=false`、`ABOUT_PUBLIC=false`，關閉進階功能。先用 `public=False`、`web=off`，不要附檔。日常再按[出廠、首次、日常對照](docs/CONFIGURATION.md#daily)逐項選用。
+首次請限定擁有者及一個私人頻道，將個人與全服務每日上限各設為 3，設 `PUBLIC_DEFAULT=false`、`ABOUT_PUBLIC=false`，關閉進階功能。先用 `public=False`、`web=off`，不要附檔。日常再按[出廠、首次、日常對照](docs/CONFIGURATION.md#daily)逐項選用。可查[提問實例、附件與用量](docs/CONFIGURATION.md#ask-zh)。
 
-換版或切回後，獲准連線時請[逐伺服器核對同步](docs/WINDOWS-UPDATE.md#sync)，重開表單。若欄位不符請取消。`private=True` 僅供辨認 v0.2.0，沒有自動轉換。[v0.2.0 真人紀錄](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978)限當時既有帳戶的一次私人文字回答與重連。v0.3.1 僅作本機離線驗收。
+換版或切回後，獲准連線時請[逐伺服器核對同步](docs/WINDOWS-UPDATE.md#sync)，重開表單。若欄位不符請取消。`private=True` 僅供辨認 v0.2.0，沒有自動轉換。[v0.2.0 真人紀錄](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978)限當時既有帳戶的一次私人文字回答與重連。v0.3.2 僅作本機離線驗收。
 
 | 你的情況 | 從這裡開始 |
 | --- | --- |
 | 第一次安裝 | [Windows 安裝與開啟精靈](docs/GETTING-STARTED.zh-TW.md#install)。Windows 包的 `new` 自動初始化。手動安裝 wheel 或 sdist 才在空白設定目錄執行一次 `init --apply`。 |
 | 已有設定或需要重裝 | 先停舊程序，照[並存更新與切回](docs/WINDOWS-UPDATE.md)安裝。保留舊環境與用量，不重跑初始化。 |
 | 編輯或救回設定 | 從原設定目錄開啟[精靈、角色與備份](docs/SETUP-PROMPT.md)。GUI 預設繁中，可切英文。TUI 與 CLI 共用 [77 欄](docs/OPERATOR-REFERENCE.md)。儲存後執行 `check`。 |
-| 核對來源 | [v0.3.1 重建與離線驗證](docs/release-0.3.1/README.md) · [v0.3.0 封存](docs/release-0.3.0/README.md) · [v0.2.0 歷史校驗](docs/release-0.2.0/README.md) |
+| 核對來源 | [v0.3.2 重建與離線驗證](docs/release-0.3.2/README.md) · [v0.3.1 校驗](docs/release-0.3.1/README.md) · [v0.3.0 封存](docs/release-0.3.0/README.md) · [v0.2.0 歷史校驗](docs/release-0.2.0/README.md) |
 
 [English overview](docs/README.en.md) · [Provider matrix](docs/PROVIDERS.md) · [Architecture](docs/ARCHITECTURE.md) · [Deployment](docs/DEPLOY.md) · [Roadmap](docs/ROADMAP.md)
 
-> **v0.3.1** · [English quickstart](docs/QUICKSTART.en.md#2-install-in-an-empty-folder) · [Windows checksums](docs/WINDOWS-UPDATE.md#kit-en) · [Update and rollback](docs/WINDOWS-UPDATE.md#english). Use `public=False` for a private Discord reply. Omission is public at factory settings. Confirm the form after syncing each server. Providers may still receive input.
+> **v0.3.2 candidate** · [Stable v0.3.1 guide](https://github.com/HaruLerrz/BotMenagerie/blob/v0.3.1/docs/QUICKSTART.en.md) · [English quickstart](docs/QUICKSTART.en.md#2-install-in-an-empty-folder) · [Windows checksums](docs/WINDOWS-UPDATE.md#kit-en) · [Update and rollback](docs/WINDOWS-UPDATE.md#english). Use `public=False` for a private Discord reply. Omission is public at factory settings. Confirm the form after syncing each server. Providers may still receive input.
 
 ## 設計目的
 
@@ -46,11 +48,11 @@
 
 **可選能力**
 
-- 所有文字供應商可處理本機擷取的文字、程式碼、CSV 與 XLSX；Excel 使用受限制的解壓量、列數、工作表數及字元預算，超出時明確標示截斷。
+- 所有文字供應商可處理本機擷取的文字、程式碼、CSV 與 XLSX；超出壓縮檔項目數或解壓預算的 XLSX 會被拒絕。工作表、列欄、儲存格或文字超過擷取預算時，可能只讀取部分資料。
 - `PROVIDER=onemin` 專用 Unified API 可上傳 PNG/JPG/WEBP/GIF、PDF、Word，支援搜尋、YouTube 網址逐字稿嘗試及 JSON 輸出。供應商提供的來源資料獨立存放。格式整理最多增加一次相容 API 呼叫。實際支援和費用取決於服務商、模型與帳號。
 - 預設 `web=auto` 不會依問題用字直接搜尋。1min.AI 互動模式預設關閉。開啟後，僅在本輪提供搜尋工具、模型有效呼叫且權限仍有效時，才會在文字請求後再送一次搜尋。附件及 YouTube 要搭配搜尋，請選 `web=on`。如要確保本輪不搜尋，請選 `web=off`，單在問題寫「不要搜尋」無法保證模型不選用工具。詳見[功能設定](docs/CONFIGURATION.md)與[用量記錄](docs/USAGE-ACCOUNTING.md)。
-- 開啟記憶後，同一人在同一伺服器和頻道的普通公開對話，可以用斜線指令、提及或合格的回覆接續。私人對話另存。模型會收到先用已有對話、常識和可用本機工具作答的指引，但仍可能選錯。若選用搜尋，搜尋請求只帶當前問題所需資料，不帶先前對話或中途草稿，該輪也不寫入記憶。
-- [YouTube 影片來源](docs/YOUTUBE.md)逐片顯示逐字稿狀態。可選用同片公開說明摘要。時間碼定位原文，請核對問答和更正。影片回合不寫入本機記憶，直接回覆只引用該段正文。額外查詢預設關閉。
+- 開啟記憶後，同一人在同一伺服器和頻道的普通公開對話（未帶入引用或其他素材），可以用斜線指令、提及或合格的回覆接續。私人對話另存。模型會收到先用已有對話、常識和可用本機工具作答的指引，但仍可能選錯。若選用搜尋，搜尋請求只帶當前問題所需資料，不帶先前對話或中途草稿。當輪未帶歷史時，搜尋可能附上本機工具結果。該輪不寫入記憶。
+- [YouTube 影片來源](docs/YOUTUBE.md)逐片顯示逐字稿狀態。可另列同片公開說明欄引文或章節。時間碼定位原文，請核對問答和更正。影片回合不寫入本機記憶，允許引用且可讀時，回覆只引用該頁正文。額外查詢預設關閉。
 - [公開 HTTPS 網址讀取](docs/PUBLIC-LINKS.md)預設關閉。開啟 `EXTRA_ENABLED` 和 `URL_READ_ENABLED` 後，各文字供應商均可在 `ask` 勾選 `read_links=true`。無正文時不呼叫模型，有正文時最多一次。標註及回覆的自動選取只開放給內建 1min.AI 端點的 `qwen3.7-flash`，還需啟用互動模式且工具回合數大於零。此路徑可能使用一至兩次模型請求，語意判斷可能出錯。網址讀取請與附件、JSON、強制搜尋與 YouTube 分開使用。即使不取文，影片和一般網頁也要分開提問。
   每次預設最多 8 個網址，可調為 1–8 個。每批最多並行 2 個，排隊與重新導向共用 12 秒。每頁最多讀入 1 MiB，提供最多 1,800 字元的靜態摘錄。回覆會列出文字來源和是否截斷，未截斷也可能只讀到部分內容。
 - `EXTRA_ENABLED` 管理搜尋、附件、YouTube 與網址讀取，另有各自開關。`JSON_ENABLED`、`HISTORY_ENABLED` 獨立生效。已知不支援的組合會先拒絕，通過檢查後即使取文失敗或模型逾時仍可能計入一次提問。
@@ -62,7 +64,7 @@
 - `GUILDS_JSON` 集中設定所有伺服器、成員／角色權限與 single、allowlist、all、denylist 模式。既有部署可用 `botmenagerie migrate-guilds --apply` 安全遷移。詳見 [頻道政策](docs/CHANNEL-POLICIES.md)。
 - 錯誤頻道直接提及時，以本地固定文字指引授權且實際可檢視／傳訊的指定頻道。每個使用者、來源頻道與伺服器各自計算 CD，不使用 AI 或扣本機提問額度。錯誤頻道的 slash 指令提示為私人訊息，獨立於公開提示 CD。
 - 指定頻道支援直接提及及同頻道回覆 Bot；未提及時須以文字回覆可核實的本 Bot 訊息，只附檔不會啟動。另需 `MESSAGE_CONTENT_INTENT=true`（同時在 Discord Developer Portal 啟用）和 `REPLY_TO_BOT_ENABLED=true`。
-- `REPLY_CONTEXT_ENABLED=true`（預設）：回覆同頻道訊息並提及 Bot 時，僅讀取明確引用的可見文字；上限 2,000 字元且 JSON 資料塊最多 2,400 字元。引用文字可能送往 AI，不下載引用附件。只要帶入原文，整輪就不讀取或更新一般聊天記憶。無法取得原文時，Bot 會在本機提示貼上文字，不呼叫 AI。例外是回覆已核實的本 Bot 訊息，但沒有可引文字時，仍可按本次新問題處理。此時若只送出一般提問，可按設定沿用聊天記憶。
+- `REPLY_CONTEXT_ENABLED=true`（預設）：同頻道回覆並提及 Bot，或合格的免提及回覆，僅讀取明確引用的可見文字；上限 2,000 字元且 JSON 資料塊最多 2,400 字元。引用文字可能送往 AI，不下載引用附件。只要帶入原文，整輪就不讀取或更新一般聊天記憶。無法取得原文時，Bot 會在本機提示貼上文字，不呼叫 AI。例外是回覆已核實的本 Bot 訊息，但沒有可引文字時，仍可按本次新問題處理。此時若只送出一般提問，可按設定沿用聊天記憶。
 - `THREADS_ENABLED=true`（預設）允許指定頻道下可驗證授權的活躍討論串；實際討論串 ID 各自保存記憶、reset 與提醒 CD。需 Bot 及使用者具備 View Channel、Send Messages in Threads，Bot 另需 Read Message History。私人串需要可驗證的成員資格或管理討論串權限；缺少快取證據時拒絕。程式不主動加入或解封討論串。
 - 長回覆依 UTF-16 安全分段；無法保留完整格式時附原始文字檔。普通文字達輸出上限時保留已取得的內容並提示可追問；不完整 JSON 不作成功檔案交付。
 - `PROVIDER=onemin` 且 `ONEMIN_INTERACTIVE_ENABLED=true` 時可選擇原生串流文字、基本算術、設定時區的時間工具，以及模型主動要求的一次搜尋升級。僅對相容模型啟用；額外 API 呼叫可能另計費，沒有自動重試。既有 Unified 媒體／搜尋路徑不因工具設定改寫。
@@ -80,7 +82,7 @@ NATIVE_MEDIA_MAX_TOTAL_BYTES=8388608
 
 完整設定及驗證方式見 [設定與本機測試](docs/CONFIGURATION.md)。
 
-**可選文字處理**　一般回覆保留重複字句、標點、表情與換行。可選擇 OpenCC 臺灣繁體轉換及指定詞語寫法。文字預覽、最終回覆和新寫入的本機記憶採用相同轉換，既有記憶保持原樣。Discord 表格列表化及程式碼區塊分段只影響顯示。JSON 模式保留原字串。另可選用 1min.AI 啟動模型清單檢查、每輪能力提示及工具模式的一次 JSON 整理，並保留已回傳的 token 統計。
+**可選文字處理**　一般回覆保留重複字句、標點、表情與換行。可選擇 OpenCC 臺灣繁體轉換及指定詞語寫法。文字預覽、最終回覆和新寫入的本機記憶採用相同轉換，既有記憶保持原樣。Discord 表格列表化及程式碼區塊分段只影響顯示。JSON 模式保留原字串。另可選用 1min.AI 啟動模型清單檢查、每輪能力提示及 [Unified 或互動文字模式的 JSON 整理](docs/PROVIDERS.md)（最多額外一次），並保留已回傳的 token 統計。
 
 ```dotenv
 UI_LOCALE=zh-TW

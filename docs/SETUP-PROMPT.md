@@ -4,23 +4,36 @@ BotMenagerie uses a common local editor for the desktop GUI, terminal TUI and sc
 
 **從原設定目錄開啟 / Open from your profile folder**　[首次安裝](GETTING-STARTED.zh-TW.md#install) · [First install](QUICKSTART.en.md#2-install-in-an-empty-folder) · [更新、重裝與切回 / Update and rollback](WINDOWS-UPDATE.md)。
 
-[v0.3.1 下載與驗證 / Downloads](release-0.3.1/RELEASE.md) · [Windows ZIP](WINDOWS-UPDATE.md#kit) · [Verify the download](WINDOWS-UPDATE.md#kit-en). Use the same virtual environment for GUI and TUI. After `install.py new`, skip `init`. An existing profile never needs initialization.
+[v0.3.2 候選校驗 / Candidate checks](release-0.3.2/RELEASE.md) · [Windows ZIP](WINDOWS-UPDATE.md#kit) · [Verify the download](WINDOWS-UPDATE.md#kit-en). Use the same virtual environment for GUI and TUI. After `install.py new`, skip `init`. An existing profile never needs initialization.
 
 若要修復舊版誤存的空白 BOM 角色檔，先保留原檔與備份，再按[角色復原說明](#bom-recovery)操作。切回舊版前先用目前的精靈確認角色內容有效。
 
-Windows 依教學安裝後，每次只開一個編輯器。以下三行分別開啟視窗、打開英文終端選單、列出 77 個欄位的設定狀態。請選一行。重裝至第二個環境時改用 `.venv-0.3.1-b`。
+Windows 依教學安裝後，每次只開一個編輯器。以下三行分別開啟視窗、打開英文終端選單、列出 77 個欄位的設定狀態。請選一行。重裝至第二個環境時改用 `.venv-0.3.2-b`。
 
 ```powershell
-.\.venv-0.3.1\Scripts\python.exe -m botmenagerie.setup_wizard gui
-.\.venv-0.3.1\Scripts\python.exe -m botmenagerie.setup_wizard tui
-.\.venv-0.3.1\Scripts\python.exe -m botmenagerie.setup_wizard list
+.\.venv-0.3.2\Scripts\python.exe -m botmenagerie.setup_wizard gui
+.\.venv-0.3.2\Scripts\python.exe -m botmenagerie.setup_wizard tui
+.\.venv-0.3.2\Scripts\python.exe -m botmenagerie.setup_wizard list
 ```
 
 If Tk is unavailable, run the second command. The package registers one console command, `botmenagerie`. The wizard is a Python module. In the examples below substitute the Python and console executables from your active environment. Use `init --apply` only when creating a new profile. Stop the service before a restore and run `check` before restarting.
 
+<a id="operate"></a>
+## 從哪裡改設定 / Choose an editor
+
+| 目的 / Task | 操作 / Action |
+| --- | --- |
+| 視窗 / GUI | 先檢查語言、伺服器與模型，驗證後按「儲存」。角色文字另用「儲存並備份」。Check language, servers and model, validate and save. Use **Save + backup** separately for the current Prompt. |
+| 終端 / TUI | 輸入編號改欄位。`g` 伺服器、`r` 供應商、`v` 檢查、`s` 確認儲存、`b` 回復設定、`p` 角色、`q` 取消。Enter a field number or use `g` guilds, `r` provider, `v` validate, `s` save with confirmation, `b` restore settings, `p` Prompt, `q` cancel. |
+| 指令 / CLI | 從資料目錄執行 `python -m botmenagerie.setup_wizard list` 查狀態，`provider-guide` 查供應商說明。匯入、回復先預覽。Run the wizard module from the profile directory. Use `list` for field status, `provider-guide` for adapter help, then preview imports and restores before adding `--apply`. |
+
+`botmenagerie providers` 列出供應商。`botmenagerie check` 檢查啟動設定。單獨輸入 `botmenagerie` 等同 `run`，會嘗試連線。以下使用 `<` 的範例是非互動式 shell 輸入重導向，請勿直接貼進 PowerShell。
+
+Use `botmenagerie providers` for the adapter list and `botmenagerie check` to validate startup settings. Running `botmenagerie` with no action defaults to `run` and attempts a connection. Examples with `<` use shell input redirection. Use a compatible shell such as Bash for them. PowerShell does not accept that syntax.
+
 ## 檔案、草稿與啟動環境 / File, draft and startup
 
-本篇適用於 v0.3.1。`ask` 只有 `public`，私人選 `public=False`，公開選 `public=True`，省略依 `PUBLIC_DEFAULT`，出廠公開。換版或切回後獲准連線時，請[逐伺服器核對同步](WINDOWS-UPDATE.md#sync)並重開表單，欄位不合即取消。私人只限制 Discord 顯示。初次練習請採[低額度與進階功能關閉的設定](CONFIGURATION.md#daily)。
+本篇適用於 v0.3.2。`ask` 只有 `public`，私人選 `public=False`，公開選 `public=True`，省略依 `PUBLIC_DEFAULT`，出廠公開。換版或切回後獲准連線時，請[逐伺服器核對同步](WINDOWS-UPDATE.md#sync)並重開表單，欄位不合即取消。私人只限制 Discord 顯示。初次練習請採[低額度與進階功能關閉的設定](CONFIGURATION.md#daily)。
 
 精靈只讀選定目錄。尚無檔案時標示範本，缺少可推導的行為值時顯示「使用預設」，其餘區分明設、空白無效、必填缺漏、未儲存及條件停用。切換供應商時，未填的 `BASE_URL` 旁會顯示已知內建端點。這些都不能證明現役服務採用該值。
 
@@ -40,15 +53,15 @@ At smaller window sizes, the category selector keeps every page reachable with C
 
 ## Current Prompt editing
 
-`UI_LOCALE` sets the v0.3.1 GUI, Bot and newly generated role draft language. The TUI and CLI prompts stay in English. Changing the language leaves the existing role and unsaved text alone. `OUTPUT_LOCALE` controls optional answer conversion separately. The preview uses the same trimmed official `BOT_NAME` as startup. Only the literal `{{BOT_NAME}}` expands. Blank names are rejected. An absent name uses the package default. This does not change `COMMAND_GROUP`.
+`UI_LOCALE` sets the v0.3.2 GUI, Bot and newly generated role draft language. The TUI and CLI prompts stay in English. Changing the language leaves the existing role and unsaved text alone. `OUTPUT_LOCALE` controls optional answer conversion separately. The preview uses the same trimmed official `BOT_NAME` as startup. Only the literal `{{BOT_NAME}}` expands. Blank names are rejected. An absent name uses the package default. This does not change `COMMAND_GROUP`.
 
-v0.3.1 的 `prompt-show` 讀原文，`prompt-preview` 顯示加入正式名稱後的內容，兩者都可能含私人角色，請只在自己的終端使用。TUI 選 `p` 再選 `v` 可看同樣預覽。角色檔更換後先儲存設定、重載目標，才可寫入或回復。預覽的換行會統一，備份保留原始位元組。
+v0.3.2 的 `prompt-show` 讀原文，`prompt-preview` 顯示加入正式名稱後的內容，兩者都可能含私人角色，請只在自己的終端使用。TUI 選 `p` 再選 `v` 可看同樣預覽。角色檔更換後先儲存設定、重載目標，才可寫入或回復。預覽的換行會統一，備份保留原始位元組。
 
 The default running persona is `persona.txt`, selected by `PROMPT_FILE` in `.env`. **Editing the current Prompt does not require creating or activating an additional Prompt file.**
 
 - GUI: open **角色 Prompt** (**Prompt** in English), edit the loaded text, then **儲存並備份** (**Save + backup**). **預覽 / Preview** renders the effective Prompt without writing. **回復 Prompt / Restore Prompt** selects a backup, validates it and creates another backup before restoring the current file. Unsaved Prompt edits must first be saved or discarded. Each write requires confirmation.
 - TUI (SSH): select `p`, choose `e` to edit the existing full text or `g` to generate a guided draft, enter replacement lines, finish with `.save` and explicitly confirm. Choose `r` to list backups, explicitly view the local Prompt diff and confirm restoration.
-- CLI (offline, from repository root):
+- CLI (offline, from the profile directory):
 
 ```sh
 python -m botmenagerie.setup_wizard prompt-show
@@ -107,7 +120,7 @@ Existing legacy Discord route policies require equivalent migration before chang
 
 ## Security and acceptance status
 
-The [release receipt](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978) covers v0.2.0. The [earlier matrix](READINESS-2026-12-19.md) is historical. v0.3.1 uses offline tests. Use disposable profiles with synthetic credentials. Hosted tests require separate owner approval.
+The [release receipt](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978) covers v0.2.0. The [earlier matrix](READINESS-2026-12-19.md) is historical. v0.3.2 uses offline tests. Use disposable profiles with synthetic credentials. Hosted tests require separate owner approval.
 
 ## Configuration backup, restore and scriptable import
 
