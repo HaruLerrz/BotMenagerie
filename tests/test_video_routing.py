@@ -185,7 +185,7 @@ async def test_mixed_markdown_before_page_limit(config_factory, monkeypatch, lim
 
 
 @pytest.mark.parametrize('explicit', [False, True])
-async def test_mixed_markdown_slash_keeps_the_read_opt_in(config_factory, monkeypatch, explicit):
+async def test_mixed_markdown_slash_rejected_with_or_without_reading(config_factory, monkeypatch, explicit):
     rt, calls = service(config_factory, **OPTIONS)
     guards = no_pages(monkeypatch, rt)
     bot = build_client(rt.cfg, rt)
@@ -193,14 +193,10 @@ async def test_mixed_markdown_slash_keeps_the_read_opt_in(config_factory, monkey
         event = interaction()
         question = f'請比較 [影片]({VIDEO})與[文章]({PAGE})'
         await submit(bot, event, *([('read_links', True)] if explicit else []), question=question)
-        if explicit:
-            event.response.defer.assert_not_awaited()
-            assert event.response.send_message.await_args.kwargs['ephemeral']
-            assert 'separately' in event.response.send_message.await_args.args[0]
-        else:
-            assert 'result' in event.edit_original_response.await_args.kwargs['content']
-            assert question in calls[0][1]['promptObject']['prompt']
-        check_route(rt, calls, guards, None if explicit else 'chat-with-ai')
+        event.response.defer.assert_not_awaited()
+        assert event.response.send_message.await_args.kwargs['ephemeral']
+        assert 'separately' in event.response.send_message.await_args.args[0]
+        check_route(rt, calls, guards, None)
     finally:
         await bot.close()
 

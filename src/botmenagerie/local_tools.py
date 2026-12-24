@@ -56,7 +56,8 @@ LOCAL_TOOLS = (
             {"expression": {"type": "string"}}, ["expression"]),
     _schema("current_time", "Get the current date and time in the configured timezone."),
 )
-WEB_TOOL = _schema("web_search", "Request a single web search when current or external evidence is needed.")
+WEB_TOOL = _schema("web_search", "Search once only if explicitly requested or external evidence is needed. "
+                                 "Search receives no chat history.")
 
 
 def parse_args(raw: str) -> dict:

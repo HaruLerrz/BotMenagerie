@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from test_video_evidence import inline_answer
 from test_video_reply import (A, B, archive, evidence, interaction, no_external_configuration,
                               session)
 
@@ -71,7 +72,7 @@ async def test_masked_links_preserve_the_adjacent_correction(
     text = (f'{ANSWER} 非 72000 元，訂正見 {OTHER}{separator}91300元。'
             f'另附[調整表]({OTHER}?a=red,{TRACKING}&v={B})')
     result, prompt = await turn(config_factory, monkeypatch, caplog, question, text)
-    fields, body = result['content'].split('\n>>> ', 1)
+    fields, body = inline_answer(result['content'])
     assert '49100元' in prompt and '以後' in prompt
     assert '84200元' not in prompt
     assert '使用者提供的資料' not in fields and '逐字稿取得狀態未確認' in fields
@@ -130,7 +131,7 @@ async def test_quantity_correction_requires_exact_selection_from_the_same_export
     archive(tmp_path, A, transcript=transcript)
     result, prompt = await turn(config_factory, monkeypatch, caplog, f'最後確認的出貨數量是多少？ {VIDEO}', text)
     assert all(line not in prompt for line in lines)
-    fields, body = result['content'].split('\n>>> ', 1)
+    fields, body = inline_answer(result['content'])
     assert body == ANSWER and '已取得逐字稿' in fields
     assert '37 件' not in fields and 'video-quotes' not in fields
     assert fields.index(lines[0]) < fields.index(lines[1]) < fields.index(lines[2])

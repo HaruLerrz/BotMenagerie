@@ -40,6 +40,7 @@ VALIDATION_ZH = {
     'Invalid web mode': '搜尋模式無效。',
     'Public link reading is disabled by the administrator': '管理員尚未開放讀取公開網址。',
     'Link reading and JSON output cannot be combined': '讀取網址時請關閉 JSON 輸出。',
+    'Ask about YouTube videos and web pages separately': '請將 YouTube 影片與一般網頁分開提問。',
     'Ask separately about links, attachments, JSON, search and YouTube':
         '請將網址讀取與附件、JSON、強制搜尋或 YouTube 解讀分開提問。',
     'Enter links separately with spaces between them': '無法確認網址邊界，請在連結之間加上空格，分開輸入。',

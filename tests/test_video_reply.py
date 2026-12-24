@@ -14,7 +14,7 @@ from link_fixtures import answer
 from test_parity import Message
 from test_search_modes import service
 from test_slash_visibility import group, interaction
-from test_video_evidence import A, B, enable, resource
+from test_video_evidence import A, B, enable, inline_answer, resource
 
 
 def archive(tmp_path, video_id, *, description='', transcript=None):
@@ -65,21 +65,21 @@ async def test_verified_video_reply(config_factory, tmp_path, monkeypatch, case)
         assert not rt.history.items
     assert [route for route, _ in calls] == ['chat-with-ai']
     result = event.edit_original_response.await_args.kwargs['content']
-    fields, quoted = result.split('\n>>> ', 1)
+    fields, quoted = inline_answer(result)
     assert '上游回覆 · 未核實' in fields and quoted == model.split('\n```')[0]
     assert '這段討論成本' not in fields and '這段討論成本' in quoted and 'video-quotes' not in result
     if case in ('claims', 'denies', 'description', 'pair'):
-        assert '逐字稿取得狀態未確認' in result
+        assert '逐字稿取得狀態未確認' in fields
         assert '沒有字幕' not in fields and '我看過' not in fields
         if case in ('claims', 'denies'):
             assert '已取得逐字稿' not in fields and '&t=' not in result
     if case in ('description', 'pair'):
-        assert '僅依影片說明欄' in result and '租金與人事成本' in result
+        assert '僅依影片說明欄' in fields and '租金與人事成本' in fields
     if case in ('times', 'pair'):
         assert '已取得逐字稿' in fields and '模型選段' in fields
         assert fields.count('&t=') == 2 and '&t=' not in quoted
         for quote, second in [('單店月租 5 萬', 72), ('三店合計月租 12 萬', 200)]:
-            assert any(quote in line and f'{A}&t={second}s' in line for line in result.splitlines())
+            assert any(quote in line and f'{A}&t={second}s' in line for line in fields.splitlines())
         assert '&t=99' not in result
 
 
@@ -262,6 +262,8 @@ async def test_generation_failure_still_labels_each_video(config_factory, monkey
         assert not result.get('attachments') and result['content'].count('逐字稿取得狀態未確認') == 2
         assert '第二支的公開說明' in result['content'] and '已取得逐字稿' not in result['content']
         assert '上游回覆，' not in result['content']
+        assert '-# 上游回覆' not in result['content']
+        assert not evidence.own_quote(NS(content=result['content'], author=None)).content
         assert not rt.history.items and rt.usage_meter.report()['calls'] == 1
         denied.assert_not_called()
         post.assert_awaited_once()

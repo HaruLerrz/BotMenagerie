@@ -429,6 +429,8 @@ class OneminAdapter(OpenAICompatible):
         available = list(LOCAL_TOOLS) if local else []
         if auto_web:
             available.append(WEB_TOOL)
+            system += ('\nUse the supplied conversation, general knowledge and available local tools '
+                       'to answer directly when sufficient.')
         messages = [{'role': 'system', 'content': _json_instruction(system, json_output)}]
         messages.extend({'role': m.role, 'content': m.content} for m in history)
         messages.append({'role': 'user', 'content': question})

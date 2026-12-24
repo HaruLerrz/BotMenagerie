@@ -58,6 +58,10 @@ Non-1min.AI adapters implement opt-in native inline media request encoding for C
 
 `EXTRA_ENABLED` gates search, attachments, YouTube and public links alongside their individual switches. JSON validation and history have separate controls. `web=auto` never turns wording into a direct search. Only eligible interactive 1min.AI text requests can offer a search tool. Interactive mode is off by default. A valid model call can add one search request. Choose `web=on` to request search directly where supported, including with remote files or YouTube. Use `web=off` to prevent a search even if the model would choose one. Natural language alone cannot enforce this setting.
 
+With memory enabled, ordinary public turns from the same user, server and channel share context across slash commands, mentions and eligible replies. Private turns stay separate. An eligible model is asked to use the conversation, general knowledge and available local tools first. It can still choose search. The search request excludes history, drafts and local tool results, and the search turn stays out of memory.
+
+Send YouTube links and ordinary page links in separate questions, even with reading disabled. [Video replies](YOUTUBE.md#english-guide) show source status separately from the unverified Markdown answer.
+
 **Reattach a file to ask about it again.** Files, readable Discord quotes, page reads and videos use only the current turn. No earlier chat is included and the entire exchange stays out of local conversation history. Supply the file, quote or link again to continue. These turns have no local tools or automatic search. Request `web=on` explicitly if your settings and provider support it. Keep page reading separate.
 
 Actual search requests omit history, and the turn stays out of memory even without source metadata. Offering search in ordinary chat leaves memory intact when the model does not use it. Pasting unlabelled text into a normal question uses ordinary chat. Providers may still receive or retain what you send.

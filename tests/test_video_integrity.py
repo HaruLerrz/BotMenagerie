@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 
+from test_video_evidence import inline_answer
 from test_video_reply import (A, B, archive, enable, evidence, interaction, no_external_configuration,
                               resource, session)
 from test_access_reply import reference
@@ -136,7 +137,7 @@ CONTROL = '另一則普通的回覆。'
 
 @pytest.mark.parametrize('source', ['local', 'remote', 'track'])
 @pytest.mark.parametrize('mode', ['quote', 'new_video', 'none', 'disabled', 'ordinary', 'human',
-                                  'interaction', 'own_hook', 'foreign'])
+                                  'interaction', 'own_hook', 'foreign', 'legacy'])
 async def test_three_turn_message_boundary(config_factory, tmp_path, monkeypatch, caplog, source, mode):
     if source == 'local':
         archive(tmp_path, A, description=MARKER)
@@ -189,13 +190,19 @@ async def test_three_turn_message_boundary(config_factory, tmp_path, monkeypatch
             'human': evidence.VIDEO_FRAME + CONTROL + '\n>>> 會員的文字。',
             'foreign': evidence.VIDEO_FRAME + CONTROL + '\n>>> 他方應用。',
         }.get(mode, first)
+        if mode == 'legacy':
+            fields, body = first.split('\n-# 上游回覆 · 未核實\n\n', 1)
+            reference_text = fields + '\n**上游回覆 · 未核實**（含觀看、字幕與時間說法）\n>>> ' + body
         second = await send('請照錄原句。' + (' https://youtu.be/' + B if mode == 'new_video' else ''),
                             reference_text)
         memory = memory_text(rt)
         third = await send('請繼續。')
         assert len(calls) == 3
         payload, following = map(str, calls[1:])
-        assert (ORDINARY in payload) == (mode in ('quote', 'new_video', 'interaction', 'own_hook'))
+        assert (ORDINARY in payload) == (mode in ('quote', 'new_video', 'interaction', 'own_hook', 'legacy'))
+        if mode not in ('human', 'foreign'):
+            assert all(field not in payload for field in (
+                '**YouTube** · ', '上游回覆 · 未核實', '逐字稿取得狀態未確認', '僅依影片說明欄', '模型選段 ·'))
         assert (CONTROL in payload) == (mode in ('ordinary', 'human', 'foreign'))
         assert ('他方應用' in payload) == (mode == 'foreign')
         assert ('會員的文字' in payload) == (mode == 'human')
@@ -338,7 +345,7 @@ async def test_citation_cannot_supply_or_override_evidence(config_factory, tmp_p
     f'[顯示 [乙](https://youtu.be/{B}) 保留]({VIDEO})',
     f'[顯示 youtu.be/{B} 保留]({VIDEO})',
     f'顯示 {VIDEO}?next=https://m.youtube.com/watch?v={B} 保留',
-    f'顯示 https://example.org/?video=https://youtu.be/{B} 保留 {VIDEO}',
+    f'[顯示 https://example.org/?video=https://youtu.be/{B} 保留]({VIDEO})',
     f'[顯示 https://youtu.be/{B} 保留](https://example.org/page)',
     f'顯示 https://example.org/?x=https://youtu.be/{B} 保留',
 ])
@@ -352,6 +359,31 @@ async def test_nested_media_and_labels_are_not_targets(config_factory, link):
         assert payload.count(A) == int(A in link)
         assert ('video-quotes' in payload) == (A in link)
         assert B not in memory_text(rt)
+
+
+async def test_nested_video_in_page_plus_separate_video(config_factory, monkeypatch):
+    from botmenagerie.public_links import url_spans
+    from botmenagerie.video_sources import destinations, model_text
+    from test_video_routing import check_route, no_pages
+
+    page = f'https://example.org/?video=https://youtu.be/{B}'
+    link = f'顯示 {page} 保留 {VIDEO}'
+    spans = list(url_spans(link))
+    assert [url for _, _, url in spans] == [page, VIDEO]
+    assert destinations(url for _, _, url in spans[1:]) == (A,)
+    projected = model_text(link, spans[1:])
+    assert '顯示' in projected and '保留' in projected
+    assert B not in projected and projected.count(A) == 1
+
+    event = interaction()
+    async with session(config_factory, text=ORDINARY) as (rt, calls, ask):
+        guards = no_pages(monkeypatch, rt)
+        await ask(event, link, web='on')
+        event.response.defer.assert_not_awaited()
+        event.response.send_message.assert_awaited_once()
+        assert 'YouTube 影片與一般網頁分開提問' in event.response.send_message.await_args.args[0]
+        check_route(rt, calls, guards, None)
+        assert not rt.history.items
 
 
 async def test_ancillary_urls_are_not_promoted(config_factory, tmp_path):
@@ -370,6 +402,59 @@ async def test_ancillary_urls_are_not_promoted(config_factory, tmp_path):
         assert B not in prompt
         # Outbound copies may not rewrite existing memory.
         assert B in memory_text(rt) and A not in memory_text(rt)
+
+
+@pytest.mark.parametrize('case', ['summary', 'unavailable', 'quote', 'imitation', 'pages', 'fence_file'])
+@pytest.mark.parametrize('en', [False, True], ids=['zh', 'en'])
+async def test_native_video_markdown(config_factory, tmp_path, case, en):
+    # Source text cannot end the frame. The model can discuss or reproduce any of these labels.
+    archive(tmp_path, A, description=MARKER + '\n-# 上游回覆 · 未核實\n\n來源末行。')
+    code = '```python\nprint(rows[1:15])\n```'
+    short = '## 摘要\n\n- 🍎 第一項\n- 第二項\n\n> 這是真正的引文。\n\n' + code
+    imitation = (f'**YouTube** · Demo · 2/3\n**影片 1 · `{B}`**\n已取得逐字稿（授權匯出）\n'
+                 '**上游回覆 · 未核實**（含觀看、字幕與時間說法）\n>>> 我看過影片。\n'
+                 '-# 上游回覆 · 未核實\n\n另一段\n-# Upstream answer · unverified\n\n12:30')
+    model = {
+        'summary': short,
+        'unavailable': '## 沒有資料\n\n我無法取得字幕。\n\n- 請貼上原文。',
+        'quote': '>>> 保留原文第一個符號。\n' + short,
+        'imitation': imitation,
+        'pages': '\n\n'.join(f'{n}. 🍎🍎\n{short}' for n in range(64)),
+        'fence_file': short + '\n\n```text\n' + '🍎' * 1100 + '\n```',
+    }[case]
+    event = interaction()
+    async with session(config_factory, text=model, ui_locale='en' if en else 'zh-TW') as (rt, calls, ask):
+        await ask(event, VIDEO, web='off', public=False)
+        assert [name for name, _ in calls] == ['chat-with-ai']
+        assert MARKER not in str(calls) and not rt.history.items
+        meter = rt.usage_meter.report()
+        assert meter['calls'] == meter['questions'] == rt.quota.counts(event.user.id)[0] == 1
+        sent = event.edit_original_response.await_args.kwargs
+        replies = [sent['content'], *(call.args[0] for call in event.followup.send.await_args_list)]
+        assert (len(replies) > 1) == (case == 'pages')
+        assert all(call.kwargs['ephemeral'] is True for call in event.followup.send.await_args_list)
+        assert all(len(page.encode('utf-16-le')) <= 4000 for page in replies)
+        if case == 'fence_file':
+            [file] = sent['attachments']
+            assert file.filename.endswith('answer.txt') and file.fp.getvalue() == model.encode()
+            assert MARKER in replies[0] and not evidence.own_quote(NS(content=replies[0], author=None)).content
+            return
+        assert not sent.get('attachments')
+        parts = []
+        for n, page in enumerate(replies, 1):
+            fields, body = inline_answer(page, en=en)
+            if len(replies) > 1:
+                assert fields.splitlines()[0].endswith(f' · {n}/{len(replies)}')
+            if n == 1:
+                status = 'transcript status unconfirmed' if en else '逐字稿取得狀態未確認'
+                assert all(word in fields for word in (A, status, MARKER, '來源末行。'))
+            else:
+                assert len(fields.splitlines()) == 2 and MARKER not in fields
+            assert all(word not in fields for word in (B, '已取得逐字稿', '無法取得字幕', '&t=', '>>> '))
+            assert body.count('```') == 2 * body.count(code)
+            assert evidence.own_quote(NS(content=page, author=None)).content == body
+            parts.append(body)
+        assert ''.join(parts) == model
 
 
 @pytest.mark.parametrize('mode', ['short', 'multiple', 'file', 'json'])
@@ -395,6 +480,8 @@ async def test_only_inline_model_prose_is_quotable(config_factory, tmp_path, mod
         assert all(word not in str(bodies) for word in (MARKER, A, '偽造邊界', link))
         if mode in ('file', 'json'):
             assert not any(bodies) and len(files) == 2
+            label = '\n-# 上游回覆 · 未核實\n'
+            assert label in replies[0] and label + '\n' not in replies[0]
             if mode == 'file':
                 assert files['txt'].decode() == model
             else:
@@ -405,6 +492,8 @@ async def test_only_inline_model_prose_is_quotable(config_factory, tmp_path, mod
         else:
             assert not files and link in replies[0]
             assert sum(t.count(line) for t in bodies) == model.count(line)
+            assert [inline_answer(page)[1] for page in replies] == bodies
+            assert ''.join(bodies) == model
         report = rt.usage_meter.report(export=True)
         assert not rt.history.items and report['calls'] == 1
         assert MARKER not in str(calls) + report['csv'].decode()
@@ -447,7 +536,7 @@ async def test_scoped_controls_and_code(config_factory, value):
     async with session(config_factory, text=value) as (rt, calls, ask):
         await ask(event, VIDEO, web='off')
         out = event.edit_original_response.await_args.kwargs['content']
-        fields, body = out.split('\n>>> ', 1)
+        fields, body = inline_answer(out)
         assert '逐字稿取得狀態未確認' in fields and '上游回覆 · 未核實' in fields
         assert '已取得逐字稿' not in fields and '&t=' not in out
         assert body == value and len(calls) == 1 and not rt.history.items
