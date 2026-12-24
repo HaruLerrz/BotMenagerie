@@ -63,7 +63,10 @@ def verify_preview(wire, calls, source, caplog):
     edits = wire.edits()
     if source == 'plain':
         assert body.get('tools') and PREVIOUS in str(body)
-        assert any(DRAFT in part for part in wire.before_second)
+        # A later frame can still request a tool. Release a verified prefix only
+        # after that decision, and still deliver the complete ordinary answer.
+        assert all(DRAFT not in part for part in wire.before_second)
+        assert any(DRAFT in part for part in edits[:-1])
     else:
         assert not body.get('tools') and PREVIOUS not in str(body)
         assert DRAFT in body['messages'][-1]['content']

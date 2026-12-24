@@ -330,6 +330,21 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
     def file_objects(files):
         return [discord.File(io.BytesIO(data), filename=filename) for filename, data in files]
 
+    def delivery_writer(edit, send_page, *, json_output=False):
+        async def deliver(result: Reply) -> bool:
+            contents, attachments = render_reply(cfg, result, json_output=json_output)
+            opts = {'allowed_mentions': mention_policy}
+            if attachments:
+                opts['attachments'] = file_objects(attachments)
+            check_access()
+            await edit(content=contents[0], **opts)
+            check_access()
+            for content in contents[1:]:
+                await send_page(content)
+                check_access()
+            return True
+        return deliver
+
     def describe_provider_error(exc):
         note = ''
         if isinstance(exc, VideoProviderError):
@@ -430,6 +445,9 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                               and callable(getattr(target, 'is_system', None)) and not target.is_system())
             question = question or (tr('Please analyze the attached files.', '請解讀這些附件。') if message.attachments else
                                     tr('Please explain the referenced message.', '請說明引用的訊息。') if quoted_context is not None else tr('Hello!', '你好！'))
+            async def send_page(content):
+                await message.channel.send(content, allowed_mentions=mention_policy)
+
             original = None
             try:
                 validate_attachments(message.attachments, cfg)
@@ -440,25 +458,17 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                 original = await message.reply(tr(f'**{name} is thinking…**', f'**{name} 正在思考…**'), mention_author=False, allowed_mentions=mention_policy)
                 if not can_deliver():
                     return
-                result = await runtime.ask(guild_id=gid, channel_id=cid, user_id=uid,
+                await runtime.ask(guild_id=gid, channel_id=cid, user_id=uid,
                     private=False, question=question, role_ids=roles, scope=scope, quoted_context=quoted_context,
                     auto_links=auto_links, link_quote=link_quote,
                     access_check=can_deliver,
                     load_files=(lambda: read_files(message.attachments, cfg)) if message.attachments else None,
-                    progress=progress_writer(original.edit, can_deliver=can_deliver))
-                if not can_deliver():
-                    return
-                contents, attachments = render_reply(cfg, result)
-                opts = {'allowed_mentions': mention_policy}
-                if attachments:
-                    opts['attachments'] = file_objects(attachments)
-                await original.edit(content=contents[0], **opts)
-                for content in contents[1:]:
-                    if not can_deliver():
-                        return
-                    await message.channel.send(content, allowed_mentions=mention_policy)
+                    progress=progress_writer(original.edit, can_deliver=can_deliver),
+                    deliver=delivery_writer(original.edit, send_page))
                 return
-            except (BusyError, QuotaError, RequestError, AccessError) as exc:
+            except AccessError:
+                return
+            except (BusyError, QuotaError, RequestError) as exc:
                 error = validation_text(exc, cfg.ui_locale)
             except ProviderError as exc:
                 error = describe_provider_error(exc)
@@ -529,28 +539,23 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             if not can_deliver():
                 raise AccessError('Not authorized')
 
+        async def send_page(content):
+            await i.followup.send(content, ephemeral=private, allowed_mentions=mention_policy)
+
         try:
             supplied = [f for f in (attachment, attachment2) if f is not None]
             validate_attachments(supplied, cfg)
-            result = await runtime.ask(guild_id=i.guild_id, channel_id=i.channel_id,
+            await runtime.ask(guild_id=i.guild_id, channel_id=i.channel_id,
                 user_id=i.user.id, private=private, question=question, on_admitted=admit,
                 json_output=json_output, web=web, read_links=read_links, role_ids=_role_ids(i.user), scope=scope,
                 access_check=can_deliver,
                 load_files=(lambda: read_files(supplied, cfg)) if supplied else None,
-                progress=progress_writer(i.edit_original_response, json_output=json_output, can_deliver=can_deliver))
-            if not can_deliver():
-                return
-            contents, attachments = render_reply(cfg, result, json_output=json_output)
-            opts = {'allowed_mentions': mention_policy}
-            if attachments:
-                opts['attachments'] = file_objects(attachments)
-            await i.edit_original_response(content=contents[0], **opts)
-            for content in contents[1:]:
-                if not can_deliver():
-                    return
-                await i.followup.send(content, ephemeral=private, allowed_mentions=mention_policy)
+                progress=progress_writer(i.edit_original_response, json_output=json_output, can_deliver=can_deliver),
+                deliver=delivery_writer(i.edit_original_response, send_page, json_output=json_output))
             return
-        except (BusyError, QuotaError, RequestError, AccessError) as exc:
+        except AccessError:
+            return
+        except (BusyError, QuotaError, RequestError) as exc:
             error = validation_text(exc, cfg.ui_locale)
         except ProviderError as exc:
             error = describe_provider_error(exc)

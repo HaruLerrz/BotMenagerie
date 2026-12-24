@@ -7,6 +7,7 @@ import logging
 import sqlite3
 import time
 from collections import OrderedDict
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -401,7 +402,9 @@ class Runtime:
                   files: tuple[InputFile, ...] = (), web: str = "auto", progress=None, load_files=None,
                   scope: ChannelScope | None = None, quoted_context: str | None = None,
                   read_links: bool = False, auto_links: bool = False,
-                  link_quote: bool = False, access_check=None, on_admitted=None) -> Reply:
+                  link_quote: bool = False, access_check=None, on_admitted=None,
+                  deliver: Callable[[Reply], Awaitable[bool]] | None = None) -> Reply:
+        """Direct callers receive the reply here. Transports must confirm every part before history."""
         # Scope is internal transport metadata; history always uses the actual channel_id.
         if not self.authorized(guild_id, channel_id, user_id, role_ids or set(), scope=scope):
             raise AccessError("Not authorized")
@@ -499,6 +502,21 @@ class Runtime:
                     and (not auto_tool or current.auto_search)
                     and (not local_tool or current.tools)
                     and (not has_prior or current.history))
+
+        async def confirmed(reply: Reply) -> Reply:
+            # Keep the user slot and the live request grant through the last send.
+            if deliver is not None:
+                check_access()
+                try:
+                    delivered = await deliver(reply)
+                except Exception:
+                    # Even a failed edit must not trigger an error edit after revocation.
+                    check_access()
+                    raise
+                check_access()
+                if delivered is not True:
+                    raise RuntimeError("Incomplete reply delivery")
+            return reply
 
         try:
             with request_access(still_allowed):
@@ -640,10 +658,11 @@ class Runtime:
                     raise RequestError("System prompt and current question exceed context limit")
 
                 if candidates and not read_links and not features.auto_links:
-                    return Reply(ui(self.cfg.ui_locale,
-                                    'No links were opened. Automatic selection is unavailable. '
-                                    'Use `ask` with `read_links=true`.',
-                                    '本次未讀取網址。此設定無法自動選擇網址，請在 `ask` 勾選 `read_links`。'))
+                    notice = ui(self.cfg.ui_locale,
+                                'No links were opened. Automatic selection is unavailable. '
+                                'Use `ask` with `read_links=true`.',
+                                '本次未讀取網址。此設定無法自動選擇網址，請在 `ask` 勾選 `read_links`。')
+                    return await confirmed(Reply(notice))
                 # Validate the actual first round, including escaping and retained
                 # history. Later tool results or page bodies are not yet known.
                 while context and current_chars + sum(len(m.content) for m in context) > self.cfg.context_max_chars:
@@ -672,7 +691,9 @@ class Runtime:
                     self._last.popitem(last=False)
                 check_access()
                 if candidates:
-                    return await self._answer_links(candidates, explicit=read_links, system=system)
+                    answer = await self._answer_links(candidates, explicit=read_links, system=system)
+                    return await confirmed(answer)
+                held: list[str] = []
                 if use_advanced:
                     try:
                         answer = await self.provider.complete_advanced(
@@ -688,7 +709,15 @@ class Runtime:
                 elif interactive or external_stream:
                     async def normalized_progress(text):
                         check_access()
-                        await progress(self.normalizer.normalize(text))
+                        value = self.normalizer.normalize(text)
+                        if (auto_tool or local_tool) and value:
+                            # Any later frame can switch to a tool. Bound storage to
+                            # the first and latest candidate, even across many rounds.
+                            if len(held) == 2:
+                                held.pop()
+                            held.append(value[:self.cfg.progress_preview_chars])
+                            return
+                        await progress(value)
                         check_access()
                     preview = normalized_progress if progress is not None and not json_output and not isolated else None
                     if external_stream:
@@ -717,10 +746,20 @@ class Runtime:
                                              supplied=supplied_material(question, bool(files)))
                     check_access()
                     # A model's account of a video must not become evidence on a later turn.
-                    return replace(answer, video_note=note,
-                                   text=upstream_answer(answer.text, json_output=json_output, en=en))
+                    answer = replace(answer, video_note=note,
+                                     text=upstream_answer(answer.text, json_output=json_output, en=en))
+                    return await confirmed(answer)
                 searched = (answer.search_requested or answer.search_status is not None
                             or bool(answer.sources or answer.search_entries))
+                if not searched:
+                    # Publish only prefixes of the validated final reply. Discard
+                    # unrelated tool drafts, even if the provider emitted progress.
+                    for prefix in held:
+                        if answer.text.startswith(prefix):
+                            check_access()
+                            await progress(prefix)
+                            check_access()
+                await confirmed(answer)
                 if remember and self.features.history and not searched:
                     check_access()
                     self.history.add(history_key, question, answer.text)
