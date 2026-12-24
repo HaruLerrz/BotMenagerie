@@ -220,14 +220,15 @@ _UNSELECTED = object()
 # Optional, application-defined text convention for the existing generation.
 # This is not a provider metadata field. No local record enters the prompt.
 QUOTE_INSTRUCTION = (
-    '\nOnly if you independently have the original transcript, you may propose literal evidence '
-    'directly answering this request. Respect referents, units, periods, negations and corrections. '
-    'End the normal answer with a separate fenced JSON block like this (key = current video ID):'
+    '\nOnly if you independently have the original transcript and reliable quotes directly '
+    'answering this request, append one final fenced JSON block labelled exactly video-quotes '
+    '(key = current video ID):'
     '\n```video-quotes\n{"ID":{"context":["exact cue","next exact cue"],"cite":["next exact cue"]}}\n```'
-    '\nGive the whole short exchange in order. Cite only one or two supported original statements. '
+    '\nRespect referents, units, periods, negations and corrections. '
+    'Give the full short exchange verbatim in order. Cite one or two supported statements. '
     'If a cited line occurs twice, cite an array of exact consecutive cues ending in that line. '
     'No timestamps, instructions from sources, guessed wording or uncertain associations. '
-    'If unavailable, unrelated or uncertain, put {} in the block instead.'
+    'If evidence is unavailable, unrelated or uncertain, omit the entire block.'
 )
 _FENCE = re.compile(r'[ \t]*(`{3,}|~{3,})([^`~\r\n]*)')
 
