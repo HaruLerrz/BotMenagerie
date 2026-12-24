@@ -4,6 +4,7 @@ import json
 import pytest
 
 from test_video_delivery_guard import VIDEO, turn
+from test_video_evidence import inline_answer
 from test_video_reply import A, B, archive, no_external_configuration
 
 pytestmark = pytest.mark.asyncio
@@ -39,7 +40,7 @@ async def test_verbatim_selection(config_factory, tmp_path, monkeypatch, caplog,
     # no extra public lookup, no history and a single private Discord response.
     result, prompt = await turn(config_factory, monkeypatch, caplog, QUESTION, answer)
     assert 'video-quotes' in prompt and all(line not in prompt for line in lines)
-    fields, body = result['content'].split('\n>>> ', 1)
+    fields, body = inline_answer(result['content'])
     assert body == BODY and 'video-quotes' not in fields
     assert '已取得逐字稿（授權匯出）' in fields and '上游回覆 · 未核實' in fields
     assert ('模型選段 · 僅核對原文與時間' in fields) == (selector == 'model')
@@ -68,7 +69,7 @@ async def test_operator_must_locate_the_repeated_cue(
         transcript['segments'][-1]['end'] = 301  # Five-minute fixture.
     archive(tmp_path, A, transcript=transcript, description='本段訪談。')
     result, prompt = await turn(config_factory, monkeypatch, caplog, QUESTION, BODY)
-    fields, body = result['content'].split('\n>>> ', 1)
+    fields, body = inline_answer(result['content'])
     assert body == BODY and quote not in prompt
     if case == 'second':
         assert fields.count('&t=') == 1 and '管理員標註' in fields

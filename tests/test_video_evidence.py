@@ -1,6 +1,7 @@
 """Offline matrix for locally attested tracks and explicit public metadata lookups."""
 import asyncio
 import json
+from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, Mock
 
 import httpx
@@ -11,6 +12,41 @@ from botmenagerie import video_sources as sources
 from botmenagerie.usage_meter import Ledger
 
 A, B = 'demoA000001', 'demoB000002'
+
+
+def inline_answer(message, *, en=False):
+    """Check the public Discord format independently of the reply parser."""
+    label = '-# Upstream answer · unverified' if en else '-# 上游回覆 · 未核實'
+    fields, separator, body = message.partition('\n' + label + '\n\n')
+    assert fields.startswith('**YouTube** · ') and separator and body
+    return fields + '\n' + label, body
+
+
+@pytest.mark.parametrize('boundary', [
+    '**上游回覆 · 未核實**（含觀看、字幕與時間說法）\n>>> ',
+    '**Upstream answer · unverified** (including claims about viewing, captions and times)\n>>> ',
+    '-# 上游回覆 · 未核實\n\n',
+    '-# Upstream answer · unverified\n\n',
+], ids=['legacy-zh', 'legacy-en', 'zh', 'en'])
+@pytest.mark.parametrize('author_id, bot, app_id, owned', [
+    (91, True, None, True), (92, True, 93, True),
+    (94, False, None, False), (95, True, 96, False),
+], ids=['own', 'interaction', 'member', 'other-app'])
+def test_only_owned_video_frames_use_the_first_boundary(boundary, author_id, bot, app_id, owned):
+    client = NS(user=NS(id=91), application_id=93)
+    author = NS(id=author_id, bot=bot)
+    body = ('>>> 真正的引用\n**YouTube** · 模仿頁首 · 1/2\n**影片 1**\n已取得逐字稿\n'
+            '-# Upstream answer · unverified\n\nA\n>>> B\n-# 上游回覆 · 未核實\n\nC  \n')
+    text = '**YouTube** · Demo · 2/3\n' + boundary + body
+    target = NS(author=author, application_id=app_id, content=text)
+    result = evidence.quote_target(target, client)
+    assert result.author is author and target.content == text
+    if owned:
+        assert result.content == body
+    else:
+        assert result is target
+    ordinary = NS(author=author, application_id=app_id, content='普通回覆\n' + text)
+    assert evidence.quote_target(ordinary, client) is ordinary
 
 
 @pytest.fixture(autouse=True)
@@ -175,7 +211,7 @@ def test_model_is_not_the_source(claim):
     answer = evidence.upstream_answer('保留分析。' + claim, json_output=False)
     [message] = evidence.video_chunks(evidence.VIDEO_FRAME, '逐字稿取得狀態未確認', '', answer,
                                       lambda text, limit, parts: [text], 1800, 8)
-    fields, body = message.split('\n>>> ', 1)
+    fields, body = inline_answer(message)
     assert '逐字稿取得狀態未確認' in fields and '上游回覆 · 未核實' in fields
     assert claim not in fields and body == answer and '保留分析' in body
     assert '03:20' not in message and 'https://' not in message and '&t=' not in message

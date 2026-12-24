@@ -428,10 +428,12 @@ class Runtime:
         attachments = bool(files) or load_files is not None
         if attachments and not (self.cfg.extra_enabled and self.cfg.attachments_enabled):
             raise RequestError("Attachments are disabled by the administrator")
-        # A slash flag applies to the question alone. Only the gateway can mark a
-        # resolved human quote as eligible, with a live permission check.
-        # Use only the current literal destinations, before attachments, quotes or history.
-        targets = [span for span in url_spans(question, reading=False) if YOUTUBE.match(span[2])]
+        # Check all current destinations even when reading is off. Only the
+        # existing authorized reader below may inspect a human quote.
+        spans = list(url_spans(question, reading=False))
+        targets = [span for span in spans if YOUTUBE.match(span[2])]
+        if targets and len(targets) != len(spans):
+            raise RequestError("Ask about YouTube videos and web pages separately")
         videos = destinations(url for _, _, url in targets)
         youtube = bool(videos)
         candidates = None

@@ -549,12 +549,11 @@ def upstream_answer(answer, *, json_output, en=False):
 # A first-line frame belongs to this bot, not to an author name or the
 # content of an excerpt. Source fields are single-line inert literals.
 VIDEO_FRAME = '**YouTube** · '
-_BODY = '\n>>> '
+_BODY = '\n\n'
 
 
 def answer_label(en=False):
-    return ('**Upstream answer · unverified** (including claims about viewing, captions and times)'
-            if en else '**上游回覆 · 未核實**（含觀看、字幕與時間說法）')
+    return '-# Upstream answer · unverified' if en else '-# 上游回覆 · 未核實'
 
 
 def video_chunks(header, note, search, text, split, limit, max_parts, *, en=False):
@@ -603,4 +602,8 @@ def own_quote(target):
     content = getattr(target, 'content', None)
     if not isinstance(content, str) or not content.startswith(VIDEO_FRAME):
         return target
-    return SimpleNamespace(author=target.author, content=content.partition(_BODY)[2])
+    # The first boundary wins, even if the prose itself imitates a frame.
+    # Old replies used a block quote. File notices have no blank line after the label.
+    markers = ('\n>>> ', '\n' + answer_label() + _BODY, '\n' + answer_label(True) + _BODY)
+    starts = (pos + len(mark) for mark in markers if (pos := content.find(mark)) >= 0)
+    return SimpleNamespace(author=target.author, content=content[min(starts, default=len(content)):])
