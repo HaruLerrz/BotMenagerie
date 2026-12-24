@@ -112,7 +112,7 @@ async def test_local_attachment_does_not_add_a_video_or_change_an_export(
 @pytest.mark.parametrize('selector', ['model', 'operator'])
 @pytest.mark.parametrize('amount, changed, expected', [
     ('37 箱', False, True), ('37 袋', False, True),
-    ('37', False, False), ('37 箱', True, False),
+    ('37', False, True), ('37 箱', True, False),
 ])
 async def test_quantity_correction_requires_exact_selection_from_the_same_export(
         config_factory, tmp_path, monkeypatch, caplog, selector, amount, changed, expected):

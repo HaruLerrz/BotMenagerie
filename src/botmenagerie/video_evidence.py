@@ -14,51 +14,6 @@ from .video_sources import Source, decode_object, local_source, mask_links, mode
 _URL = re.compile(r'(?:[a-z]{1,12}://|www\.|youtu\.be/|youtube\.com/|discord\.gg/|'
                   r'[A-Za-z0-9-]{1,63}\.(?:com|org|net|io|tw|dev|invalid)\b)', re.I)
 _CHAPTER = re.compile(r'^((?:\d{1,3}:)?\d{1,3}:[0-5]\d)\s+(.+)$', re.ASCII)
-_DECIMAL = re.compile(r'\d+(?:[.,]\d+)*')
-
-
-def _quantity_field(text):
-    """Check the notation of an already selected cue. Do not choose a cue here.
-
-    Unit spelling is open. Only the operator or the upstream selector can
-    attest to what the number measures, or what the sentence means.
-    """
-    # Never let the next subtitle line act as the unit for a bare number.
-    # Width and compatibility forms affect notation only, not the words
-    # used in verbatim matching or in the displayed quote.
-    return any(_line_quantity(unicodedata.normalize('NFKC', line)) for line in text.splitlines())
-
-
-def _line_quantity(text):
-    for number in _DECIMAL.finditer(text):
-        prefix = text[:number.start()].rstrip()
-        after = text[number.end():].lstrip()
-        if ((prefix.endswith(':') and prefix[:-1].rstrip()[-1:].isdecimal())
-                or (after.startswith(':') and after[1:].lstrip()[:1].isdecimal())):
-            continue  # A clock/ratio is not a number with a unit.
-        if prefix and unicodedata.category(prefix[-1]) == 'Sc':
-            return True
-        # Three-letter prefix notation, without a currency dictionary.
-        if re.search(r'(?<![A-Za-z])[A-Z]{3}$', prefix):
-            return True
-        suffix = after[:1]
-        if suffix and (suffix.isalpha() or suffix in '%％‰‱' or unicodedata.category(suffix) == 'Sc'):
-            return True
-
-    # A written numeric scale (五萬, 十二萬) carries its own multiplier.
-    # A lone numeral inside an unsegmented word does not establish a field.
-    for i, char in enumerate(text):
-        if not char.isnumeric() or char.isdecimal():
-            continue
-        if i and text[i - 1].isnumeric() and unicodedata.numeric(char, 0) >= 100:
-            return True
-        tail = text[i + 1:]
-        if tail and tail[0].isspace() and tail.lstrip()[:1].isalpha():
-            return True
-        if (tail and tail[0].isalpha() and not tail[0].isnumeric()
-                and (len(tail) == 1 or not tail[1].isalpha())):
-            return True
-    return False
 
 
 def _clean(value):
@@ -225,7 +180,7 @@ def _webvtt(value):
         if len(lines) < 2:
             raise ValueError('Missing cue')
         start, end = re.split(r'[ \t]+-->[ \t]+', lines[0])
-        # Keep cue lines distinct through literal selection and quantity checks.
+        # Preserve line breaks for verbatim matching.
         # Only the final display may fold whitespace.
         phrase = '\n'.join(lines[1:])
         if '<' in phrase or '-->' in phrase:
@@ -254,8 +209,6 @@ def _passage(key, cues, first, last, focus):
             return ()
         prefix = ''
         if index in focus:
-            if not _quantity_field(phrase):
-                return ()
             prefix = f'[{_clock(start)}](<https://www.youtube.com/watch?v={key}&t={start}s>) '
         lines.append(prefix + f'「{_literal(phrase)}」')
     return tuple(lines)
@@ -467,7 +420,7 @@ def _note(position, key, track, source, extra, en, failed):
             }[track.selection]
             body += '\n' + label + '\n' + '\n'.join(track.quotes)
         else:
-            body += tr(' · 無可核實的數字時間碼', ' · no verified numeric timestamps')
+            body += tr(' · 無可核實的引文時間碼', ' · no verified quote timestamps')
             if track.quotes:
                 body += '\n' + tr('原文 · 關聯未確認', 'Source · relevance unverified') + '\n' + '\n'.join(track.quotes)
             if track.untimed:

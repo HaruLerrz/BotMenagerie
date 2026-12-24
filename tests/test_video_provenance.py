@@ -163,25 +163,23 @@ def test_url_does_not_swallow_neighbouring_fields(url):
     assert sources.model_text(f"if x=='{url}': rows[1:15]") == "if x=='…': rows[1:15]"
 
 
-@pytest.mark.parametrize('text,expected', [
-    ('總額:18 台', True), ('時刻 18:45 開場', False),
-    ('重估:18.5 千瓦', True), ('比例 1:15', False),
-])
-def test_colon_is_not_always_a_clock(text, expected):
-    assert evidence._quantity_field(text) is expected
+@pytest.mark.parametrize('text', ['總額:18 台', '時刻 18:45 開場', '重估:18.5 千瓦', '比例 1:15'])
+def test_seek_uses_cue_start_even_when_the_quote_contains_a_colon(text):
+    cues = [(51, text)]
+    assert not evidence._quotations(A, cues, evidence._UNSELECTED, None)
+    proposal = {'context': [text], 'cite': [text]}
+    line, = evidence._quotations(A, cues, evidence._UNSELECTED, proposal)
+    assert f'{A}&t=51s>) 「{text}」' in line
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('path', ['model', 'operator'])
-@pytest.mark.parametrize('amount,expect', [
-    ('18 位', True), ('18 名', True), ('18 人', True), ('18 席', True),
-    ('18 個名額', True), ('18 艘', True), ('19.5 公頃', True),
-    ('1,250 件', True), ('18 volunteers', True), ('18 pallets', True),
-    ('十二萬', True), ('€18', True), ('18%', True),
-    ('18', False), ('18.50', False), ('1,800', False), ('18:30', False),
-    ('未定', False),
+@pytest.mark.parametrize('amount', [
+    '18 位', '18 名', '18 人', '18 席', '18 個名額', '18 艘', '19.5 公頃',
+    '1,250 件', '18 volunteers', '18 pallets', '十二萬', '€18', '18%',
+    '18', '18.50', '1,800', '18:30', '未定',
 ])
-async def test_only_the_attested_quantity_gets_a_jump(config_factory, local_record, path, amount, expect):
+async def test_only_the_selected_correction_gets_a_jump(config_factory, local_record, path, amount):
     lines = ['第一批的數量？', '原先的說法已作廢。', '更正為 ' + amount + '。']
     track = {'status': 'complete', 'segments': [
         {'start': n, 'end': n + 1, 'text': line} for n, line in zip((7, 42, 119), lines)]}
@@ -201,13 +199,10 @@ async def test_only_the_attested_quantity_gets_a_jump(config_factory, local_reco
         assert rt.usage_meter.report()['calls'] == 1 and not rt.history.items
         assert '已取得逐字稿' in out and 'video-quotes' not in out
         assert out.index(lines[0]) < out.index(lines[1]) < out.index(lines[2])
-        assert out.count('&t=') == int(expect)
-        assert ('管理員標註' in out) == (expect and path == 'operator')
-        assert ('模型選段' in out) == (expect and path == 'model')
-        if expect:
-            assert f'{A}&t=119s>) 「{lines[2]}」' in out
-        else:
-            assert '關聯未確認' in out
+        assert out.count('&t=') == 1
+        assert ('管理員標註' in out) == (path == 'operator')
+        assert ('模型選段' in out) == (path == 'model')
+        assert f'{A}&t=119s>) 「{lines[2]}」' in out
 
 
 @pytest.mark.parametrize('gap', ['\n', '\r\n', '\r'])
@@ -261,22 +256,20 @@ def test_angle_brackets_own_punctuation_inside_a_query(stop):
 
 
 @pytest.mark.parametrize('method', ['operator', 'model'])
-@pytest.mark.parametrize('quantity, jump', [
-    ('18\n後續另行公告', False), ('18\n名額待定', False),
-    ('18：30 開場', False), ('18 : 30 開場', False),
-    ('１８：３０ 開場', False), ('18.50\n已更正', False),
-    ('18 ㎡', True), ('18 ㎏', True), ('１８ 件', True),
+@pytest.mark.parametrize('quantity', [
+    '18\n後續另行公告', '18\n名額待定', '18：30 開場', '18 : 30 開場',
+    '１８：３０ 開場', '18.50\n已更正', '18 ㎡', '18 ㎏', '１８ 件',
 ])
-def test_unit_and_number_are_one_field(method, quantity, jump):
+def test_cue_position_survives_display_whitespace_folding(method, quantity):
     lines = ['這期的規格？', '更正為 ' + quantity + '。']
     cues = list(zip([41, 118], lines))
     mark = [{'videoId': A, 'first': 1, 'focus': 2, 'lines': lines}]
     selection = {'context': lines, 'cite': [lines[1]]}
     output = evidence._quotations(A, cues, mark if method == 'operator' else evidence._UNSELECTED,
                                   selection if method == 'model' else None)
-    assert ('&t=118s' in ' '.join(output)) is jump
-    if jump:
-        assert all(line in ' '.join(output) for line in lines)
+    rendered = ' '.join(output)
+    assert rendered.count('&t=') == 1 and f'{A}&t=118s' in rendered
+    assert all(' '.join(line.split()) in rendered for line in lines)
 
 
 @pytest.mark.parametrize('message, marked', [
@@ -293,11 +286,11 @@ def test_only_content_outside_video_destinations_counts_as_pasted(message, marke
 
 
 @pytest.mark.parametrize('method', ['model', 'operator'])
-@pytest.mark.parametrize('amount, valid', [
-    ('18\n後續另行公告', False), ('18\n名額待定', False), ('19.5\nDetails follow', False),
-    ('18 件\n含新品', True), ('本週\n18 份', True), ('18：30\n開場', False),
+@pytest.mark.parametrize('amount', [
+    '18\n後續另行公告', '18\n名額待定', '19.5\nDetails follow',
+    '18 件\n含新品', '本週\n18 份', '18：30\n開場',
 ])
-def test_webvtt_unit_cannot_come_from_another_line(method, amount, valid):
+def test_webvtt_matches_original_line_breaks_before_display(method, amount):
     lines = ['本週情況？', '更正為 ' + amount + '。']
     data = ('WEBVTT\n\n00:41.000 --> 00:45.000\n' + lines[0] +
             '\n\n01:58.000 --> 02:12.000\n' + lines[1] + '\n')
@@ -312,18 +305,16 @@ def test_webvtt_unit_cannot_come_from_another_line(method, amount, valid):
     shown = '\n'.join(track.quotes)
     assert track.state == 'complete'
     assert lines[0] in shown and ' '.join(lines[1].splitlines()) in shown
-    assert ('&t=118s' in shown) is valid
-    assert shown.count('&t=') == int(valid)
-    assert bool(track.selection) is valid
-    if not valid:
-        # Even a supplied single-line rendering cannot certify a split bare number.
-        flattened = [text.replace('\n', ' ') for text in lines]
-        if method == 'operator':
-            record['passages'][0]['lines'] = flattened
-        else:
-            request = {'context': flattened, 'cite': [flattened[-1]]}
-        flat = evidence._transcript(A, source, request)
-        assert not flat.selection and '&t=' not in '\n'.join(flat.quotes)
+    assert track.selection and f'{A}&t=118s' in shown and shown.count('&t=') == 1
+
+    # A display copy with folded line breaks is no longer verbatim.
+    flattened = [text.replace('\n', ' ') for text in lines]
+    if method == 'operator':
+        record['passages'][0]['lines'] = flattened
+    else:
+        request = {'context': flattened, 'cite': [flattened[-1]]}
+    flat = evidence._transcript(A, source, request)
+    assert not flat.selection and '&t=' not in '\n'.join(flat.quotes)
 
 
 @pytest.mark.parametrize('url', [

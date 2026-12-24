@@ -434,10 +434,21 @@ async def test_negation_and_correction_are_not_summarised_as_affirmations(tmp_pa
 
 
 @pytest.mark.asyncio
+async def test_operator_can_focus_the_question(tmp_path):
+    lines = ['三間加起來每月租多少？', '大約五萬元。']
+    value = track(cue(72, 80, lines[0]), cue(200, 208, lines[1]))
+    value['passages'] = [{'videoId': A, 'first': 1, 'lines': lines, 'focus': 1}]
+    export(tmp_path, value)
+    note = await evidence.video_notes((A,), None)
+    assert '已取得逐字稿' in note and '管理員標註' in note and note.count('&t=') == 1
+    assert f'{A}&t=72s>) 「{lines[0]}」' in note and lines[1] in note
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize('change', [
     {'videoId': B}, {'first': True}, {'first': -1}, {'focus': 3}, {'focus': False},
     {'lines': ['非原文', '大約五萬元。']}, {'lines': ['第一間每月租多少？', '大約五萬元。']},
-    {'lines': ['大約五萬元。', '三間加起來每月租多少？']}, {'focus': 1}, {'time': 72}])
+    {'lines': ['大約五萬元。', '三間加起來每月租多少？']}, {'time': 72}])
 async def test_unverifiable_annotation_cannot_select_a_jump(tmp_path, change):
     lines = ['三間加起來每月租多少？', '大約五萬元。']
     value = track(cue(72, 80, lines[0]), cue(200, 208, lines[1]))
@@ -474,9 +485,10 @@ async def test_two_reviewed_ranges_are_atomic(tmp_path, mode):
     selected = {'overlap': [first, first], 'reversed': [second, first]}
     export(tmp_path, data | {'passages': selected.get(mode, [first, second])})
     note = await evidence.video_notes((A,), None)
-    if mode == 'ordered':
+    if mode in ('ordered', 'no_unit'):
+        assert note.count('&t=') == 2
         assert note.index(text[0]) < note.index('&t=72s') < note.index(text[1])
-        assert note.index(text[2]) < note.index('&t=200s') < note.index(text[3])
+        assert note.index(text[2]) < note.index('&t=200s') < note.index(f'「{text[3]}」')
     else:
         assert '&t=' not in note
 
@@ -486,7 +498,7 @@ async def test_short_untimed_passage_keeps_a_correction_without_a_jump(tmp_path)
     phrase = '最初估計 30 公里，後來量得 28 公里。'
     export(tmp_path, {'videoId': A, 'status': 'complete', 'text': phrase})
     note = await evidence.video_notes((A,), None)
-    assert phrase in note and '無可核實的數字時間碼' in note and '&t=' not in note
+    assert phrase in note and '無可核實的引文時間碼' in note and '&t=' not in note
     assert '已取得逐字稿' in note and '僅依影片說明欄' not in note
 
 
@@ -496,7 +508,7 @@ async def test_never_clip_or_relabel_untimed_source(tmp_path, suffix):
     phrase = '最初估計 30 公里。'
     export(tmp_path, {'videoId': A, 'status': 'complete', 'text': phrase + suffix})
     note = await evidence.video_notes((A,), None)
-    assert '&t=' not in note and '無可核實的數字時間碼' in note
+    assert '&t=' not in note and '無可核實的引文時間碼' in note
     if suffix.startswith(('https:', '🌰')):
         assert phrase not in note
     else:
