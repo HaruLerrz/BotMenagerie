@@ -19,6 +19,38 @@ def track(*lines):
         for start, text in zip((39, 127), lines, strict=True)]}
 
 
+async def test_video_answer_needs_no_selection_block(config_factory, tmp_path, monkeypatch, caplog):
+    archive(tmp_path, A, description='影片簡介')
+    answer = '摘要如下。\n\n> 原文引句\n\n到這裡結束。'
+    result, prompt = await turn(config_factory, monkeypatch, caplog, '請摘要這部影片。 ' + VIDEO, answer)
+    assert 'reliable quotes directly answering this request' in prompt
+    assert 'labelled exactly video-quotes' in prompt
+    assert 'If evidence is unavailable, unrelated or uncertain, omit the entire block.' in prompt
+    assert 'put {} in the block' not in prompt
+    fields, body = inline_answer(result['content'])
+    assert body == answer and '逐字稿取得狀態未確認' in fields and '上游回覆 · 未核實' in fields
+    assert A in fields and '&t=' not in fields
+
+
+@pytest.mark.parametrize('question, text, control', [
+    ('摘要', '重點。', '\n```video-quotes\n{}\n```'),
+    ('摘要', '重點。', '\n```video-quotes\n{broken\n```'),
+    ('摘要', '重點。', '\n```video-quotes\n{'),
+    ('摘要', '重點。\n```json\n{}\n```', ''),
+    ('摘要', '重點。\n```\n{}\n```', ''),
+    ('摘要', '重點。\n{}', ''),
+    ('用 Python 建立空字典', '範例：\n```python\nrows = {}\n```', ''),
+    ('請示範 JSON 的空物件', '範例：\n```json\n{}\n```', ''),
+])
+async def test_video_controls_preserve_ordinary_code(
+        config_factory, tmp_path, monkeypatch, caplog, question, text, control):
+    archive(tmp_path, A, description='影片簡介')
+    result, _ = await turn(config_factory, monkeypatch, caplog, question + ' ' + VIDEO, text + control)
+    fields, body = inline_answer(result['content'])
+    assert body == text and 'video-quotes' not in fields
+    assert '逐字稿取得狀態未確認' in fields and '&t=' not in fields
+
+
 @pytest.mark.parametrize('selector', ['model', 'operator'])
 @pytest.mark.parametrize('quote', [
     '目前店裡養三隻貓。', '目前店裡養3隻貓。', '他有五位員工。', '他有5位員工。',
