@@ -4,7 +4,7 @@ BotMenagerie uses a common local editor for the desktop GUI, terminal TUI and sc
 
 **從原設定目錄開啟 / Open from your profile folder**　[首次安裝](GETTING-STARTED.zh-TW.md#install) · [First install](QUICKSTART.en.md#2-install-in-an-empty-folder) · [更新、重裝與切回 / Update and rollback](WINDOWS-UPDATE.md)。
 
-[v0.3.2 候選校驗 / Candidate checks](release-0.3.2/RELEASE.md) · [Windows ZIP](WINDOWS-UPDATE.md#kit) · [Verify the download](WINDOWS-UPDATE.md#kit-en). Use the same virtual environment for GUI and TUI. After `install.py new`, skip `init`. An existing profile never needs initialization.
+[v0.3.2 發行說明 / Release notes](release-0.3.2/RELEASE.md) · [Windows ZIP](WINDOWS-UPDATE.md#kit) · [Verify the download](WINDOWS-UPDATE.md#kit-en). Use the same virtual environment for GUI and TUI. After `install.py new`, skip `init`. An existing profile never needs initialization.
 
 若要修復舊版誤存的空白 BOM 角色檔，先保留原檔與備份，再按[角色復原說明](#bom-recovery)操作。切回舊版前先用目前的精靈確認角色內容有效。
 

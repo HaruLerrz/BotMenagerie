@@ -1,8 +1,8 @@
-# BotMenagerie v0.3.2 候選版 / Release candidate
+# BotMenagerie v0.3.2 發行說明 / Release notes
 
-[English](#english) · [重建、校驗及更新 / Build, verify and update](README.md) · [v0.3.1](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.3.1)
+[English](#english) · [重建、校驗及更新 / Build, verify and update](README.md) · [版本清單 / Releases](https://github.com/HaruLerrz/BotMenagerie/releases)
 
-**這份說明隨尚未發布的 v0.3.2 候選版提供。** 此時 [GitHub Releases](https://github.com/HaruLerrz/BotMenagerie/releases) 的 Latest 仍是 v0.3.1。一般使用者請依 [v0.3.1 安裝指南](https://github.com/HaruLerrz/BotMenagerie/blob/v0.3.1/docs/WINDOWS-UPDATE.md) 操作。候選版只用核對過的本機附件和合成資料離線驗證。
+在 [GitHub Releases](https://github.com/HaruLerrz/BotMenagerie/releases) 確認 **v0.3.2** 已正式發布後，才使用該版附件及校驗值。若查無此版或仍標示為預發行，請使用當前穩定版及其同版指南。候選複驗只用核對過的本機附件和合成資料，保持離線。
 
 ## 這版改了什麼
 
@@ -30,7 +30,7 @@
 
 ## English
 
-**These notes accompany an unpublished v0.3.2 candidate.** At this stage [v0.3.1](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.3.1) remains Latest. For normal use, follow [its installation guide](https://github.com/HaruLerrz/BotMenagerie/blob/v0.3.1/docs/WINDOWS-UPDATE.md#english). Use verified local candidate files and synthetic data for offline checks only.
+Use the v0.3.2 files and checksums only if [GitHub Releases](https://github.com/HaruLerrz/BotMenagerie/releases) lists **v0.3.2** as a full release. If it is missing or marked as a pre-release, use the current stable release and its matching guide. For offline candidate checks, use verified local files and synthetic data.
 
 ### Changes
 

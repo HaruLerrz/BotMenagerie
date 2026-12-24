@@ -1,6 +1,6 @@
 # Security
 
-[v0.3.2 candidate verification](docs/release-0.3.2/RELEASE.md#english) · [Verify the kit and roll back safely](docs/WINDOWS-UPDATE.md#english). v0.3.2 checks are offline. The [v0.2.0 receipt](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978) covers one live text exchange on an existing account.
+[v0.3.2 release notes and verification](docs/release-0.3.2/RELEASE.md#english) · [Verify the kit and roll back safely](docs/WINDOWS-UPDATE.md#english). v0.3.2 checks are offline. The [v0.2.0 receipt](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978) covers one live text exchange on an existing account.
 
 - **Access.** Use a private test channel. Explicitly set `allow_members=false` in each test route. Omission allows members by default. A nonzero `allowed_role_id` restricts eligible members only when member access is enabled. Wrong-channel guidance requires authorization and destination view/send access. It does not invoke a model.
 - **Visibility.** v0.3.2 `ask` accepts only `public`. Choose `public=False` for private Discord display or `public=True` for a channel reply. Omission uses `PUBLIC_DEFAULT` (factory public). For an owner-only trial use `PUBLIC_DEFAULT=false`, low limits and no optional features. `private=True` identifies v0.2.0 only. After every authorized switch or rollback, confirm sync in each guild, reopen the form and cancel on a mismatch. Mentions and accepted message replies are public. `ABOUT_PUBLIC=true` exposes provider, model and feature details in the channel.

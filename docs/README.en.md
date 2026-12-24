@@ -2,9 +2,9 @@
 
 **[Start with your first private reply](QUICKSTART.en.md)** · [Ask examples, files and limits](CONFIGURATION.md#ask-en) · [繁中教學](GETTING-STARTED.zh-TW.md)
 
-**[Download and verify](https://github.com/HaruLerrz/BotMenagerie/releases)** · [v0.3.2 candidate notes](release-0.3.2/RELEASE.md#english) · [Windows ZIP](WINDOWS-UPDATE.md#kit-en) · [Rebuild and verify](release-0.3.2/README.md)
+**[Download and verify](https://github.com/HaruLerrz/BotMenagerie/releases)** · [v0.3.2 release notes](release-0.3.2/RELEASE.md#english) · [Windows ZIP](WINDOWS-UPDATE.md#kit-en) · [Rebuild and verify](release-0.3.2/README.md)
 
-**v0.3.2 is a release candidate.** For normal use, choose the [v0.3.1 release](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.3.1) and [matching guide](https://github.com/HaruLerrz/BotMenagerie/blob/v0.3.1/docs/QUICKSTART.en.md). For offline verification, use one commit and its checksums.
+Use the v0.3.2 files and checksums only if [GitHub Releases](https://github.com/HaruLerrz/BotMenagerie/releases) lists **v0.3.2** as a full release. If it is missing or marked as a pre-release, use the current stable release and its matching guide. For offline candidate checks, use files and checksums from one reviewed commit.
 
 **Updating from v0.3.1?** [Install alongside it](WINDOWS-UPDATE.md#english) and keep the original profile. This version revises search and page reading, links selected video quotes, preserves reply text and isolates external material. Ordinary conversation history is saved only after successful delivery. All six commands remain available. Three automatic cleanup options have been retired.
 

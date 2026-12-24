@@ -1,6 +1,6 @@
 # Your first reply with BotMenagerie
 
-**v0.3.2 is a release candidate.** Use the [v0.3.1 release](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.3.1) and [its quickstart](https://github.com/HaruLerrz/BotMenagerie/blob/v0.3.1/docs/QUICKSTART.en.md) for normal use. For [offline candidate checks](release-0.3.2/README.md), match every file to the same reviewed commit and use synthetic data. Follow the v0.3.2 download and live steps below only after that version appears in [published releases](https://github.com/HaruLerrz/BotMenagerie/releases). [Windows verification](WINDOWS-UPDATE.md#kit-en).
+**Before downloading or connecting**, check [GitHub Releases](https://github.com/HaruLerrz/BotMenagerie/releases). Follow this guide only for a full v0.3.2 release. If it is missing or marked as a pre-release, use the current stable release and its own quickstart. For [offline candidate checks](release-0.3.2/README.md), match every file to the same reviewed commit, use synthetic data and leave the bot stopped. [Windows verification](WINDOWS-UPDATE.md#kit-en)
 
 **v0.3.2 `ask` accepts only `public` for visibility.** Select `public=False` for a private Discord reply and `public=True` for the channel. Omission follows `PUBLIC_DEFAULT`, **public out of the box**. Providers can still receive private requests. `private=True` identifies v0.2.0 only. After switching or rolling back, [verify sync in every server](WINDOWS-UPDATE.md#english) when authorized to connect. Reopen the form and cancel if the fields differ.
 

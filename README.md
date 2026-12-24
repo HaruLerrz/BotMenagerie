@@ -6,9 +6,11 @@
 
 [English quickstart](docs/QUICKSTART.en.md) · [免費方案、資格與備援](docs/FREE-PROVIDERS.zh-TW.md) · [八個 Discord AI Bot 的使用方式](docs/OSS-COMPARISON.zh-TW.md)
 
-**[下載與校驗](https://github.com/HaruLerrz/BotMenagerie/releases)** · [v0.3.2 候選說明](docs/release-0.3.2/RELEASE.md) · [Windows 安裝包](docs/WINDOWS-UPDATE.md#kit) · [更新與切回](docs/WINDOWS-UPDATE.md#rollback)
+**[下載與校驗](https://github.com/HaruLerrz/BotMenagerie/releases)** · [v0.3.2 版本說明](docs/release-0.3.2/RELEASE.md) · [Windows 安裝包](docs/WINDOWS-UPDATE.md#kit) · [更新與切回](docs/WINDOWS-UPDATE.md#rollback)
 
-**v0.3.2 發行候選**　一般安裝請先使用 [v0.3.1 正式版](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.3.1)與[該版入門](https://github.com/HaruLerrz/BotMenagerie/blob/v0.3.1/docs/GETTING-STARTED.zh-TW.md)。候選驗收請按[重建與校驗步驟](docs/release-0.3.2/README.md)核對同一提交的附件。
+在 [GitHub Releases](https://github.com/HaruLerrz/BotMenagerie/releases) 確認 **v0.3.2** 已正式發布後，才使用該版附件及校驗值。若查無此版或仍標示為預發行，請使用當前穩定版及其同版指南。候選複驗請按[離線重建與校驗步驟](docs/release-0.3.2/README.md)，使用同一提交的檔案與摘要。
+
+**從 wheel 或 sdist 閱讀本文時**，可從該版發行頁開啟對應的原始碼，查看 `docs/GETTING-STARTED.zh-TW.md`、`docs/QUICKSTART.en.md` 及 `docs/WINDOWS-UPDATE.md`。
 
 **從 v0.3.1 更新**　請先備份，採用[並存安裝](docs/WINDOWS-UPDATE.md#protect)。這次調整搜尋與取文、影片引文時間碼及來源隔離，保留回答原文，複查權限，並在普通回覆全部送達後才寫入歷史。六個指令維持不變，三個舊版回覆整理選項已停用。[設定與切回注意事項](docs/CONFIGURATION.md)
 
@@ -29,7 +31,9 @@
 
 [English overview](docs/README.en.md) · [Provider matrix](docs/PROVIDERS.md) · [Architecture](docs/ARCHITECTURE.md) · [Deployment](docs/DEPLOY.md) · [Roadmap](docs/ROADMAP.md)
 
-> **v0.3.2 candidate** · [Stable v0.3.1 guide](https://github.com/HaruLerrz/BotMenagerie/blob/v0.3.1/docs/QUICKSTART.en.md) · [English quickstart](docs/QUICKSTART.en.md#2-install-in-an-empty-folder) · [Windows checksums](docs/WINDOWS-UPDATE.md#kit-en) · [Update and rollback](docs/WINDOWS-UPDATE.md#english). Use `public=False` for a private Discord reply. Omission is public at factory settings. Confirm the form after syncing each server. Providers may still receive input.
+> Use the v0.3.2 files and checksums only if [GitHub Releases](https://github.com/HaruLerrz/BotMenagerie/releases) lists **v0.3.2** as a full release. If it is missing or marked as a pre-release, use the current stable release and its matching guide. For a standalone wheel or sdist, open the source tree for that release to find `docs/QUICKSTART.en.md` and `docs/WINDOWS-UPDATE.md`.
+>
+> [English quickstart](docs/QUICKSTART.en.md#2-install-in-an-empty-folder) · [Windows checksums](docs/WINDOWS-UPDATE.md#kit-en) · [Update and rollback](docs/WINDOWS-UPDATE.md#english). Use `public=False` for a private Discord reply. Omission is public at factory settings. Confirm the form after syncing each server. Providers may still receive input.
 
 ## 設計目的
 

@@ -2,7 +2,7 @@
 
 這次只練習一件事，讓機器人在私人測試頻道替綠色的貓取個名字，並讓回覆只顯示給你。先核對回答的可見範圍，再送出第一個問題。
 
-本篇使用 **BotMenagerie v0.3.2 發行候選**（以下簡稱 Mena）。一般使用者請先依 [v0.3.1 入門](https://github.com/HaruLerrz/BotMenagerie/blob/v0.3.1/docs/GETTING-STARTED.zh-TW.md)安裝[正式版](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.3.1)。候選版僅供[本機離線驗收](release-0.3.2/README.md)，使用同一提交的附件與校驗值，請勿連線。下方的 v0.3.2 下載與上線步驟留待該版在 [GitHub Releases](https://github.com/HaruLerrz/BotMenagerie/releases) 列出後使用。
+本篇使用 **BotMenagerie v0.3.2**（以下簡稱 Mena）。請先到 [GitHub Releases](https://github.com/HaruLerrz/BotMenagerie/releases) 確認版本。只有 v0.3.2 已正式發布時，才按下文下載及連線。若查無此版或仍標示為預發行，請改用當前穩定版及其同版入門。候選版僅供[本機離線驗收](release-0.3.2/README.md)，使用同一提交的附件與校驗值，請勿連線。
 
 已經有 `.env` 的使用者請直接看[更新與切回](WINDOWS-UPDATE.md#protect)。不要重做初始化。
 
@@ -434,6 +434,6 @@ Cloudflare 請把 `<ACCOUNT_ID>` 整段連同尖括號替換，主機一定是 `
 
 - 2026-12-19 按 [Python 虛擬環境](https://docs.python.org/3/library/venv.html)、[Tk](https://docs.python.org/3/library/tkinter.html)、[pip 封存檔安裝](https://pip.pypa.io/en/stable/cli/pip_install/) 與當時的 [CLI](../src/botmenagerie/cli.py)、[設定精靈](../src/botmenagerie/setup_wizard.py)、[設定模板](../src/botmenagerie/setup_template.env)、[用量說明](USAGE-ACCOUNTING.md) 核對。Python 與 pip 的版本化頁面按本次查閱版本記錄，未逐頁確認更新日期。
 - 三張定位圖來自 2026-12-17 的 Windows 隔離驗收，使用虛構資料。當時已核對精靈中的位置，畫面中的輸入值只作示意。另見 [Linux/Xvfb 與封裝驗收](https://github.com/HaruLerrz/BotMenagerie/pull/12#issuecomment-7831531631)。
-- **歷史走查**　[舊紀錄](READINESS-2026-12-19.md)與[v0.2.0 候選校驗](release-0.2.0/README.md)保留各自版本的模擬結果與固定雜湊。本次請用 [v0.3.2 候選校驗](release-0.3.2/README.md)。
+- **歷史走查**　[舊紀錄](READINESS-2026-12-19.md)與[v0.2.0 候選校驗](release-0.2.0/README.md)保留各自版本的模擬結果與固定雜湊。本次請用 [v0.3.2 重建與校驗](release-0.3.2/README.md)。
 - **v0.2.0 正式版**　[R3 發行回執](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978)記錄 Windows 安裝與既有帳號的一次私人文字回答。此次只給一次額度，從 `0/1` 到 `1/1`，停止重連後仍是 `1/1`。這與本篇的三次練習上限分開。
 - **仍待確認**　從全新帳號開始的流程、一般免費資格、最終帳單、真人網址、其他服務商、macOS、Linux、SSH 與容器部署。v0.3.2 使用隔離合成測試，沒有再登入真人服務。

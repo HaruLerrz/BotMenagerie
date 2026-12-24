@@ -2,7 +2,7 @@
 
 [English instructions](#english) · [首次設定](GETTING-STARTED.zh-TW.md#install) · [換版後同步](#sync) · [驗證 ZIP](#kit) · [手動安裝](#manual) · [檢查檔案](#identity) · [切回](#rollback)
 
-**v0.3.2 發行候選**　一般安裝請用 [v0.3.1](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.3.1) 和[同版指南](https://github.com/HaruLerrz/BotMenagerie/blob/v0.3.1/docs/WINDOWS-UPDATE.md)。候選複驗以[固定提交重建](release-0.3.2/README.md)或取用經核對的本機附件，使用回執中相同提交的檔名、大小與 SHA-256。只用合成資料及離線套件，不啟動 Bot。下方 v0.3.2 專頁下載步驟僅適用於該版已正式列於 [GitHub Releases](https://github.com/HaruLerrz/BotMenagerie/releases) 後。
+在 [GitHub Releases](https://github.com/HaruLerrz/BotMenagerie/releases) 確認 **v0.3.2** 已正式發布後，才使用該版附件及校驗值。若查無此版或仍標示為預發行，請使用當前穩定版及其同版指南。候選複驗以[固定提交重建](release-0.3.2/README.md)或取用經核對的本機附件，使用回執中相同提交的檔名、大小與 SHA-256。只用合成資料及離線套件，不啟動 Bot。
 
 <a id="sync"></a>
 
@@ -41,7 +41,7 @@ py -3.12 --version
 準備有安全更新的 Python 3.11 以上、`py`、venv 及 Tcl/Tk。以下在 Windows PowerShell 5.1 用 3.12 示範。預設安裝會從套件索引下載相依。逐行操作，出錯或退出碼非 0 就停。
 
 1. 在私有、不同步的位置準備同層目錄。`MenaFiles` 放下載檔，`MenaKit` 留待解壓，`MenaFirst` 是空白的新設定目錄或你原有的工作目錄。**設定目錄與安裝包不可互相包含**。已有同名目錄請先確認內容，不覆寫。
-2. 將同一份候選建置或正式發布後的 v0.3.2 專頁提供的 `BotMenagerie-0.3.2-Windows.zip` 與 `SHA256SUMS` 下載到 `MenaFiles`。GitHub 自動提供的 Source code 另有用途。先依發行頁或同一候選提交的回執核對大小，從 `MenaFiles` 開啟 PowerShell，執行下段。提示時輸入該版回執或發行頁上 **`SHA256SUMS` 自己的 64 碼 SHA-256**。手動安裝者把 `$asset` 改為[下方檔名](#manual)。
+2. 從 v0.3.2 正式發行頁將 `BotMenagerie-0.3.2-Windows.zip` 與 `SHA256SUMS` 下載到 `MenaFiles`。離線複驗則將同一候選建置的兩個檔案放到該目錄。GitHub 自動提供的 Source code 另有用途。先依發行頁或同一候選提交的回執核對大小，從 `MenaFiles` 開啟 PowerShell，執行下段。提示時輸入該版回執或發行頁上 **`SHA256SUMS` 自己的 64 碼 SHA-256**。手動安裝者把 `$asset` 改為[下方檔名](#manual)。
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -95,9 +95,9 @@ py -3.12 -m venv .venv-0.3.2
 .\.venv-0.3.2\Scripts\python.exe -I -B -c "import botmenagerie as b; from pathlib import Path; from importlib.metadata import version; from hashlib import sha256; from botmenagerie import page_text as p, setup_wizard as w; print(version('botmenagerie'), b.__version__, p.__file__); print(*(sha256(Path(m.__file__).read_bytes()).hexdigest() for m in (p,w)), sep=chr(10))"
 ```
 
-應看到 `No broken requirements found`、兩個 `0.3.2` 和選定環境下的 `Lib\site-packages\botmenagerie\page_text.py`。最後兩行依序與下表比對。這兩個檔案與版號不足以識別同版候選。請用 [#41](https://github.com/HaruLerrz/BotMenagerie/pull/41) 所連結的新候選回執，核對 `SHA256SUMS` 自身摘要及 ZIP 內的 `SOURCE.txt`，再用[同一提交的檢查程式](release-0.3.2/README.md#checks)核對 37 個檔案。正式版使用該版發行頁的摘要。
+應看到 `No broken requirements found`、兩個 `0.3.2` 和選定環境下的 `Lib\site-packages\botmenagerie\page_text.py`。最後兩行依序與下表比對。版號與這兩個檔案不足以識別同版號的不同建置。請按 v0.3.2 正式發行頁核對 `SHA256SUMS` 自身摘要及所選 ZIP、wheel 或 sdist 的摘要。使用 Windows ZIP 時，另核對包內的 `SOURCE.txt`。離線複驗候選時，改用 [#42](https://github.com/HaruLerrz/BotMenagerie/pull/42) 中符合完整提交的回執。再用[同一提交的檢查程式](release-0.3.2/README.md#checks)核對 37 個檔案。
 
-The version and these two files alone cannot distinguish builds of the same candidate. Match `SHA256SUMS` and `SOURCE.txt` to the new candidate record linked from [#41](https://github.com/HaruLerrz/BotMenagerie/pull/41), then use the [matching installed check](release-0.3.2/README.md#checks) for all 37 files. After publication use that release’s checksums.
+The version and these two files alone cannot distinguish builds with the same version number. Check the digest of `SHA256SUMS` and of the selected ZIP, wheel or sdist against the v0.3.2 release record. Only the Windows ZIP includes `SOURCE.txt`. If using that kit, verify it too. For offline candidate checks, use the record for the exact commit in [#42](https://github.com/HaruLerrz/BotMenagerie/pull/42). Then run the [matching installed check](release-0.3.2/README.md#checks) for all 37 files.
 
 | 檔案 / File | SHA-256 |
 | --- | --- |
@@ -152,7 +152,7 @@ To roll back to the preserved **0.3.1**, stop the new process and automatic rest
 ### Windows ZIP
 
 1. Use a maintained Python 3.11+ with Tk and venv. The examples use Windows PowerShell 5.1 and `py -3.12`. Follow the [first setup guide](QUICKSTART.en.md#2-install-in-an-empty-folder) for a new profile. For an existing one, [stop and back up first](#protect). Stop automatic restarts and close the wizard. Keep the old environment in place. Privately back up the whole profile, including hidden files, backups, persona, the SQLite directory with sidecars and any external paths. Run A from the original working directory and expect `True`. Never reinitialize it.
-2. **v0.3.2 is a candidate.** For normal installation use [v0.3.1](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.3.1) with its [own guide](https://github.com/HaruLerrz/BotMenagerie/blob/v0.3.1/docs/WINDOWS-UPDATE.md#english). For [offline verification](release-0.3.2/README.md), use synthetic data, matching local files, the exact commit’s review digests and `--wheelhouse`. Keep the bot stopped. After publication, obtain `BotMenagerie-0.3.2-Windows.zip` and `SHA256SUMS` from that version on [Releases](https://github.com/HaruLerrz/BotMenagerie/releases). Place both files in `MenaFiles`. Check sizes and run the [verification block](#kit) with the hash of **SHA256SUMS itself**. Stop on any mismatch or nonzero exit. After `Verified` extract into a new sibling `MenaKit`.
+2. Use the v0.3.2 files and checksums only if [GitHub Releases](https://github.com/HaruLerrz/BotMenagerie/releases) lists **v0.3.2** as a full release. If it is missing or marked as a pre-release, use the current stable release and its matching guide. For [offline verification](release-0.3.2/README.md), use synthetic data, matching local files, the exact commit’s review digests and `--wheelhouse`. Keep the bot stopped. For a full release, obtain `BotMenagerie-0.3.2-Windows.zip` and `SHA256SUMS` from its version page. Place both files in `MenaFiles`. Check sizes and run the [verification block](#kit) with the hash of **SHA256SUMS itself**. Stop on any mismatch or nonzero exit. After `Verified` extract into a new sibling `MenaKit`.
 3. Change to the empty `MenaFirst` or original profile directory. Use exactly one command in the B table. `new` (also the default) initializes once, `upgrade` requires `.env`, `reinstall` creates `.venv-0.3.2-b` beside the first environment. Existing targets are refused. Default installation downloads dependencies. Append `--wheelhouse ..\Wheels` for a trusted complete local set including pip. For a reinstall use the `-b` environment in C and D.
 4. **Manual alternative** — download the wheel or sdist named in [manual installation](#manual) instead. Use that exact filename as `$asset` in B, verify as above, skip extraction and run the manual block from your profile. Substitute the tarball filename on line 4 for sdist. It needs build dependencies too.
 5. In [C](#identity) check `pip check`, both `0.3.2` versions, the selected site-packages path and both hashes in order. Only a **fresh manual** profile needs `.\.venv-0.3.2\Scripts\botmenagerie.exe init --apply` once. In [D](#check) save the initial settings or inspect the existing ones, close the wizard and run `check`. Use the same Python for `gui` and `tui`. Check the account and costs separately before an authorized start. Confirm `help`, `about` and `usage` in each server.

@@ -6,12 +6,12 @@
 
 勾選表示本列所述工作有證據。真實服務、平台與正式發布各自驗收。Checkmarks apply only to the scope named on each line.
 
-## v0.3.2 / 發行候選
+## v0.3.2 / 功能與發行驗證
 
 - [x] [#39](https://github.com/HaruLerrz/BotMenagerie/pull/39) 已整合搜尋、取文、影片引文、回覆保真、來源與權限隔離及送達確認。[六個指令與 77 欄設定](OPERATOR-REFERENCE.md)。
 - [x] [#40](https://github.com/HaruLerrz/BotMenagerie/pull/40) 已合併影片正文 Markdown、混貼受理前拒絕與跨入口搜尋指引。
 - [x] [#41](https://github.com/HaruLerrz/BotMenagerie/pull/41) 已更新影片選段指引，無可靠引文時要求省略整個選段區塊。模型的實際遵從情況仍待驗證。
-- [ ] [候選建置與離線複驗](release-0.3.2/README.md)後另行核准發行。Release approval is separate from the source merge.
+- [建置與離線複驗](release-0.3.2/README.md) · [候選紀錄](https://github.com/HaruLerrz/BotMenagerie/pull/42)。合併與發行分別核准，正式版本以 [GitHub Releases](https://github.com/HaruLerrz/BotMenagerie/releases) 為準。Release approval is separate from the source merge. Check the release listing for publication status.
 
 ## v0.3.1 / 修正與發行驗證
 

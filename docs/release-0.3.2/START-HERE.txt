@@ -2,14 +2,17 @@ BotMenagerie 0.3.2 • Windows（繁中 / English）
 
 發行與來源核對 / Release and source verification
 https://github.com/HaruLerrz/BotMenagerie/releases
-https://github.com/HaruLerrz/BotMenagerie/pull/41
-一般安裝請等 v0.3.2 正式發布。候選複驗請用固定提交回執的摘要及該提交的
-docs/release-0.3.2/README.md，僅用合成資料及 --wheelhouse 離線安裝。
-候選驗證在 check 後停止。下方連網安裝和啟動指令僅供正式發布後使用。
-Wait for the v0.3.2 release for normal use. For offline candidate checks,
-use that commit's review hashes and docs/release-0.3.2/README.md, synthetic
-data and --wheelhouse. Stop at check. Online setup and startup below are for
-use after publication only.
+https://github.com/HaruLerrz/BotMenagerie/pull/42
+一般安裝請在 Releases 確認 v0.3.2 已正式發布，再使用該版附件及校驗值。
+若查無此版或仍標示為預發行，請使用當前穩定版及其同版指南。
+候選複驗請依 #42 中符合完整提交的回執與該提交的 docs/release-0.3.2/README.md，
+僅用合成資料與 --wheelhouse 離線安裝，執行 check 後停止，不啟動 Bot。
+
+For normal installation, check Releases for a full v0.3.2 release. If absent
+or marked as a pre-release, use the current stable release and its own guide.
+For offline candidate checks, match the exact commit in #42 and follow its
+docs/release-0.3.2/README.md with synthetic data and --wheelhouse. Stop at
+check. Online installation and startup below are for full releases only.
 
 先依同一提交的候選回執或正式發行頁核對 SHA256SUMS 自己的摘要，再依清單核對整個 ZIP。缺檔或不符就停。
 SOURCE.txt 列出該提交、提交 ZIP、根清單及內附 wheel 的校驗資料。
@@ -31,7 +34,8 @@ SOURCE.txt 列出該提交、提交 ZIP、根清單及內附 wheel 的校驗資�
    同版另裝 / Reinstall (second environment)
    py -3.12 -I -B ..\MenaKit\install.py reinstall
 
-3. 看到兩個 0.3.2（見指南步驟 C）並核對模組位置和雜湊。重裝後將下文的
+3. 在 SOURCE.txt 首行提交的原始碼中，依 docs/WINDOWS-UPDATE.md 步驟 C
+   核對兩個版本號（均為 0.3.2）、模組位置和雜湊。重裝後將下文的
    .venv-0.3.2 改為 .venv-0.3.2-b。新裝在精靈填好資料並儲存，更新者核對即可。
    若需終端選單，把 gui 換成 tui。關閉精靈後再檢查。
 
@@ -68,7 +72,9 @@ By default setup downloads pip and dependencies. It does not start the bot.
    original profile directory. Choose one command in step 2 above. Default new
    initializes once. Upgrade keeps the existing profile. Reinstall uses a second
    environment. Existing targets are refused.
-3. Check both versions (0.3.2), paths and hashes per guide C. Use the commands
+3. Open docs/WINDOWS-UPDATE.md in the source tree for the commit on the first
+   line of SOURCE.txt. In section C, verify both versions (0.3.2), paths and
+   hashes. Use the commands
    in step 3. For reinstall change .venv-0.3.2 to .venv-0.3.2-b. Save the new
    settings or review existing ones. Use tui instead of gui for terminal setup.
    Close the editor and run check. Stop on errors.

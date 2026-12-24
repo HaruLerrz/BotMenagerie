@@ -1,10 +1,10 @@
-# BotMenagerie v0.3.2 候選版重建與更新 / Candidate build and update
+# BotMenagerie v0.3.2 重建與更新 / Build and update
 
 [發行說明 / Release notes](RELEASE.md) · [來源 / Source](#source) · [建置 / Build](#build) · [校驗 / Verify](#verify) · [安裝與更新 / Install and update](#install) · [切回 / Rollback](#rollback)
 
-**候選版尚未正式發布。** 撰寫本指南時，[v0.3.1](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.3.1) 仍是 Latest，日常安裝請用[該版指南](https://github.com/HaruLerrz/BotMenagerie/blob/v0.3.1/docs/WINDOWS-UPDATE.md)。候選版使用已核對的本機附件，在獨立測試目錄以合成資料離線驗證。不要啟動 Bot 或連線。
+在 [GitHub Releases](https://github.com/HaruLerrz/BotMenagerie/releases) 確認 **v0.3.2** 已正式發布後，才使用該版附件及校驗值。若查無此版或仍標示為預發行，請使用當前穩定版及其同版指南。候選複驗請在獨立測試目錄使用已核對的本機附件和合成資料。不要啟動 Bot 或連線。
 
-**This candidate is unpublished.** At this stage v0.3.1 remains Latest. For normal use follow [its own guide](https://github.com/HaruLerrz/BotMenagerie/blob/v0.3.1/docs/WINDOWS-UPDATE.md#english). Use verified local candidate files in isolated test folders with synthetic profiles. Stay offline and leave the bot stopped.
+Use the v0.3.2 files and checksums only if [GitHub Releases](https://github.com/HaruLerrz/BotMenagerie/releases) lists **v0.3.2** as a full release. If it is missing or marked as a pre-release, use the current stable release and its matching guide. For offline candidate checks, use verified local files and synthetic profiles in isolated test folders. Leave the bot stopped.
 
 <a id="source"></a>
 
@@ -13,12 +13,12 @@
 | 核對項目 / Input | 取得方式 / Where to look |
 | --- | --- |
 | 功能基準 / Feature baseline | [`e4617c5bdf0e60068f000c2442bf6e0db0160a9f`](https://github.com/HaruLerrz/BotMenagerie/commit/e4617c5bdf0e60068f000c2442bf6e0db0160a9f) · tree `8c839e74c0cd3b131b7626b774de825df95ed661` |
-| 候選版 / Candidate | 從 [#41](https://github.com/HaruLerrz/BotMenagerie/pull/41) 的候選交付回報前往新 Draft，核對建置回執中的完整提交、來源 ZIP 類型和 SHA-256、根目錄 `MANIFEST.sha256` 的 SHA-256。Follow the handoff on #41 to the new candidate PR. Use the full candidate commit, source ZIP type and digest, and manifest digest from the same candidate build record. |
+| 候選複驗 / Candidate review | 在 [#42](https://github.com/HaruLerrz/BotMenagerie/pull/42) 選取符合完整提交的建置回執，核對來源 ZIP 類型、SHA-256 及根目錄 `MANIFEST.sha256` 的 SHA-256。Use the record for the exact commit in #42. Check the source ZIP type and hash and the manifest hash from that same build. |
 | 正式發布後 / After publication | 只用 [Releases](https://github.com/HaruLerrz/BotMenagerie/releases) 對應版本頁指定的提交、封存檔及摘要。Use only the commit, archive and digests specified on the published version page. |
 
-本候選包含 [#39](https://github.com/HaruLerrz/BotMenagerie/pull/39) 的整合、[#40](https://github.com/HaruLerrz/BotMenagerie/pull/40) 的三項修正及 [#41](https://github.com/HaruLerrz/BotMenagerie/pull/41) 的影片選段指引。先前同版號的候選缺少 #41，請勿混用封存檔、清單或校驗值。功能基準尚未包含這批發行檔。請填入**包含本目錄的固定提交**。使用 40 碼小寫 Git SHA 和兩個 64 碼小寫 SHA-256。勿使用可移動的分支名稱、標籤封存檔或 Windows 安裝包代替提交 ZIP。缺檔、指令失敗或摘要不符就停止，保留原始預期值。
+v0.3.2 包含 [#39](https://github.com/HaruLerrz/BotMenagerie/pull/39) 的整合、[#40](https://github.com/HaruLerrz/BotMenagerie/pull/40) 的三項修正及 [#41](https://github.com/HaruLerrz/BotMenagerie/pull/41) 的影片選段指引。部分較早的同版號候選未含 #41，請勿混用封存檔、清單或校驗值。功能基準尚未包含這批發行檔。請填入**包含本目錄的固定提交**。使用 40 碼小寫 Git SHA 和兩個 64 碼小寫 SHA-256。勿使用可移動的分支名稱、標籤封存檔或 Windows 安裝包代替提交 ZIP。缺檔、指令失敗或摘要不符就停止，保留原始預期值。
 
-Use the build that includes #39, #40 and #41. Earlier candidates with the same version lack the updated video quotation guidance in #41. Keep their archives, manifests and checksums separate. The feature baseline predates the release files. Use the **pinned commit containing this directory**, with a 40-character lowercase Git SHA and two 64-character lowercase SHA-256 values. A moving branch, tag archive or Windows kit cannot substitute for the commit ZIP. Stop on any missing file, error, nonzero exit or mismatch. Keep the original expected digests.
+Use the build that includes #39, #40 and #41. Some earlier candidates with the same version lack the updated video quotation guidance in #41. Keep their archives, manifests and checksums separate. The feature baseline predates the release files. Use the **pinned commit containing this directory**, with a 40-character lowercase Git SHA and two 64-character lowercase SHA-256 values. A moving branch, tag archive or Windows kit cannot substitute for the commit ZIP. Stop on any missing file, error, nonzero exit or mismatch. Keep the original expected digests.
 
 在 Windows x64 的新空目錄用 PowerShell 5.1 以上逐段執行。準備 Git、CPython 3.12、venv，以及同層 `Wheels` 目錄內已核對的相依 wheel。從同一份紀錄填入三個值。
 

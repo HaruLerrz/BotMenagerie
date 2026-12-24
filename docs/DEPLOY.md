@@ -15,7 +15,7 @@ Transport is Discord Gateway outbound WebSocket + HTTPS calls to your chosen AI 
 
 ## Release and branch
 
-For production use a published release and its matching guide. The [v0.3.2 candidate](WINDOWS-UPDATE.md#kit-en) is for offline verification. `ask` accepts only `public`. Choose `public=False` for private Discord display or `public=True` for a channel reply. Omission follows `PUBLIC_DEFAULT` (factory public). Providers may still receive input. `private=True` identifies v0.2.0 only. On every authorized switch or rollback, verify sync per guild, reopen the form and cancel on a mismatch. Start with the [low-quota, owner-only trial](CONFIGURATION.md#daily) and advanced features disabled.
+For production, check [GitHub Releases](https://github.com/HaruLerrz/BotMenagerie/releases) and follow the guide for the installed version. Deploy the [v0.3.2 kit](WINDOWS-UPDATE.md#kit-en) only once v0.3.2 is published as a full release. Until then, use the current stable release for production and keep [candidate verification](release-0.3.2/README.md) offline. `ask` accepts only `public`. Choose `public=False` for private Discord display or `public=True` for a channel reply. Omission follows `PUBLIC_DEFAULT` (factory public). Providers may still receive input. `private=True` identifies v0.2.0 only. On every authorized switch or rollback, verify sync per guild, reopen the form and cancel on a mismatch. Start with the [low-quota, owner-only trial](CONFIGURATION.md#daily) and advanced features disabled.
 
 The [v0.2.0 receipt](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978) covers one text trial on an existing account. v0.3.2 verification is offline. The examples below do not establish account, price, platform or container coverage.
 
