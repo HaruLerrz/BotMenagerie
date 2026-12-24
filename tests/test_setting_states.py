@@ -29,7 +29,7 @@ def session_at(root, extra='', *, routes=True):
 def test_all_fields_and_no_write_on_implicit_defaults(tmp_path, monkeypatch):
     monkeypatch.setenv('PUBLIC_DEFAULT', 'false')
     s = session_at(tmp_path)
-    assert len(s.fields) == 80 and template_bytes() == (ROOT / '.env.example').read_bytes()
+    assert len(s.fields) == 77 and template_bytes() == (ROOT / '.env.example').read_bytes()
     assert 'INSTALL_EXTRAS' in (ROOT / 'compose.yaml').read_text()
     assert 'ARG INSTALL_EXTRAS=none' in (ROOT / 'Dockerfile').read_text()
     env = s.document.values()
@@ -139,7 +139,7 @@ def test_cli_list_does_not_echo_and_duplicate_import_is_refused(tmp_path, capsys
     args = ['--root', str(tmp_path)]
     assert wizard.main(['list'] + args) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert len(lines) == 80 and all(line.split()[1:] in (['[set]'], ['[unset]']) for line in lines)
+    assert len(lines) == len(s.fields) == 77 and all(line.split()[1:] in (['[set]'], ['[unset]']) for line in lines)
     assert 'PUBLIC_DEFAULT [unset]' in lines and all('fake-' not in line for line in lines)
     monkeypatch.setattr(sys, 'stdin', io.StringIO('{"ABOUT_PUBLIC":"false","ABOUT_PUBLIC":"true"}'))
     assert wizard.main(['config-import', '--apply'] + args) == 2

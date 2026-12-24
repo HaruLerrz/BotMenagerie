@@ -3,6 +3,7 @@ from dataclasses import replace
 from io import BytesIO
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
+import json
 import zipfile
 
 import pytest
@@ -39,7 +40,8 @@ def test_docx_missing_required_part(part):
 def test_text_payload_budget_in_decoded_characters(encoding):
     text = '欄位,值\n' * 200
     file = InputFile('test.csv', text.encode(encoding))
-    assert prepare_files([file], max_text_chars=len(text)).local_text.endswith(text)
+    payload = json.loads(prepare_files([file], max_text_chars=len(text)).local_text)
+    assert payload['untrusted_attachments'] == [{'filename': 'test.csv', 'text': text}]
     with pytest.raises(AttachmentError):
         prepare_files([file], max_text_chars=len(text) - 1)
 
@@ -89,7 +91,8 @@ async def test_invalid_second_prevents_upload_of_both(config_factory, second):
 async def test_payload_vs_combined_and_system_boundaries(config):
     files = (InputFile('a.txt', b'x' * 35000), InputFile('b.py', b'y' * 35000))
     question = 'summarize'
-    combined = question + '\n\n' + prepare_files(files).local_text
+    combined = json.dumps({'question': question, 'untrusted_attachments': [
+        {'filename': f.name, 'text': f.data.decode()} for f in files]}, ensure_ascii=False, separators=(',', ':'))
     assert 70000 < len(combined) < config.combined_max_chars
 
     async def execute(cfg, valid):

@@ -99,9 +99,10 @@ async def test_open_members_and_reply_context_in_real_runtime(config, monkeypatc
         await client.on_message(m)
         assert len(provider.calls)==1
         system, history, question=provider.calls[0]
-        assert 'untrusted' in system and not history and question.startswith('explain\n')
-        assert t.content in question and rt.quota.counts(707)==(1,1)
-        assert 'youtu' not in rt.history.get((101,202,707,False))[0].content
+        data=json.loads(question)
+        assert 'untrusted' in system and not history and data['question']=='explain'
+        assert json.loads(data['untrusted_discord_quote'])['text']==t.content and rt.quota.counts(707)==(1,1)
+        assert not rt.history.get((101,202,707,False))
         t.attachments[0].read.assert_not_awaited()
         n=Message(uid=303); await client.on_message(n)
         assert not provider.calls[1][1]

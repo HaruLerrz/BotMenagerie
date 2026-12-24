@@ -78,7 +78,7 @@ async def test_request_bound_to_one_guild(config_factory, monkeypatch, route, wh
     extra = AsyncMock()
     stats = route == 'stats'
     source, method = ((rt.usage_meter, 'report_async') if stats
-                      else (rt.provider, 'complete_interactive'))
+                      else (rt.provider, 'complete_external' if route == 'reply' else 'complete_interactive'))
     run = getattr(source, method)
     recovering = False
 
@@ -112,7 +112,9 @@ async def test_request_bound_to_one_guild(config_factory, monkeypatch, route, wh
         assert rt.quota.counts(303) == (billed, billed)
         report = rt.usage_meter.report()
         assert report['questions'] == report['calls'] == len(calls) == billed
-        assert bool(rt.history.items) == (completed and not stats)
+        assert bool(rt.history.items) == (completed and route in ('ask', 'mention'))
+        if route == 'reply' and started:
+            assert 'earlier answer' in calls[0][1]['messages'][-1]['content'] and 'tools' not in calls[0][1]
         extra.assert_not_called()
         if completed:
             assert edit.await_count

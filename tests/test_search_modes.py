@@ -40,7 +40,7 @@ def service(config_factory, *, stream=(), text='result', metadata=None, **change
 
 @pytest.mark.parametrize('mode,question,route,tool', [
     ('auto', '解釋現行程式的變數', 'completions', True),
-    ('auto', '請查現行版本', 'chat-with-ai', False),
+    ('auto', '請查現行版本', 'completions', True),
     ('off', '請查現行版本', 'completions', False),
     ('on', 'ordinary', 'chat-with-ai', False),
 ])

@@ -27,9 +27,9 @@ import httpx
 log = logging.getLogger(__name__)
 METRICS = ('input_tokens', 'output_tokens', 'total_tokens', 'cached_tokens', 'reasoning_tokens')
 TAGS = frozenset(('text', 'search', 'image', 'document', 'local_attachment', 'youtube', 'json', 'tool',
-                  'json_repair', 'upload', 'models', 'unified', 'other'))
+                  'json_repair', 'upload', 'models', 'unified', 'other', 'video_metadata'))
 PROVIDERS = frozenset(('onemin', 'openai', 'azure', 'anthropic', 'gemini', 'vertex', 'bedrock', 'openrouter',
-                       'deepseek', 'groq', 'ollama', 'lmstudio', 'openai_compatible'))
+                       'deepseek', 'groq', 'ollama', 'lmstudio', 'openai_compatible', 'youtube'))
 FINISHES = frozenset(('stop', 'length', 'tool_calls', 'content_filter', 'end_turn', 'stop_sequence', 'max_tokens',
                       'STOP', 'MAX_TOKENS', 'SAFETY', 'RECITATION', 'guardrail_intervened', 'tool_use', 'error'))
 CONTEXT = ContextVar('meter_request', default=None)
@@ -361,7 +361,7 @@ class Ledger:
             q = db.execute('SELECT COALESCE(SUM(questions),0) FROM meter_questions WHERE '+cond,filt).fetchone()[0]
             calls, complete, failed = db.execute("SELECT COALESCE(SUM(calls),0),COALESCE(SUM(complete),0),COALESCE(SUM(CASE WHEN outcome!='ok' THEN calls ELSE 0 END),0) FROM meter_daily WHERE "+cond,filt).fetchone()
             retained = db.execute('SELECT COUNT(*) FROM meter_calls WHERE '+cond,filt).fetchone()[0]
-            gen,gen_complete = db.execute("SELECT COALESCE(SUM(calls),0),COALESCE(SUM(complete),0) FROM meter_daily WHERE "+cond+" AND feature!='models' AND instr('+'||feature||'+','+upload+')=0",filt).fetchone()
+            gen,gen_complete = db.execute("SELECT COALESCE(SUM(calls),0),COALESCE(SUM(complete),0) FROM meter_daily WHERE "+cond+" AND feature NOT IN ('models','video_metadata') AND instr('+'||feature||'+','+upload+')=0",filt).fetchone()
             stats = {}
             for name in METRICS:
                 known,total,maximum = db.execute(f'SELECT COALESCE(SUM({name}_n),0),SUM({name}_sum),MAX({name}_max) FROM meter_daily WHERE '+cond,filt).fetchone()

@@ -162,10 +162,10 @@ async def test_no_tool_or_json_preview(config_factory):
 
 def test_real_conversion_and_utf16_file_fallback(config):
     cfg = replace(config, bot_name='简体', output_terms=(('程序', '程式'),),
-                  output_locale='zh-TW', prose_cleanup_enabled=True, reply_chunk_units=200)
+                  output_locale='zh-TW', reply_chunk_units=200)
     norm = TextNormalizer(cfg)
     literal = 'https://example.org/软件 ' + chr(96) + '软件' + chr(96)
-    assert norm.normalize('简体 程序 软件!!!! ' + literal) == '简体 程式 軟體！ ' + literal
+    assert norm.normalize('简体 程序 软件!!!! ' + literal) == '简体 程式 軟體!!!! ' + literal
     raw = '{"软件":"程序!!!!"}'
     assert norm.normalize(raw) == norm.normalize(raw, json_output=True) == raw
     fence = chr(96) * 3

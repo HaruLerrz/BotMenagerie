@@ -118,14 +118,17 @@ def test_memory_trims_pairs_then_expires(monkeypatch):
 async def test_history_attachment_and_quote_boundaries(config_factory, enabled):
     rt, calls = service(config_factory, history_enabled=enabled, cooldown_seconds=0)
     try:
+        key = (101, 202, 303, False)
+        if enabled:
+            rt.history.add(key, 'old-question', 'old-answer')
+        before = rt.history.get(key)
         await rt.ask(**USER, question='compare', quoted_context='{"author":"self","text":"quoted-example"}',
                      files=(InputFile('a.txt', b'local-text'), InputFile('b.png', b'\x89PNG\r\n\x1a\nremote-bytes')))
-        assert len(calls) == 2 and 'quoted-example' in calls[-1][1]['promptObject']['prompt']
-        history = rt.history.get((101, 202, 303, False))
-        assert bool(history) == enabled
-        if enabled:
-            assert 'local-text' in history[0].content
-            assert 'remote-bytes' not in history[0].content and 'quoted-example' not in history[0].content
+        assert [name for name, _ in calls] == ['assets', 'chat-with-ai']
+        prompt = calls[-1][1]['promptObject']['prompt']
+        assert all(part in prompt for part in ('compare', 'a.txt', 'local-text', 'quoted-example'))
+        assert all(part not in prompt for part in ('old-question', 'old-answer', 'remote-bytes'))
+        assert rt.history.get(key) == before
         assert rt.quota.counts(303) == (1, 1)
     finally:
         await rt.close()

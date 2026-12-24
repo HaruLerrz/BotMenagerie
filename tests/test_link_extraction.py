@@ -18,6 +18,16 @@ BODY = '這是一段合成的靜態文章內容。' * 36
 LIMIT = 1_048_576
 
 
+def page_report(message):
+    if message['role'] == 'tool':
+        return message['content']
+    assert message['role'] == 'user'
+    data = json.loads(message['content'])
+    assert set(data) == {'question', 'untrusted_page_report'}
+    assert data['question'].startswith('Read ')
+    return data['untrusted_page_report']
+
+
 def script(node):
     raw = node if isinstance(node, str) else json.dumps(node, ensure_ascii=False)
     return '<script type="application/ld+json">' + raw + '</script>'
@@ -111,7 +121,7 @@ async def test_visible_article_and_noise(markup, source):
 @pytest.mark.parametrize('notice,status', [
     ('<input type="password">', 'access_denied'), ('<p>Please log in to read</p>', 'access_denied'),
     ('<p>Subscribe to continue</p>', 'access_denied'), ('<div class="paywall"></div>', 'access_denied'),
-    ('<p>請先登入</p>', 'access_denied'), ('<p>Enable JavaScript</p>', 'requires_js'),
+    ('<p>請先登入</p>', 'access_denied'), ('<p>Enable JavaScript</p>', 'access_denied'),
     ('<noscript>JavaScript is required</noscript>', 'requires_js'),
     (script(article(isAccessibleForFree=False)), 'access_denied'),
     (script({'@type': 'WebPage', 'isAccessibleForFree': False, 'url': PAGE}), 'access_denied'),
@@ -142,10 +152,16 @@ async def test_exact_excerpt_and_minimum_visible_body(length, plain):
 
 async def test_title_never_meets_body_threshold_and_counts_toward_cap():
     title = '<title>Sample</title>'
-    assert (await read(response(title + 'x' * 79))).status == 'metadata_only'
     body = 'x' * (1800 - len('Page title: Sample\n'))
-    exact = await read(response(title + body))
-    extra = await read(response(title + body + ' y'))
+    # A different title cannot grant access to the same unmarked HTML.
+    for unmarked in ('x' * 79, body, body + ' y'):
+        blocked = await read(response(title + unmarked))
+        assert blocked.status == 'access_denied' and not blocked.text
+        assert not links.link_report((blocked,))[1]
+    short = await read(response(title + '<p>' + 'x' * 79 + '</p>'))
+    assert short.status == 'metadata_only' and not short.text
+    exact = await read(response(title + '<p>' + body + '</p>'))
+    extra = await read(response(title + '<p>' + body + ' y</p>'))
     assert len(exact.text) == 1800 and exact.text == extra.text
     assert not exact.truncated and extra.truncated
 
@@ -333,7 +349,7 @@ async def test_actual_answer_envelopes_at_eight_pages(config_factory, monkeypatc
         assert all(f'Link {i}: extracted JSON-LD articleBody, clipped by length.' in system for i in ids)
         last = final['messages'][-1]
         assert last['role'] == ('tool' if auto else 'user')
-        report = last['content']
+        report = page_report(last)
         blocks = report.split('BEGIN UNTRUSTED PAGE DATA\n')[1:]
         assert len(blocks) == report.count('END UNTRUSTED PAGE DATA') == 8
         excerpts = [json.loads(block.splitlines()[0]) for block in blocks]
@@ -505,7 +521,7 @@ async def test_layout_keeps_plain_intro_but_not_navigation_or_displaced_access_n
     intro = '<h1>森中步道</h1>'
     heading = await read(response(intro + '<article>' + '樹' * 75 + '</article>'))
     assert heading.text == '森中步道 ' + '樹' * 75
-    for signal, expected in [('請先登入', 'access_denied'), ('JavaScript is required', 'requires_js')]:
+    for signal, expected in [('請先登入', 'access_denied'), ('JavaScript is required', 'access_denied')]:
         result = await read(response(f'<div>{BODY}</div><article>{signal}</article><main>{TRAIL}</main>'))
         assert result.status == expected and not result.text
     assert (await read(response(f'<ul class="nav-menu"><li>{TRAIL}</li></ul>'))).status == 'empty'
@@ -606,7 +622,7 @@ async def test_separate_stories_and_listed_fields_stay_independent():
     assert (await read(response(page))).text == TRAIL + ' ' + UPDATE
 
 
-@pytest.mark.parametrize('signal,status', [('Sign in', 'access_denied'), ('Enable JavaScript', 'requires_js')])
+@pytest.mark.parametrize('signal,status', [('Sign in', 'access_denied'), ('Enable JavaScript', 'access_denied')])
 async def test_field_gates_still_apply_beyond_the_clipped_prefix(signal, status):
     page = (f'<article><p class="post-body">{BODY * 5}</p>'
             f'<div class="entry-content">{signal}</div></article>')
@@ -802,7 +818,7 @@ async def test_summary_and_list_delivered_via_mock_adapter(config_factory, monke
         assert 'Off-page material' not in str(requests)
         if complete:
             messages = requests[-1]['messages']
-            page_data = messages[-1]['content'].split('BEGIN UNTRUSTED PAGE DATA\n')[1]
+            page_data = page_report(messages[-1]).split('BEGIN UNTRUSTED PAGE DATA\n')[1]
             assert json.loads(page_data.split('\nEND UNTRUSTED PAGE DATA')[0]) == ' '.join((start, end, UPDATE))
             assert start not in str(messages[:-1]) and UPDATE not in str(requests[:-1])
             assert 'tools' not in requests[-1]
@@ -824,7 +840,11 @@ async def test_gate_and_json_ld_precedence_with_a_repeated_intro():
     intro = f'<div itemprop="description">{lead}</div>'
     visible = f'<article>{intro}<div itemprop="articleBody"><p>{lead}</p><p>{TRAIL}</p></div></article>'
     ld = script(article(url=PAGE))
-    selected = await read(response(ld + visible))
+    # Uncorroborated summary/body conflicts cannot be resolved by interpreting the lead.
+    original = await read(response(ld + visible))
+    assert original.status == 'access_denied' and not original.text
+    public = script(article(url=PAGE, isAccessibleForFree=True))
+    selected = await read(response(public + visible))
     assert selected.source == 'json-ld' and selected.text == BODY
     denied = await read(response(ld + visible.replace(lead, 'Sign in to continue')))
     assert denied.status == 'access_denied' and not denied.text
@@ -975,7 +995,7 @@ async def test_adapter_receives_one_abstract_and_no_index(config_factory, monkey
         assert len(session.calls) == 1 and len(sent) == count
         assert '另頁訊息' not in str(sent) and '其他公園' not in str(sent)
         if has_body:
-            payload = sent[-1]['messages'][-1]['content'].split('BEGIN UNTRUSTED PAGE DATA\n')[1]
+            payload = page_report(sent[-1]['messages'][-1]).split('BEGIN UNTRUSTED PAGE DATA\n')[1]
             assert json.loads(payload.split('\nEND UNTRUSTED PAGE DATA')[0]) == ' '.join((intro, article_body, UPDATE))
             assert 'tools' not in sent[-1] and UPDATE not in str(sent[:-1])
         else:
@@ -1080,7 +1100,7 @@ async def test_provider_receives_waypoints_but_no_teasers(config_factory, monkey
         assert len(sent) == count and len(session.calls) == 1
         assert '林道側記' not in str(sent) and '翻頁' not in str(sent)
         if available:
-            last = sent[-1]['messages'][-1]['content'].split('BEGIN UNTRUSTED PAGE DATA\n')[1]
+            last = page_report(sent[-1]['messages'][-1]).split('BEGIN UNTRUSTED PAGE DATA\n')[1]
             data = json.loads(last.split('\nEND UNTRUSTED PAGE DATA')[0])
             assert data == ' '.join([TRAIL, '北側', '可通行。', '南側', UPDATE])
             assert 'tools' not in sent[-1] and UPDATE not in str(sent[:-1])
@@ -1183,7 +1203,7 @@ async def test_provider_keeps_final_update_without_sending_link_promotions(confi
         for forbidden in ('園區消息', '完整公告', TRAIL):
             assert forbidden not in str(sent)
         if ready:
-            payload = sent[-1]['messages'][-1]['content'].split('BEGIN UNTRUSTED PAGE DATA\n')[1]
+            payload = page_report(sent[-1]['messages'][-1]).split('BEGIN UNTRUSTED PAGE DATA\n')[1]
             assert json.loads(payload.split('\nEND UNTRUSTED PAGE DATA')[0]) == primary + ' ' + UPDATE
             assert 'tools' not in sent[-1] and UPDATE not in str(sent[:-1])
         else:
@@ -1245,7 +1265,7 @@ async def test_provider_only_receives_lines_belonging_to_one_notice(config_facto
             assert all(part not in str(sent) for part in parts)
         else:
             assert 'tools' not in sent[-1] and parts[0] not in str(sent[:-1])
-            payload = sent[-1]['messages'][-1]['content'].split('BEGIN UNTRUSTED PAGE DATA\n')[1]
+            payload = page_report(sent[-1]['messages'][-1]).split('BEGIN UNTRUSTED PAGE DATA\n')[1]
             assert json.loads(payload.split('\nEND UNTRUSTED PAGE DATA')[0]) == ' '.join([*parts, UPDATE])
     finally:
         await service.close()

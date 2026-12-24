@@ -58,6 +58,8 @@ class Capabilities:
     media_policy: MediaPolicy | None = None
     # A bounded, index-only read is independent of search and general tools.
     link_tool: bool = False
+    # Opt in to allow_local on interactive preflight and completion.
+    local_tool_control: bool = False
 
 
 @dataclass(frozen=True)
@@ -69,6 +71,9 @@ class Reply:
     search_status: str | None = None
     search_entries: int = 0
     truncated: bool = False
+    video_note: str = field(default="", repr=False)
+    # An actual search request is independent of usable provider metadata.
+    search_requested: bool = False
 
 
 class Provider(Protocol):
@@ -144,20 +149,29 @@ def _json_instruction(prompt: str, flag: bool) -> str:
     return prompt
 
 
+def unique_object(pairs):
+    """Do not let a duplicate key hide an earlier control field."""
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError("duplicate key")
+        obj[key] = value
+    return obj
+
+
+def no_tool_calls(block):
+    """Check protocol fields only. Text and document contents stay opaque."""
+    return (isinstance(block, dict) and block.get("function_call") is None
+            and block.get("tool_calls") in (None, []))
+
+
 def checked_json(reply: Reply, *, json_output: bool) -> Reply:
     if not json_output:
         return reply
     try:
         def reject_constant(value):
             raise ValueError("non-standard JSON number")
-        def reject_duplicates(pairs):
-            obj = {}
-            for k, v in pairs:
-                if k in obj:
-                    raise ValueError("duplicate key")
-                obj[k] = v
-            return obj
-        obj = json.loads(reply.text, parse_constant=reject_constant, object_pairs_hook=reject_duplicates)
+        obj = json.loads(reply.text, parse_constant=reject_constant, object_pairs_hook=unique_object)
         if not isinstance(obj, dict):
             raise ValueError("object expected")
     except (ValueError, RecursionError) as exc:
@@ -224,8 +238,8 @@ class HttpAdapter:
             # Deliberately omit provider response bodies: they sometimes include PII.
             raise ProviderError(f"Provider HTTP {response.status_code}")
         try:
-            answer = response.json()
-        except ValueError as exc:
+            answer = response.json(object_pairs_hook=unique_object)
+        except (ValueError, RecursionError) as exc:
             raise ProviderError("Provider returned malformed JSON") from exc
         if not isinstance(answer, dict):
             raise ProviderError("Provider returned an unexpected response")
@@ -257,7 +271,7 @@ class OpenAICompatible(HttpAdapter):
                 content.append({'type': 'file', 'file': {'filename': f'document-{index}.pdf', 'file_data': uri}})
             else:
                 content.append({'type': 'image_url', 'image_url': {'url': uri}})
-        return await self._request(_media_instruction(system), history, content, json_output=json_output)
+        return await self._request(_media_instruction(system), [], content, json_output=json_output)
 
     async def _request(self, system, history, content, *, json_output=False) -> Reply:
         messages = [{"role": "system", "content": _json_instruction(system, json_output)}]
@@ -270,9 +284,15 @@ class OpenAICompatible(HttpAdapter):
             {"model": self.cfg.model, "messages": messages, limit_key: self.cfg.max_output_tokens, "stream": False},
         )
         try:
-            choice = data["choices"][0]
+            choices = data["choices"]
+            if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], dict):
+                raise ProviderError("Unexpected chat/completions response")
+            choice = choices[0]
             finish = choice.get("finish_reason")
-            if finish not in (None, "stop", "length") or choice["message"].get("tool_calls") or choice["message"].get("refusal"):
+            message = choice["message"]
+            if (finish not in (None, "stop", "length")
+                    or not all(no_tool_calls(block) for block in (data, choice, message))
+                    or message.get("refusal")):
                 raise ProviderError("Provider did not return a complete text response")
             content = choice["message"].get("content")
             reply = _ensure_answer(content, data.get("usage"), truncated=finish == "length")
@@ -299,7 +319,7 @@ class AnthropicMessages(HttpAdapter):
         for mime, data in media:
             content.append({'type': 'document' if mime == 'application/pdf' else 'image',
                             'source': {'type': 'base64', 'media_type': mime, 'data': _b64(data)}})
-        return await self._request(_media_instruction(system), history, content, json_output=json_output)
+        return await self._request(_media_instruction(system), [], content, json_output=json_output)
 
     async def _request(self, system, history, content, *, json_output=False) -> Reply:
         messages = [{"role": m.role, "content": m.content} for m in history]
@@ -312,7 +332,8 @@ class AnthropicMessages(HttpAdapter):
         )
         try:
             stop = data.get("stop_reason")
-            if stop not in (None, "end_turn", "stop_sequence", "max_tokens"):
+            if (stop not in (None, "end_turn", "stop_sequence", "max_tokens")
+                    or any(block.get("type") in ("tool_use", "server_tool_use") for block in data["content"])):
                 raise ProviderError("Provider did not return a complete text response")
             blocks = [x.get("text", "") for x in data["content"] if x.get("type") == "text"]
             return _final_reply(_ensure_answer("\n".join(blocks), data.get("usage"), truncated=stop == "max_tokens"),
@@ -371,7 +392,7 @@ class GeminiAPI(HttpAdapter):
         media = _native_media(self.cfg, self.capabilities, files, web)
         parts = [{'text': question}]
         parts.extend({'inlineData': {'mimeType': mime, 'data': _b64(data)}} for mime, data in media)
-        return await self._request(_media_instruction(system), history, parts, json_output=json_output)
+        return await self._request(_media_instruction(system), [], parts, json_output=json_output)
 
     async def _request(self, system, history, parts, *, json_output=False) -> Reply:
         contents = [{"role": "model" if m.role == "assistant" else "user", "parts": [{"text": m.content}]} for m in history]
@@ -387,6 +408,8 @@ class GeminiAPI(HttpAdapter):
             if finish not in (None, "STOP", "MAX_TOKENS"):
                 raise ProviderError("Provider did not return a complete text response")
             parts = candidate["content"]["parts"]
+            if any("functionCall" in part for part in parts):
+                raise ProviderError("Provider did not return a complete text response")
             usage = data.get("usageMetadata") or {}
             translated = {"prompt_tokens": usage.get("promptTokenCount"), "completion_tokens": usage.get("candidatesTokenCount")}
             return _final_reply(_ensure_answer("\n".join(x.get("text", "") for x in parts), translated,
@@ -422,7 +445,7 @@ class BedrockConverse:
                 content.append({'document': {'format': 'pdf', 'name': f'Document {index}', 'source': {'bytes': data}}})
             else:
                 content.append({'image': {'format': mime.split('/')[1], 'source': {'bytes': data}}})
-        return await self._request(_media_instruction(system), history, content, json_output=json_output)
+        return await self._request(_media_instruction(system), [], content, json_output=json_output)
 
     async def _request(self, system, history, content, *, json_output=False) -> Reply:
         messages = [{"role": m.role, "content": [{"text": m.content}]} for m in history]
@@ -475,6 +498,8 @@ class BedrockConverse:
             if stop not in (None, "end_turn", "stop_sequence", "max_tokens"):
                 raise ProviderError("Provider did not return a complete text response")
             blocks = response["output"]["message"]["content"]
+            if any("toolUse" in block for block in blocks):
+                raise ProviderError("Provider did not return a complete text response")
             usage = response.get("usage") or {}
             translated = {"input_tokens": usage.get("inputTokens"), "output_tokens": usage.get("outputTokens")}
             return _final_reply(_ensure_answer("\n".join(x.get("text", "") for x in blocks), translated,

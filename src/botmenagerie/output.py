@@ -10,8 +10,8 @@ import re
 
 LOCALES = {'none': None, 'zh-TW': 's2twp'}
 _FENCE = re.compile(r'^ {0,3}(`{3,}|~{3,})(.*)$')
-_LITERAL = (r'(?<!`)(?P<ticks>`+)(?!`)[\s\S]*?(?:(?<!`)(?P=ticks)(?!`)|\Z)'
-            r'|(?i:https?://)[^\s<>]+|<(?:@!?|@&|#)\d+>|<a?:[\w~]+:\d+>')
+_INLINE_CODE = re.compile(r'(?<!`)(?P<ticks>`+)(?!`)[\s\S]*?(?:(?<!`)(?P=ticks)(?!`)|\Z)')
+_LITERAL = _INLINE_CODE.pattern + r'|(?i:https?://)[^\s<>]+|<(?:@!?|@&|#)\d+>|<a?:[\w~]+:\d+>'
 _TW_CHANNEL = re.compile(r'頻道里(?=$|[\s，。！？、；：…,.!?;:]|的|聊天|討論|提問|發言|回答|顯示|傳送)')
 
 
@@ -47,20 +47,6 @@ def parse_terms(raw: str) -> tuple[tuple[str, str], ...]:
         return tuple(data.items())
     except (ValueError, TypeError, RecursionError):
         raise ValueError('OUTPUT_TERMS_JSON must be an object of at most 32 literal-to-canonical text pairs (1..64 chars, no chains)') from None
-
-
-def parse_emoji(raw: str, key: str) -> tuple[str, ...]:
-    try:
-        if len(raw) > 2048:
-            raise ValueError
-        data = json.loads(raw)
-        if (not isinstance(data, list) or len(data) > 16
-                or any(not _literal(v) or len(v) > 16 or any(c.isspace() for c in v)
-                       for v in data) or len(data) != len(set(data))):
-            raise ValueError
-        return tuple(data)
-    except (ValueError, TypeError, RecursionError):
-        raise ValueError(f'{key} must be a list of at most 16 unique nonblank literal strings (1..16 chars)') from None
 
 
 def _load_converter(locale):
@@ -110,15 +96,12 @@ class TextNormalizer:
     def __init__(self, cfg):
         self.locale = parse_locale(cfg.output_locale)
         self.converter = _load_converter(self.locale)
-        self.cleanup = cfg.prose_cleanup_enabled
-        self.collapse = tuple(sorted(cfg.collapse_emoji, key=len, reverse=True))
-        self.remove = tuple(sorted(cfg.remove_emoji, key=len, reverse=True))
         self.terms = dict(cfg.output_terms)
         # Preserve both literal inputs and their canonical outputs; the official name wins.
         for term in tuple(self.terms.values()):
             self.terms.setdefault(term, term)
         self.terms[cfg.bot_name] = cfg.bot_name
-        self.active = bool(self.converter or self.cleanup or cfg.output_terms)
+        self.active = bool(self.converter or cfg.output_terms)
         patterns = '|'.join(_term_pattern(t) for t in sorted(self.terms, key=len, reverse=True))
         self.protected = re.compile(_LITERAL + (r'|(?P<term>' + patterns + ')' if patterns else ''))
 
@@ -127,14 +110,6 @@ class TextNormalizer:
             segment = self.converter(segment)
             if self.locale == 'zh-TW':
                 segment = _TW_CHANNEL.sub('頻道裡', segment)
-        if self.cleanup:
-            segment = re.sub(r'(對不起|对不起)\1+', r'\1', segment)
-            segment = re.sub(r'(?:[!！]){3,}', '！' if self.locale == 'zh-TW' else '!', segment)
-            for emoji in self.collapse:
-                segment = re.sub(r'(?:' + re.escape(emoji) + r'[ \t]*){2,}',
-                                 lambda _: emoji, segment)
-            for emoji in self.remove:
-                segment = re.sub(r'(?:' + re.escape(emoji) + r'[ \t]*)+', '', segment)
         return segment
 
     def _prose(self, text):
@@ -157,10 +132,8 @@ class TextNormalizer:
                     return text
             except (ValueError, RecursionError):
                 pass
-        result = ''.join(part if fenced else self._prose(part)
-                         for fenced, part, _ in fenced_parts(text))
-        # A cleanup-only reply must not turn a previously nonempty answer into an empty message.
-        return result if result.strip() else text
+        return ''.join(part if fenced else self._prose(part)
+                       for fenced, part, _ in fenced_parts(text))
 
 
 def _cells(line):
@@ -237,7 +210,7 @@ def split_discord(text: str, limit: int, max_parts: int) -> list[str] | None:
             atoms.append(part)
         else:
             # Keep multiline inline spans and any remaining complex pipe tables intact.
-            if '|' in part or any('\n' in m.group() for m in re.finditer(r'(?<!`)(`+)(?!`)[\s\S]*?(?:(?<!`)\1(?!`)|\Z)', part)):
+            if '|' in part or any(len(m[0].splitlines()) > 1 for m in _INLINE_CODE.finditer(part)):
                 atoms.append(part)
             else:
                 atoms.extend(part.splitlines(keepends=True))

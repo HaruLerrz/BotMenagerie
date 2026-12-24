@@ -82,14 +82,14 @@ def test_xlsx_truncation_reports_cropped_cells():
     data = BytesIO(); wb.save(data); wb.close()
     r = prepare_files([InputFile('sheet.xlsx', data.getvalue())])
     assert r.truncated and '[部分資料已省略' in r.local_text
-    assert '工作表：Second' in r.local_text
+    assert {'sheet': 'Second'} in json.loads(r.local_text)['untrusted_attachments'][0]['xlsx']
     assert 'last' in r.local_text
     assert 'x' * 3001 not in r.local_text
 
 
 def test_search_policy_and_evidence():
     assert web_requested('on', 'anything')
-    assert web_requested('auto', '最新新聞')
+    assert not web_requested('auto', '最新新聞')
     assert not web_requested('auto', 'explain Python basics')
     assert not web_requested('off', '最新新聞')
     with pytest.raises(ValueError):

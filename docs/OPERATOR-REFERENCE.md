@@ -1,8 +1,8 @@
 # 操作對照 / Operator reference
 
-本表適用於 v0.3.1。由套件範本、精靈說明、程式直接讀取位置和離線 discord.py 指令樹產生。指令群與公開預設使用出廠值，實際部署請看 `help`。未啟動 Bot，未讀取操作者的設定。
+本表反映這份原始碼（套件版本 v0.3.1）。由套件範本、精靈說明、程式直接讀取位置和離線 discord.py 指令樹產生。指令群與公開預設使用出廠值，實際部署請看 `help`。未啟動 Bot，未讀取操作者的設定。
 
-Generated for v0.3.1. Run `python tests/test_operator_reference.py --write` from the checkout after an editable install. Run without `--write` to check. The index shows direct Config reads. Adapter and model support can differ.
+Generated from this checkout (package version v0.3.1). Run `python tests/test_operator_reference.py --write` from the checkout after an editable install. Run without `--write` to check. The index shows direct Config reads. Adapter and model support can differ.
 
 `ask` 只接受 `public`。私人選 `public=False`，公開選 `public=True`。省略時依 `PUBLIC_DEFAULT`，出廠公開。換版或切回後，獲准連線時逐伺服器確認同步並重開表單。欄位不符就取消。私人只限制 Discord 顯示。
 
@@ -29,7 +29,7 @@ Use `public=False` for private Discord visibility and `public=True` for channel 
 | `/menagerie help` | — | 操作指南與隱私提醒 | Commands, options and privacy |
 | `/menagerie about` | — | 認識 Bot 及目前可用功能 | Bot and provider capabilities |
 
-## 80 個設定 / 80 settings
+## 77 個設定 / 77 settings
 
 GUI、TUI 和 CLI 共用設定欄位與驗證。機密、範例及占位內容不列為預設。`GUILDS_JSON=[]` 需補授權路由。API 憑證及內建網址依服務商決定。
 
@@ -101,8 +101,8 @@ All editors share field definitions and validation. Blank defaults can be condit
 
 | 欄位 / Key | 缺省 / Default | 用途 / Purpose | 直接讀取 / Direct reads |
 | --- | --- | --- | --- |
-| `ATTACHMENT_MAX_COUNT` | `2` | 附件數上限；協定最多 2 件。<br>Attachment-count limit; protocol ceiling is 2. | `attachment_max_count`<br>discord_bot.py, discord_guide.py, providers.py, runtime.py |
-| `ATTACHMENT_MAX_BYTES` | `8388608` | 單件附件位元組上限；協定最多 8 MiB。<br>Per-attachment byte limit; protocol ceiling is 8 MiB. | `attachment_max_bytes`<br>discord_bot.py, discord_guide.py, providers.py, runtime.py |
+| `ATTACHMENT_MAX_COUNT` | `2` | 附件數上限；協定最多 2 件。<br>Attachment-count limit; protocol ceiling is 2. | `attachment_max_count`<br>discord_bot.py, discord_guide.py, onemin.py, providers.py, runtime.py |
+| `ATTACHMENT_MAX_BYTES` | `8388608` | 單件附件位元組上限；協定最多 8 MiB。<br>Per-attachment byte limit; protocol ceiling is 8 MiB. | `attachment_max_bytes`<br>discord_bot.py, discord_guide.py, onemin.py, providers.py, runtime.py |
 | `ATTACHMENT_MAX_TEXT_CHARS` | `35000` | 附件解析文字字元上限。<br>Parsed attachment-text character limit. | `attachment_max_text_chars`<br>runtime.py |
 | `ATTACHMENT_READ_TIMEOUT_SECONDS` | `30` | 附件讀取逾時秒數。<br>Attachment-read timeout in seconds. | `attachment_read_timeout_seconds`<br>discord_bot.py |
 | `ATTACHMENT_PARSE_CONCURRENT` | `1` | 同時解析附件的工作數上限。<br>Maximum concurrent attachment parsers. | `attachment_parse_concurrent`<br>runtime.py |
@@ -110,13 +110,10 @@ All editors share field definitions and validation. Blank defaults can be condit
 | `REPLY_MAX_PARTS` | `8` | 文字回覆最多分成幾段。<br>Maximum number of reply chunks. | `reply_max_parts`<br>discord_bot.py |
 | `REPLY_FILE_MAX_BYTES` | `7340032` | 回覆附件的位元組上限。<br>Maximum reply-file size in bytes. | `reply_file_max_bytes`<br>discord_bot.py |
 | `PROGRESS_UPDATE_SECONDS` | `3` | 回覆進度更新間隔秒數。<br>Progress-update interval in seconds. | `progress_update_seconds`<br>discord_bot.py |
-| `PROGRESS_PREVIEW_CHARS` | `800` | 進度預覽字元數；0＝只顯示狀態，不顯示內容。<br>Progress-preview characters; 0 = status only, without content. | `progress_preview_chars`<br>discord_bot.py, onemin.py |
+| `PROGRESS_PREVIEW_CHARS` | `800` | 進度預覽字元數；0＝只顯示狀態，不顯示內容。<br>Progress-preview characters; 0 = status only, without content. | `progress_preview_chars`<br>discord_bot.py, onemin.py, runtime.py |
 | `UI_LOCALE` | `zh-TW` | 精靈與 Bot 介面及新草稿可選 zh-TW 或 en。終端操作為英文，既有角色與輸出轉換分開。<br>Choose zh-TW or en for the GUI, bot and new drafts. Terminals stay in English. Existing roles and output conversion are separate. | `ui_locale`<br>discord_bot.py, discord_guide.py, runtime.py |
 | `OUTPUT_LOCALE` | `none` | 選用本機輸出轉換；JSON、程式碼與 URL 保持原樣。<br>Opt-in local output conversion; preserve JSON, code and URLs. | `output_locale`<br>discord_bot.py, output.py |
 | `OUTPUT_TERMS_JSON` | `{}` | 文字別名／替換的 JSON；BOT_NAME 會自動受到保護。<br>JSON literal aliases/replacements; BOT_NAME is protected automatically. | `output_terms`<br>output.py |
-| `PROSE_CLEANUP_ENABLED` | `false` | 啟用本機文章格式整理。<br>Enable local prose cleanup. | `prose_cleanup_enabled`<br>output.py |
-| `COLLAPSE_EMOJI_JSON` | `[]` | 要合併重複的表情符號 JSON 清單。<br>JSON list of emoji whose repetitions are collapsed. | `collapse_emoji`<br>output.py |
-| `REMOVE_EMOJI_JSON` | `[]` | 要移除的表情符號 JSON 清單。<br>JSON list of emoji to remove. | `remove_emoji`<br>output.py |
 | `DISCORD_TABLE_FORMAT` | `false` | 使用適合 Discord 的表格輸出格式。<br>Use Discord-oriented table output formatting. | `discord_table_format`<br>discord_bot.py |
 
 ### 進階能力 / Features
@@ -127,9 +124,9 @@ All editors share field definitions and validation. Blank defaults can be condit
 | `SEARCH_ENABLED` | `true` | 允許使用搜尋能力；仍受服務商與模型支援限制。<br>Allow search, subject to provider and model support. | `search_enabled`<br>onemin.py, runtime.py |
 | `URL_READ_ENABLED` | `false` | 預設關閉。開啟後可明示讀公開 HTTPS 網頁。支援的 1min.AI 端點、模型和工具設定也允許提及或回覆時由模型自選。摘錄可能外送。<br>Off by default. Allows explicit public HTTPS reads and model selection on mentions or replies with an eligible 1min.AI endpoint, model and tools. Extracts may go to the model. | `url_read_enabled`<br>onemin.py, runtime.py |
 | `URL_READ_MAX_LINKS` | `8` | 每次可讀取 1 至 8 個網址，預設 8 個。與網路搜尋分開設定。<br>Read 1 to 8 links per request (default 8). Independent of web search. | `url_read_max_links`<br>onemin.py, runtime.py |
-| `ATTACHMENTS_ENABLED` | `true` | 允許處理附件；仍受服務商與格式支援限制。<br>Allow attachments, subject to provider and format support. | `attachments_enabled`<br>discord_bot.py, providers.py, runtime.py |
+| `ATTACHMENTS_ENABLED` | `true` | 允許處理附件；仍受服務商與格式支援限制。<br>Allow attachments, subject to provider and format support. | `attachments_enabled`<br>discord_bot.py, onemin.py, providers.py, runtime.py |
 | `YOUTUBE_ENABLED` | `true` | 允許處理 YouTube；仍受服務商支援限制。<br>Allow YouTube processing, subject to provider support. | `youtube_enabled`<br>runtime.py |
-| `JSON_ENABLED` | `true` | 允許經驗證的 JSON 輸出。<br>Allow validated JSON output. | `json_enabled`<br>runtime.py |
+| `JSON_ENABLED` | `true` | 允許經驗證的 JSON 輸出。<br>Allow validated JSON output. | `json_enabled`<br>onemin.py, runtime.py |
 | `HISTORY_ENABLED` | `true` | 依人、頻道或串及公開範圍分開，期限到或重啟後清空，與供應商留存無關。<br>Separate by user, channel or thread and visibility. Expires or clears on restart, independent of provider retention. | `history_enabled`<br>discord_guide.py, runtime.py |
 | `NATIVE_MEDIA_TYPES` | 空 / Blank | 逐模型啟用已驗證的 MIME 類型；留空＝僅文字。<br>Enable only verified per-model MIME types; empty = text only. | `native_media_types`<br>providers.py |
 | `NATIVE_MEDIA_MAX_TOTAL_BYTES` | `8388608` | 原生媒體每次請求的原始總位元組：1～12582912；預設 8 MiB。<br>Native-media raw bytes per request: 1..12582912; default 8 MiB. | `native_media_max_total_bytes`<br>providers.py |

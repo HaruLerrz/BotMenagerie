@@ -76,27 +76,28 @@ async def test_native_media_exact_payload_and_one_request(config_factory, provid
         assert answer.text == '{"ok":true}' and not answer.truncated
         assert len(seen) == 1
         _, payload = seen[0]
+        assert 'previous' not in repr(payload)
         if provider == 'anthropic':
-            assert payload['messages'][0] == {'role': 'assistant', 'content': 'previous'}
+            assert [m['role'] for m in payload['messages']] == ['user']
             content = payload['messages'][-1]['content']
             assert content == [{'type': 'text', 'text': 'analyze'},
                                {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/png', 'data': b64(PNG)}},
                                {'type': 'document', 'source': {'type': 'base64', 'media_type': 'application/pdf', 'data': b64(PDF)}}]
             system = payload['system']
         elif provider in ('gemini', 'vertex'):
-            assert payload['contents'][0] == {'role': 'model', 'parts': [{'text': 'previous'}]}
+            assert [m['role'] for m in payload['contents']] == ['user']
             content = payload['contents'][-1]['parts']
             assert content == [{'text': 'analyze'}, {'inlineData': {'mimeType': 'image/png', 'data': b64(PNG)}},
                                {'inlineData': {'mimeType': 'application/pdf', 'data': b64(PDF)}}]
             system = payload['systemInstruction']['parts'][0]['text']
         elif provider == 'bedrock':
-            assert payload['messages'][0] == {'role': 'assistant', 'content': [{'text': 'previous'}]}
+            assert [m['role'] for m in payload['messages']] == ['user']
             content = payload['messages'][-1]['content']
             assert content == [{'text': 'analyze'}, {'image': {'format': 'png', 'source': {'bytes': PNG}}},
                                {'document': {'format': 'pdf', 'name': 'Document 2', 'source': {'bytes': PDF}}}]
             system = payload['system'][0]['text']
         else:
-            assert payload['messages'][1] == {'role': 'assistant', 'content': 'previous'}
+            assert [m['role'] for m in payload['messages']] == ['system', 'user']
             content = payload['messages'][-1]['content']
             assert content == [{'type': 'text', 'text': 'analyze'},
                                {'type': 'image_url', 'image_url': {'url': uri('image/png', PNG)}},
@@ -184,9 +185,7 @@ async def test_runtime_native_gate_before_quota_and_no_retention(config_factory)
         assert runtime.quota.counts(cfg.owner_id) == (1, 1)
         key = (cfg.guild_id, cfg.channel_id, cfg.owner_id, True)
         history = runtime.history.get(key)
-        assert len(history) == 2 and 'bytes are not retained' in history[0].content
-        assert b64(PNG) not in ''.join(m.content for m in history)
-        assert 'data:image' not in ''.join(m.content for m in history)
+        assert not history
         assert not runtime.history.get((cfg.guild_id, cfg.channel_id, cfg.owner_id, False))
     finally:
         await runtime.close()

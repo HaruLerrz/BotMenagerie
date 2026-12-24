@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass, field
 from typing import AsyncIterable
 
-from .providers import ProviderError
+from .providers import ProviderError, no_tool_calls
 from .request_safety import check_access
 
 
@@ -129,7 +129,7 @@ async def read_link_stream(lines: AsyncIterable[str], count: int) -> LinkRound:
         events += 1
         _require(events <= 50_000 and len(raw) <= 1_000_000)
         data = _object(raw)
-        _require(data.get('error') is None)
+        _require(no_tool_calls(data) and data.get('error') is None)
         if isinstance(data.get('usage'), dict):
             usage = data['usage']
         choices = data.get('choices', [])

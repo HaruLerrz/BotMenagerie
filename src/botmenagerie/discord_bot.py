@@ -8,7 +8,7 @@ from .config import Config
 from .discord_guide import display_name, about_text, help_text
 from .usage_meter import format_report
 from .providers import ProviderError, Reply, create_provider
-from .runtime import AccessError, BusyError, QuotaError, RequestError, Runtime
+from .runtime import AccessError, BusyError, QuotaError, RequestError, Runtime, VideoProviderError
 from .assets import AttachmentError, InputFile, MAX_ATTACHMENTS, MAX_FILE_BYTES, attachment_suffix
 from .channel_policy import native_channel_allowed, policy_for
 from .shutdown import close_once
@@ -17,6 +17,7 @@ from .routing import (ChannelScope, HintCooldown, hint_destination, resolve_chan
                       strip_bot_mentions, resolve_reply_message, quote_payload, quote_readable,
                       managed_bot_role_mentions, directly_mentioned, is_own_message)
 from .web_evidence import evidence_json
+from .video_evidence import VIDEO_FRAME, answer_label, quote_target, video_chunks
 from .output import discord_tables, split_discord
 from .ui import ui, search_note, provider_failure, provider_error_text, validation_text
 from .config import DEFAULT_HINT
@@ -55,9 +56,13 @@ def render_reply(cfg: Config, reply: Reply, *, json_output: bool = False) -> tup
     header = f'**{name} · {model}**'
     if reply.truncated:
         header += tr('\n(Output limit reached; ask to continue.)', '\n（已達輸出上限，可追問繼續。）')
+    if reply.video_note:
+        header = VIDEO_FRAME + header
     # Header length (including astral characters/escaping) is measured in UTF-16.
     limit = min(cfg.reply_chunk_units, 2000 - _utf16units(header) - 24)
     evidence = search_note(cfg.ui_locale, reply.search_status)
+    video = reply.video_note
+    en = cfg.ui_locale == 'en'
     if json_output:
         if reply.truncated:
             raise ProviderError('Incomplete JSON response')
@@ -72,17 +77,34 @@ def render_reply(cfg: Config, reply: Reply, *, json_output: bool = False) -> tup
         suffix = '\n\n' + evidence if evidence else ''
         if reply.sources and evidence:
             suffix += '\n' + '\n'.join(f'<{url}>' for url in reply.sources)
-        chunks = _split_text(display + suffix, limit, cfg.reply_max_parts) if limit > 0 else None
-        if chunks:
-            return ([f'{header}\n{chunk}' if len(chunks) == 1 else
-                     f'{header} · {n}/{len(chunks)}\n{chunk}' for n, chunk in enumerate(chunks, 1)], [])
+        if video:
+            chunks = video_chunks(header, video, suffix, display, _split_text,
+                                  cfg.reply_chunk_units, cfg.reply_max_parts, en=en)
+            if chunks:
+                return chunks, []
+        else:
+            chunks = _split_text(display + suffix, limit, cfg.reply_max_parts) if limit > 0 else None
+            if chunks:
+                return ([f'{header}\n{chunk}' if len(chunks) == 1 else
+                         f'{header} · {n}/{len(chunks)}\n{chunk}' for n, chunk in enumerate(chunks, 1)], [])
         content = tr('Full reply attached.', '完整回覆見附件。')
         if evidence:
             content += '\n' + evidence
-        files = [('answer.txt', (reply.text + suffix).encode('utf-8'))]
+        files = [('answer.txt', (reply.text if video else reply.text + suffix).encode('utf-8'))]
+        if video and (sidecar := search_attachment(reply)):
+            files.append(sidecar)
     if any(len(data) > cfg.reply_file_max_bytes for _, data in files):
         raise RequestError('Reply exceeds the configured attachment limit; ask for a smaller output.')
-    return [header + '\n' + content], files
+    # Keep status and verified links visible even for JSON or a long answer.
+    if video:
+        content = video + '\n\n' + answer_label(en) + '\n' + content
+    summary = header + '\n' + content
+    if video and _utf16units(summary) > 2000:
+        # Shorten decorative identity before sacrificing a source or attachment.
+        summary = VIDEO_FRAME + '…' + ('\n' + header.split('\n', 1)[1] if reply.truncated else '') + '\n' + content
+    if _utf16units(summary) > 2000:
+        raise RequestError('Reply exceeds the configured attachment limit; ask for a smaller output.')
+    return [summary], files
 
 
 def validate_attachments(attachments, cfg: Config | None = None):
@@ -308,10 +330,29 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
     def file_objects(files):
         return [discord.File(io.BytesIO(data), filename=filename) for filename, data in files]
 
+    def delivery_writer(edit, send_page, *, json_output=False):
+        async def deliver(result: Reply) -> bool:
+            contents, attachments = render_reply(cfg, result, json_output=json_output)
+            opts = {'allowed_mentions': mention_policy}
+            if attachments:
+                opts['attachments'] = file_objects(attachments)
+            check_access()
+            await edit(content=contents[0], **opts)
+            check_access()
+            for content in contents[1:]:
+                await send_page(content)
+                check_access()
+            return True
+        return deliver
+
     def describe_provider_error(exc):
+        note = ''
+        if isinstance(exc, VideoProviderError):
+            note = VIDEO_FRAME + exc.note + '\n\n'
+            exc = exc.failure
         code, status = provider_failure(exc)
         log.warning('Provider request failed; code=%s status=%s; content redacted', code, status)
-        return provider_error_text(exc, cfg.ui_locale)
+        return note + provider_error_text(exc, cfg.ui_locale)
 
     class Client(discord.Client):
         def __init__(self):
@@ -388,7 +429,7 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                               and (not message.reference or not cfg.reply_context_enabled or target is not None))
             quoted_context = None
             if message.reference and cfg.reply_context_enabled:
-                quoted_context = quote_payload(message, target)
+                quoted_context = quote_payload(message, quote_target(target, self))
                 if quoted_context is None and not replying:
                     if can_deliver():
                         try:
@@ -404,6 +445,9 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                               and callable(getattr(target, 'is_system', None)) and not target.is_system())
             question = question or (tr('Please analyze the attached files.', '請解讀這些附件。') if message.attachments else
                                     tr('Please explain the referenced message.', '請說明引用的訊息。') if quoted_context is not None else tr('Hello!', '你好！'))
+            async def send_page(content):
+                await message.channel.send(content, allowed_mentions=mention_policy)
+
             original = None
             try:
                 validate_attachments(message.attachments, cfg)
@@ -414,25 +458,17 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
                 original = await message.reply(tr(f'**{name} is thinking…**', f'**{name} 正在思考…**'), mention_author=False, allowed_mentions=mention_policy)
                 if not can_deliver():
                     return
-                result = await runtime.ask(guild_id=gid, channel_id=cid, user_id=uid,
+                await runtime.ask(guild_id=gid, channel_id=cid, user_id=uid,
                     private=False, question=question, role_ids=roles, scope=scope, quoted_context=quoted_context,
                     auto_links=auto_links, link_quote=link_quote,
                     access_check=can_deliver,
                     load_files=(lambda: read_files(message.attachments, cfg)) if message.attachments else None,
-                    progress=progress_writer(original.edit, can_deliver=can_deliver))
-                if not can_deliver():
-                    return
-                contents, attachments = render_reply(cfg, result)
-                opts = {'allowed_mentions': mention_policy}
-                if attachments:
-                    opts['attachments'] = file_objects(attachments)
-                await original.edit(content=contents[0], **opts)
-                for content in contents[1:]:
-                    if not can_deliver():
-                        return
-                    await message.channel.send(content, allowed_mentions=mention_policy)
+                    progress=progress_writer(original.edit, can_deliver=can_deliver),
+                    deliver=delivery_writer(original.edit, send_page))
                 return
-            except (BusyError, QuotaError, RequestError, AccessError) as exc:
+            except AccessError:
+                return
+            except (BusyError, QuotaError, RequestError) as exc:
                 error = validation_text(exc, cfg.ui_locale)
             except ProviderError as exc:
                 error = describe_provider_error(exc)
@@ -503,28 +539,23 @@ def build_client(cfg: Config, runtime: Runtime | None = None):
             if not can_deliver():
                 raise AccessError('Not authorized')
 
+        async def send_page(content):
+            await i.followup.send(content, ephemeral=private, allowed_mentions=mention_policy)
+
         try:
             supplied = [f for f in (attachment, attachment2) if f is not None]
             validate_attachments(supplied, cfg)
-            result = await runtime.ask(guild_id=i.guild_id, channel_id=i.channel_id,
+            await runtime.ask(guild_id=i.guild_id, channel_id=i.channel_id,
                 user_id=i.user.id, private=private, question=question, on_admitted=admit,
                 json_output=json_output, web=web, read_links=read_links, role_ids=_role_ids(i.user), scope=scope,
                 access_check=can_deliver,
                 load_files=(lambda: read_files(supplied, cfg)) if supplied else None,
-                progress=progress_writer(i.edit_original_response, json_output=json_output, can_deliver=can_deliver))
-            if not can_deliver():
-                return
-            contents, attachments = render_reply(cfg, result, json_output=json_output)
-            opts = {'allowed_mentions': mention_policy}
-            if attachments:
-                opts['attachments'] = file_objects(attachments)
-            await i.edit_original_response(content=contents[0], **opts)
-            for content in contents[1:]:
-                if not can_deliver():
-                    return
-                await i.followup.send(content, ephemeral=private, allowed_mentions=mention_policy)
+                progress=progress_writer(i.edit_original_response, json_output=json_output, can_deliver=can_deliver),
+                deliver=delivery_writer(i.edit_original_response, send_page, json_output=json_output))
             return
-        except (BusyError, QuotaError, RequestError, AccessError) as exc:
+        except AccessError:
+            return
+        except (BusyError, QuotaError, RequestError) as exc:
             error = validation_text(exc, cfg.ui_locale)
         except ProviderError as exc:
             error = describe_provider_error(exc)

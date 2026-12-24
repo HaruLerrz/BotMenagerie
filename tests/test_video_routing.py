@@ -113,7 +113,7 @@ async def test_reply_does_not_promote_a_video_from_bot_text(config_factory, monk
         await bot.on_message(msg)
         assert 'Mock answer' in msg.original.edit.await_args.kwargs['content']
         check_route(rt, calls, guards, 'completions')
-        assert VIDEO not in rt.history.get((101, 202, 303, False))[0].content
+        assert not rt.history.get((101, 202, 303, False))
     finally:
         await bot.close()
 
@@ -224,7 +224,10 @@ async def test_only_video_targets_do_not_start_reading(config_factory, monkeypat
         await bot.on_message(msg)
         assert 'result' in msg.original.edit.await_args.kwargs['content']
         check_route(rt, calls, guards, 'chat-with-ai')
-        assert question in calls[0][1]['promptObject']['prompt']
+        prompt = calls[0][1]['promptObject']['prompt']
+        expected = question.replace(f'[{VIDEO}](', '[…](')
+        assert expected in prompt and f'[{VIDEO}](' not in prompt
+        assert prompt.count(VIDEO) == expected.count(VIDEO)
     finally:
         await bot.close()
 
