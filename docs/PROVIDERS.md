@@ -6,7 +6,7 @@
 
 | Service / 服務 | `PROVIDER` | Transport / 方式 | Configuration / 設定 | Status / 狀態 |
 | --- | --- | --- | --- | --- |
-| 1min.AI | `onemin` | Chat Completions plus optional Unified and asset endpoints | `API_KEY`, `MODEL` | [逐片狀態、說明摘要與數字時間碼 / Video evidence](YOUTUBE.md) tested offline. Remote uploads, search, YouTube and billing still need separate live checks |
+| 1min.AI | `onemin` | Chat Completions plus optional Unified and asset endpoints | `API_KEY`, `MODEL` | [逐片狀態、說明摘要與引文時間碼 / Video evidence](YOUTUBE.md) tested offline. Remote uploads, search, YouTube and billing still need separate live checks |
 | OpenAI | `openai` | Chat Completions | `API_KEY`, `MODEL` | Text adapter mock-tested |
 | Azure AI Foundry / Azure OpenAI | `azure` | Foundry/OpenAI v1 Chat Completions | `BASE_URL` to `/openai/v1`, API key, **deployment name** as `MODEL` | Text adapter mock-tested |
 | AWS / Amazon Bedrock | `bedrock` | Boto3 `bedrock-runtime.converse` | `AWS_REGION`, model ID, AWS credential chain, `[bedrock]` extra | Mock client tested; live IAM pending |

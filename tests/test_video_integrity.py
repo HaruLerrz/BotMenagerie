@@ -249,6 +249,7 @@ def suggested(data):
     ('unresolved', LEASE + ['事後更正，當時說的是管理費。'], []),
     ('reviewed', CHANGE, [200]),
     ('proposal', CHANGE, [200]),
+    ('proposal', [CHANGE[0], '後來更正為 12。'], [200]),
     ('proposal', DUAL, [72, 200]),
     ('proposal', ['三間合計曾說五萬，後來更正為十二萬。'], [72]),
     ('proposal', ['本月訪談。', '三店合計並非五萬元，仍需再查證。'], [200]),
@@ -284,13 +285,12 @@ async def test_locator_paths(config_factory, tmp_path, mode, lines, seconds):
 
 
 @pytest.mark.parametrize('case', ['wrong_id', 'wrong_context', 'partial', 'reversed_context', 'invented',
-                                  'unit', 'index', 'repeated', 'no_unit', 'extra', 'reordered', 'duplicated',
+                                  'unit', 'index', 'repeated', 'extra', 'reordered', 'duplicated',
                                   'ambiguous', 'bad_type', 'malformed', 'no_track', 'single', 'bad_time',
                                   'untrusted_url', 'over_budget', 'cross_video'])
 async def test_citation_cannot_supply_or_override_evidence(config_factory, tmp_path, case):
     lines = {
         'single': CHANGE[1:], 'ambiguous': [CHANGE[1], CHANGE[1]],
-        'no_unit': [CHANGE[0], '後來更正為 12。'],
         'untrusted_url': ['https://example.invalid', CHANGE[1]],
         'over_budget': ['長' * 360, CHANGE[1]],
     }.get(case, CHANGE)

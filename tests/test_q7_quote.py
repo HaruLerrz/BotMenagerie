@@ -9,7 +9,7 @@ OTHER = 'https://youtu.be/' + B
     ("18 人", True, True),
     ("18 位", True, True),
     ("18 名", True, True),
-    ("18", True, False),
+    ("18", True, True),
     ("18 人", False, False),
 ])
 async def test_confirmed_quantity(config_factory, tmp_path, quantity, selected, jump):
