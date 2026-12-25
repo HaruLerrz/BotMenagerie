@@ -230,19 +230,84 @@ def test_injected_markers_and_sensitive_material_are_not_status_lines():
     assert 'fake' not in links.redact_links('read https://user:fake@example.com/')
 
 
-@pytest.mark.asyncio
-async def test_deadline_spans_redirects_and_does_not_swallow_cancellation(monkeypatch):
-    class Pending(Response):
-        async def __aenter__(self):
-            await asyncio.Event().wait()
+class Pending(Response):
+    def __init__(self):
+        self.entered = asyncio.Event()
+        self.cancelled = False
 
-    monkeypatch.setattr(links, 'MAX_BATCH_SECONDS', 0.01)
-    slow = Session(Response(status=302, Location='/next'), Pending())
-    assert (await fetch(slow)).status == 'unavailable'
-    assert len(slow.requests) == 2
-    monkeypatch.setattr(links, 'MAX_BATCH_SECONDS', 12)
-    task = asyncio.create_task(fetch(Session(Pending())))
-    await asyncio.sleep(0)
-    task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await task
+    async def __aenter__(self):
+        self.entered.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            self.cancelled = True
+            raise
+
+
+async def wait_for_progress(condition):
+    # A wall-clock watchdog would freeze with loop.time. Yield only until the
+    # observed event or task completion, and fail rather than hang on a regression.
+    for _ in range(32):
+        if condition():
+            return
+        await asyncio.sleep(0)
+    pytest.fail('Expected progress on the mock request')
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('expire_at, expected', [
+    ('before_request', []),
+    ('after_redirect', ['https://example.com/']),
+    ('second_request', ['https://example.com/', 'https://example.com/next']),
+])
+async def test_deadline_spans_redirects(monkeypatch, expire_at, expected):
+    loop = asyncio.get_running_loop()
+    now = loop.time()
+    deadline = now + links.MAX_BATCH_SECONDS
+    monkeypatch.setattr(loop, 'time', lambda: now)
+
+    class Batch(Session):
+        async def __aenter__(self):
+            nonlocal now
+            if expire_at == 'before_request':
+                now = deadline
+            return self
+
+    class Redirect(Response):
+        async def __aexit__(self, *_):
+            nonlocal now
+            # Spend half the original budget before entering the second hop.
+            now = deadline if expire_at == 'after_redirect' else now + links.MAX_BATCH_SECONDS / 2
+
+    pending = Pending()
+    session = Batch(Redirect(status=302, Location='/next'), pending)
+    task = asyncio.create_task(fetch(session))
+    try:
+        if expire_at == 'second_request':
+            await wait_for_progress(pending.entered.is_set)
+            assert not task.done() and not pending.cancelled
+            now = deadline  # The real asyncio.timeout_at must still use the first deadline.
+        await wait_for_progress(task.done)
+        assert (await task).status == 'unavailable'
+        assert session.requests == expected
+        assert pending.cancelled == (expire_at == 'second_request')
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_external_cancellation_reaches_pending_request():
+    pending = Pending()
+    session = Session(pending)
+    task = asyncio.create_task(fetch(session))
+    try:
+        await wait_for_progress(pending.entered.is_set)
+        assert session.requests == ['https://example.com/']
+        assert task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert pending.cancelled
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)

@@ -1,8 +1,8 @@
 # 操作對照 / Operator reference
 
-本表反映這份原始碼（套件版本 v0.3.1）。由套件範本、精靈說明、程式直接讀取位置和離線 discord.py 指令樹產生。指令群與公開預設使用出廠值，實際部署請看 `help`。未啟動 Bot，未讀取操作者的設定。
+本表反映這份原始碼（套件版本 v0.3.2）。由套件範本、精靈說明、程式直接讀取位置和離線 discord.py 指令樹產生。指令群與公開預設使用出廠值，實際部署請看 `help`。未啟動 Bot，未讀取操作者的設定。
 
-Generated from this checkout (package version v0.3.1). Run `python tests/test_operator_reference.py --write` from the checkout after an editable install. Run without `--write` to check. The index shows direct Config reads. Adapter and model support can differ.
+Generated from this checkout (package version v0.3.2). Run `python tests/test_operator_reference.py --write` from the checkout after an editable install. Run without `--write` to check. The index shows direct Config reads. Adapter and model support can differ.
 
 `ask` 只接受 `public`。私人選 `public=False`，公開選 `public=True`。省略時依 `PUBLIC_DEFAULT`，出廠公開。換版或切回後，獲准連線時逐伺服器確認同步並重開表單。欄位不符就取消。私人只限制 Discord 顯示。
 

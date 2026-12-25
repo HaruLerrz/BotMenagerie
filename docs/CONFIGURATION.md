@@ -1,10 +1,12 @@
 # Configuration and local testing / 設定與本機測試
 
-[77 欄與六指令對照 / Generated reference](OPERATOR-REFERENCE.md) · [出廠、試跑與日常 / Daily settings](#daily)
+[77 欄與六指令對照 / Generated reference](OPERATOR-REFERENCE.md) · [出廠、試跑與日常 / Daily settings](#daily) · [提問實例](#ask-zh) · [Ask examples](#ask-en)
 
-[GUI, TUI and CLI](SETUP-PROMPT.md) share **77 fields** in this checkout, including the Docker build setting and two public link controls. Use the [v0.3.1 quickstart](QUICKSTART.en.md) for a fresh profile.
+[GUI, TUI and CLI](SETUP-PROMPT.md) share **77 fields** in this checkout, including the Docker build setting and two public link controls. Use the [v0.3.2 quickstart](QUICKSTART.en.md) for a fresh profile.
 
-從 v0.3.0 更新時，沿用原本的設定、角色與用量帳本。請[並存安裝](WINDOWS-UPDATE.md#protect)，不用重新初始化。
+從 v0.3.1 更新時，沿用原本的設定、角色與用量帳本。請[並存安裝](WINDOWS-UPDATE.md#protect)，不要重新初始化。設定欄位由 80 減為 77，先前自動整理回覆與表情符號的三項設定已停用。既有設定檔可保留舊行。切回 v0.3.1 時舊值可能再次生效，請先用舊環境執行 `check`。
+
+The three retired cleanup options can remain in the profile. A rollback to v0.3.1 may reactivate old values. Run `check` with that environment before restarting.
 
 此版原始碼的共用精靈有 77 欄。`UI_LOCALE` 控制桌面與 Bot 介面，預設 `zh-TW`，可選 `en`。終端導引使用英文。模型回覆的 OpenCC 轉換由 `OUTPUT_LOCALE` 另行設定，預設 `none`。
 
@@ -13,13 +15,13 @@ The package template and `.env.example` contain the field catalog. Keep your own
 <a id="daily"></a>
 ## 從首次試跑到日常群組 / From a first trial to daily use
 
-v0.3.1 的 `ask` 只認 `public`。`public=False` 限本人，`public=True` 公開，省略依 `PUBLIC_DEFAULT`（出廠公開）。舊 `private=True` 僅供辨認 v0.2.0。換版、切回後，獲准連線時[逐伺服器確認同步](WINDOWS-UPDATE.md#sync)，重開表單，不符先取消。
+v0.3.2 的 `ask` 只認 `public`。`public=False` 限本人，`public=True` 公開，省略依 `PUBLIC_DEFAULT`（出廠公開）。舊 `private=True` 僅供辨認 v0.2.0。換版、切回後，獲准連線時[逐伺服器確認同步](WINDOWS-UPDATE.md#sync)，重開表單，不符先取消。
 
 Only `public` controls `ask` visibility. `public=False` restricts Discord display. `public=True` posts to the channel. Omission follows `PUBLIC_DEFAULT` (factory public). Recheck sync on each server after any authorized switch, reopen the form and cancel on a mismatch. Providers may still receive input.
 
 **先決定誰能問，再決定誰能看到答案，最後核對哪些內容會送出。** `GUILDS_JSON` 限定伺服器、頻道與人員。`public=False` 只限制 Discord 顯示，供應商仍可能收到問題、角色指示、引用、歷史或附件。首次試跑用獨立私人文字頻道、擁有者本人與測試 Bot，明填 `allow_members=false`。先保留現有授權，不要將一般成員設成可用來測試公開顯示。
 
-下表是 **v0.3.1** 的手動選項，沒有自動套用或啟動。出廠值供查閱，首次欄是刻意收緊的練習設定。日常欄每列獨立選用。先保存舊值和備份，改一項、用精靈驗證、儲存，再以 `botmenagerie check` 核對啟動環境。只有獲准上線後才重啟並核對該伺服器的 `help` 與 `about`。若不符，改回該列先前的值並重啟。異常計費或外送請先停機。不要將表格整批匯入。
+下表是 **v0.3.2** 的手動選項，沒有自動套用或啟動。出廠值供查閱，首次欄是刻意收緊的練習設定。日常欄每列獨立選用。先保存舊值和備份，改一項、用精靈驗證、儲存，再以 `botmenagerie check` 核對啟動環境。只有獲准上線後才重啟並核對該伺服器的 `help` 與 `about`。若不符，改回該列先前的值並重啟。異常計費或外送請先停機。不要將表格整批匯入。
 
 | 欄位 | 出廠 | 首次 | 日常選項 | 條件、影響、核對與切回 |
 | --- | --- | --- | --- | --- |
@@ -46,11 +48,53 @@ Only `public` controls `ask` visibility. `public=False` restricts Discord displa
 | `ONEMIN_MODEL_CHECK_ENABLED` | `false` | `false` | 通常 `false` | 單獨同意後才設 `true`。同步指令前發一次已驗證身分的模型清單請求，非生成功能驗證。關閉後重啟不再檢查。 |
 | `URL_READ_ENABLED` | `false` | `false` | 通常 `false` | 另行授權、確認讀取政策和預算後才與總開關一起開。看 `about` 的明示及自選兩欄。關閉此欄同時停兩者。 |
 
-**第一次**只用無敏感資料的短文字。v0.3.1 的 `ask` 選 `public=False`、`web=off`，不附檔，不勾 `json_output` 或 `read_links`。可用功能還取決於適配器與模型。需要純明示取文時，保持互動模式關閉。切換前閱讀[網址限制](PUBLIC-LINKS.md)和[服務商差異](PROVIDERS.md)。
+**第一次**只用無敏感資料的短文字。v0.3.2 的 `ask` 選 `public=False`、`web=off`，不附檔，不勾 `json_output` 或 `read_links`。可用功能還取決於適配器與模型。需要純明示取文時，保持互動模式關閉。切換前閱讀[網址限制](PUBLIC-LINKS.md)和[服務商差異](PROVIDERS.md)。
 
 **容量驗證**只在[離線測試](../tests/test_daily_use.py)中依序把 `MAX_OUTPUT_TOKENS`、`MAX_CONCURRENT`、`HISTORY_TURNS`、`HISTORY_CHARS` 設成 16384、5、30、60000。通用值仍是 2048、3、20、35000。上游輸出上限可能更低，併發增加也會提高主機負擔。保留自己的 `PROVIDER`、`MODEL`、`API_KEY`、`DATA_DIR`、費用及能力限制。
 
-**English.** Keep a single approved owner-only route. Trial settings above use private slash responses, three personal and service attempts, no history and no optional outbound features. For v0.3.1 use `public=False` and `web=off`. Access, visibility and outbound data are independent. For daily use review one row at a time. Restore the previous value to revert, save, check the process environment, then restart only when authorized. Compare `help` and `about`. Publishing `about` discloses the model and provider. Direct mentions and accepted message replies are public. For unmentioned text replies, enable the content intent in the Portal and in the file, enable replies, and ensure the original bot message can be verified. Quoting is separate. Reset clears both local scopes for that person here. It cannot erase provider records. The larger capacity example is for offline tests only.
+**English.** Keep a single approved owner-only route. Trial settings above use private slash responses, three personal and service attempts, no history and no optional outbound features. For v0.3.2 use `public=False` and `web=off`. Access, visibility and outbound data are independent. For daily use review one row at a time. Restore the previous value to revert, save, check the process environment, then restart only when authorized. Compare `help` and `about`. Publishing `about` discloses the model and provider. Direct mentions and accepted message replies are public. For unmentioned text replies, enable the content intent in the Portal and in the file, enable replies, and ensure the original bot message can be verified. Quoting is separate. Reset clears both local scopes for that person here. It cannot erase provider records. The larger capacity example is for offline tests only.
+
+<a id="ask-zh"></a>
+## 日常提問實例
+
+先用 `/menagerie help` 看指令和預設值，再用 `/menagerie about` 看目前的能力。指令群組依 `COMMAND_GROUP` 替換。`about` 出廠限本人，`ABOUT_PUBLIC=true` 會公開模型與供應商。表單出現某個欄位，不代表已啟用或通過真人驗證。下列選項請在 Discord 的 `/menagerie ask` 表單選取，`question` 必填。
+
+| 想做的事 | 填法與核對方式 |
+| --- | --- |
+| 私下問一句 | 在 `question` 寫「幫盆栽取個名字」，選 `public=False`、`web=off`。省略 `public` 時出廠為公開，試跑設定為私人。供應商仍可能收到內容。 |
+| 在頻道追問 | 選 `public=True` 或直接 @ Bot 加上問題，例如「@Bot 另取一個名字」。直接提及不需要特權意圖。若要在本 Bot 的訊息選「回覆」，只寫「再短一點」而不提及它，開啟 Discord Portal 的 Message Content Intent、本機 `MESSAGE_CONTENT_INTENT` 與 `REPLY_TO_BOT_ENABLED`。只接受能核實的同頻道回覆。引用他人的訊息請用「回覆」並 @ Bot，另需 `REPLY_CONTEXT_ENABLED` 和雙方讀取權限。 |
+| 查網路資料 | 支援搜尋時選 `web=on`，看搜尋狀態並自行核對來源。可能沒有網址。預設 `auto` 只在合格的互動文字回合由模型選用搜尋工具，`off` 停搜尋，兩者都不控制影片或網頁取文。 |
+| 讀指定網頁 | 把公開 HTTPS 網址放在 `question`，選 `read_links=true`、`web=off`，不附檔、不選 JSON、不混入影片。預設關閉，先看[網址限制](PUBLIC-LINKS.md)。明示取文未取得正文時不問模型，取到時最多一次。 |
+| 比較兩份文字 | 用 `attachment`、`attachment2` 各選一份可分享的 TXT、Markdown、CSV 或程式碼，問題寫「哪些欄位改了？」。預設每檔上限 8 MiB、35,000 個文字字元。一般文字超限會拒絕。XLSX 可能只擷取部分儲存格。檔名與內容可能外送。圖片和文件另看[供應商限制](PROVIDERS.md)。 |
+| 核對影片 | 在本次問題放一至三個 YouTube 影片網址，關閉取文。即使不讀網頁，混貼一般網址也會在受理前拒絕。逐片核對[逐字稿狀態、說明欄與原文時間碼](YOUTUBE.md)。供應商有回答仍可能沒有逐字稿。 |
+| 取得物件檔 | 選 `json_output=true`，例如「用一個含 title 的物件回答」。成功時下載 `answer.json`。不交付頂層陣列、重複鍵或截斷的物件。程式不驗證欄位契約或事實。有搜尋狀態時另附 `search-sources.json`，影片狀態在訊息中，JSON 模式不要求模型選段。Bot 須能附加檔案。 |
+
+**先核對外送。** 搜尋、取文、附件、影片需要 `EXTRA_ENABLED` 和各自開關。搜尋和影片需支援的 `onemin` 設定。供應商與模型允許時，附件、影片、明示搜尋和 JSON 可合用。取文請分開。`JSON_ENABLED`、`HISTORY_ENABLED` 各自獨立。搜尋、上傳、工具回合和格式整理都可能另計費。
+
+**接續與清除。** 開啟記憶後，同一人在同一伺服器、頻道或討論串的普通公開對話可跨入口接續，私人對話分開。收到完整交付確認且仍有權限才寫入。單選 JSON 不會關閉記憶。帶入檔案、引文、取文或影片的回合不讀寫對話，請重新提供素材。實際搜尋的請求不帶歷史，整輪不寫回。若自己有回答進行中，先等它完成。`/menagerie reset` 清除本人在這個頻道或串的兩種本機對話，保留用量、Discord 和供應商紀錄。
+
+**查次數與費用。** `/menagerie usage` 依 `TIMEZONE` 顯示個人及全服務當日提問次數。兩個每日上限出廠都是 0（不限），試跑各 3。每人提問冷卻預設 3 秒，跨頻道共用。錯頻提醒另計，預設 600 秒，按伺服器、來源頻道及使用者分開。受理後即使沒有正文、逾時或交付失敗，仍可能計次。擁有者用 `/menagerie usage_stats`，`days` 填 1（預設）、7 或 30 個 UTC 日，`detailed=true` 看百分位及功能，`export=true` 取匿名每日 CSV。未知 token 用量保留空值。實際費用請查供應商帳務。
+
+<a id="ask-en"></a>
+## Everyday questions
+
+Check `/menagerie help` for defaults and `/menagerie about` for capabilities. Substitute your `COMMAND_GROUP`. Only you see `about` by default. `ABOUT_PUBLIC=true` reveals the provider and model to the channel. Visible fields do not establish support or live verification. In the `/menagerie ask` form, always fill in `question`.
+
+| Goal | What to select and check |
+| --- | --- |
+| Ask privately | Enter “Name a houseplant”, select `public=False` and `web=off`. Omitting `public` follows the profile, public at the factory and private in the trial. Providers may still receive the content. |
+| Continue publicly | Select `public=True` or select the bot in a direct mention, e.g. “@Bot Suggest another name”. Direct mentions need no privileged intent. To reply to this bot with just “Make it shorter” and no mention, enable Message Content Intent in the Discord Portal, `MESSAGE_CONTENT_INTENT` and `REPLY_TO_BOT_ENABLED`. The reply must be verifiable in the same channel. To quote someone else, use Reply and mention the bot. This needs `REPLY_CONTEXT_ENABLED` and read access for both parties. |
+| Search | Choose `web=on` where supported. Check the search status and verify any returned sources. URLs may be absent. The default `auto` allows an eligible interactive text model to request search. `off` blocks search. Neither setting disables page or video handling. |
+| Read a page | Put a public HTTPS URL in `question`. Choose `read_links=true` and `web=off`. Omit files, JSON and videos. [Page reading](PUBLIC-LINKS.md) defaults to off. Explicit reading uses at most one model request and none without readable text. |
+| Compare files | Choose one shareable TXT, Markdown, CSV or code file in each of `attachment` and `attachment2`. Ask “Which columns changed?” Defaults allow 8 MiB and 35,000 text characters per file. Oversized plain text is rejected. XLSX extraction can be partial. File names and content may leave your machine. Check [media support](PROVIDERS.md) separately. |
+| Check a video | Include one to three YouTube video links in the current question and leave page reading off. Mixing ordinary web links with videos fails before admission even with reading disabled. Check [transcript status, description and time links](YOUTUBE.md#english-guide) for each video. An answer cannot prove transcript access. |
+| Get an object | Select `json_output=true` and ask for one object with a title field. Download `answer.json`. Top-level arrays, duplicate keys and incomplete objects are rejected. Keys are not checked against a schema and content can be wrong. Search status adds `search-sources.json`. Video status appears separately. JSON mode skips model quote proposals. The bot needs Attach Files permission. |
+
+**Check outbound features first.** Search, page reading, attachments and videos need `EXTRA_ENABLED` and their individual switches. Search and video need compatible `onemin` settings. Combine supported files, videos, explicit search and JSON where allowed. Keep page reads separate. `JSON_ENABLED` and `HISTORY_ENABLED` work independently. Search, uploads, tool rounds and formatting can add charges.
+
+**Continue or clear.** With history on, ordinary public chat for one person in one server and channel or thread can continue across entry points. Private history stays separate. A turn is saved only after confirmed delivery with access still valid. JSON alone does not disable history. Turns with files, quoted text, page reads or videos skip history in both directions. Supply the material again. Actual search requests omit chat history and the turn stays out of memory. Wait for your current answer to finish. `/menagerie reset` clears both local chats for you here. Usage, Discord and provider records remain.
+
+**Check counts and costs.** `/menagerie usage` shows personal and service-wide attempts for the day in `TIMEZONE`. Both daily limits default to 0 (unlimited), with 3 each for the trial. The default cooldown is 3 seconds per user across channels. Wrong-channel hints have a separate 600-second default per server, source channel and user. No readable text, timeout or failed delivery can still cost an attempt after admission. Owners can use `/menagerie usage_stats` with `days` set to 1 (default), 7 or 30 UTC days. Choose `detailed=true` for percentiles and features or `export=true` for anonymous daily CSV. Missing token counts are unknown. Check actual charges with the provider.
 
 ## Identity, access and routing / 名稱、權限、路由
 
@@ -70,7 +114,9 @@ Only `public` controls `ask` visibility. `public=False` restricts Discord displa
 | `WRONG_CHANNEL_HINT_CACHE_CAPACITY` | `10000` | 1–100000 in-memory entries |
 | `WRONG_CHANNEL_HINT_TEMPLATE` | English generic prompt | Exactly `{bot_name}` and `{channel}` placeholders; no format expressions |
 
-Each guild has independent access settings; omitted `allow_members` defaults to true. Explicit false remains restricted. If separate routes already exist, inspect `botmenagerie migrate-guilds` and verify equivalent permissions before considering `--apply`. Example using synthetic IDs:
+每個伺服器分別設定權限。精靈新增時預選不開放，手寫 `GUILDS_JSON` 省略 `allow_members` 時預設開放成員，`allowed_role_id=0` 不限角色。限擁有者請明填 `allow_members=false`。擁有者免角色限制，仍須符合頻道政策與權限。
+
+Each guild has independent access settings. Omitting `allow_members` allows members by default. `allowed_role_id=0` removes the role restriction. Set `allow_members=false` for owner-only use. The owner bypasses role checks but still needs an authorised route and channel access. If separate routes already exist, inspect `botmenagerie migrate-guilds` and verify equivalent permissions before considering `--apply`. Example using synthetic IDs:
 
 ```dotenv
 GUILDS_JSON='[{"guild_id":111,"mode":"single","channel_ids":[222],"allow_members":false,"allowed_role_id":0}]'
@@ -179,7 +225,7 @@ Native media configuration (non-1min.AI, default disabled):
 
 管理員依已確認的模型／端點能力列出 MIME 格式，並維持 `EXTRA_ENABLED=true` 與 `ATTACHMENTS_ENABLED=true`。原生附件路徑只送一次生成請求，不代表已完成真實模型驗收。`NATIVE_MEDIA_TYPES` 不適用於 1min.AI 的既有資產路徑。Bedrock 的保守單檔限制為圖片 3750000 bytes、PDF 4500000 bytes。
 
-A tool-capable 1min.AI text round that completes with nonempty non-JSON prose in JSON mode may make one native JSON formatting call. Native JSON failure, incomplete output or refusal is not retried. Reported token counts may cover only stages with provider usage metadata, never a billing estimate. The model receives the current service capabilities and route as application-supplied facts.
+In JSON mode, 1min.AI Unified or a completed interactive text round with tools offered may add one [formatting call](PROVIDERS.md) for an invalid object. Native JSON failure, incomplete output or refusal is not retried. Reported token counts may cover only stages with provider usage metadata, never a billing estimate. The model receives the current service capabilities and route as application-supplied facts.
 
 Each additional provider call can incur charges. No automatic retries are introduced. Unsupported model features must not be advertised as certified. JSON output is validated as an object, not native JSON Schema; a truncated text response is marked and incomplete JSON rejected.
 

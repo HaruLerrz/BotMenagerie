@@ -1,10 +1,8 @@
 # Your first reply with BotMenagerie
 
-**[Published releases](https://github.com/HaruLerrz/BotMenagerie/releases)** · [v0.3.1 source and file hashes](https://github.com/HaruLerrz/BotMenagerie/releases/tag/v0.3.1) · [Windows verification](WINDOWS-UPDATE.md#kit-en). If v0.3.1 is missing, wait or follow the [v0.3.0 instructions for that release](https://github.com/HaruLerrz/BotMenagerie/blob/v0.3.0/docs/QUICKSTART.en.md).
+**Before downloading or connecting**, check [GitHub Releases](https://github.com/HaruLerrz/BotMenagerie/releases). Follow this guide only for a full v0.3.2 release. If it is missing or marked as a pre-release, use the current stable release and its own quickstart. For [offline candidate checks](release-0.3.2/README.md), match every file to the same reviewed commit, use synthetic data and leave the bot stopped. [Windows verification](WINDOWS-UPDATE.md#kit-en)
 
-Already have a `.env` file? Use the [update and rollback guide](WINDOWS-UPDATE.md#english) and skip initialization.
-
-**v0.3.1 `ask` accepts only `public` for visibility.** Select `public=False` for a private Discord reply and `public=True` for the channel. Omission follows `PUBLIC_DEFAULT`, **public out of the box**. Providers can still receive private requests. `private=True` identifies v0.2.0 only. After switching or rolling back, [verify sync in every server](WINDOWS-UPDATE.md#english) when authorized to connect. Reopen the form and cancel if the fields differ.
+**v0.3.2 `ask` accepts only `public` for visibility.** Select `public=False` for a private Discord reply and `public=True` for the channel. Omission follows `PUBLIC_DEFAULT`, **public out of the box**. Providers can still receive private requests. `private=True` identifies v0.2.0 only. After switching or rolling back, [verify sync in every server](WINDOWS-UPDATE.md#english) when authorized to connect. Reopen the form and cancel if the fields differ.
 
 **Already have a profile?** Follow [Windows update, reinstall and rollback](WINDOWS-UPDATE.md#english). Keep your accounts, environment and data. Never run `init` again.
 
@@ -28,7 +26,7 @@ New-Item -ItemType Directory -Path MenaFiles -ErrorAction Stop
 Set-Location -LiteralPath MenaFiles
 ```
 
-Download `BotMenagerie-0.3.1-Windows.zip` and `SHA256SUMS` from v0.3.1 into `MenaFiles`. [Verify the checksum list and ZIP, then extract](WINDOWS-UPDATE.md#kit-en) into the sibling `MenaKit`. From `MenaFiles` run the next two commands once. Skip them if you have already run `new`.
+Download `BotMenagerie-0.3.2-Windows.zip` and `SHA256SUMS` from v0.3.2 into `MenaFiles`. [Verify the checksum list and ZIP, then extract](WINDOWS-UPDATE.md#kit-en) into the sibling `MenaKit`. From `MenaFiles` run the next two commands once. Skip them if you have already run `new`.
 
 ```powershell
 Set-Location -LiteralPath ..\MenaFirst
@@ -38,24 +36,24 @@ py -3.12 -I -B ..\MenaKit\install.py new
 Check [both versions, paths and hashes](WINDOWS-UPDATE.md#identity). `new` already created `.env` and `persona.txt`. For a **manual wheel or sdist** installation instead, follow [B and C](WINDOWS-UPDATE.md#manual) including the single fresh initialization. From the profile directory choose one editor. Close one before opening another.
 
 ```powershell
-.\.venv-0.3.1\Scripts\python.exe -m botmenagerie.setup_wizard gui
-.\.venv-0.3.1\Scripts\python.exe -m botmenagerie.setup_wizard tui
+.\.venv-0.3.2\Scripts\python.exe -m botmenagerie.setup_wizard gui
+.\.venv-0.3.2\Scripts\python.exe -m botmenagerie.setup_wizard tui
 ```
 
-On Linux or macOS with Python 3.11+ and Tk, use the following instead. Some Linux distributions package venv separately, for example as `python3.12-venv` for Python 3.12. On a headless terminal replace `gui` with `tui`. Download `botmenagerie-0.3.1-py3-none-any.whl` into `$HOME/MenaFiles`. At the prompt enter the version page's **wheel** SHA-256. Stop on any failure. Check both versions, your environment path and the [two module hashes](WINDOWS-UPDATE.md#identity) before initialization.
+On Linux or macOS with Python 3.11+ and Tk, use the following instead. Some Linux distributions package venv separately, for example as `python3.12-venv` for Python 3.12. On a headless terminal replace `gui` with `tui`. Download `botmenagerie-0.3.2-py3-none-any.whl` into `$HOME/MenaFiles`. At the prompt enter the version page's **wheel** SHA-256. Stop on any failure. Check both versions, your environment path and the [two module hashes](WINDOWS-UPDATE.md#identity) before initialization.
 
 ```sh
 mkdir -m 700 "$HOME/MenaFirst"
 cd "$HOME/MenaFirst"
-python3 -m venv .venv-0.3.1
-.venv-0.3.1/bin/python -m pip install --only-binary=:all: "pip>=26.3.1"
-.venv-0.3.1/bin/python -I -B -c 'from pathlib import Path; import hashlib, re; h=input("Wheel SHA-256: ").strip().lower(); f=Path("../MenaFiles/botmenagerie-0.3.1-py3-none-any.whl"); raise SystemExit(0 if re.fullmatch("[0-9a-f]{64}",h) and hashlib.sha256(f.read_bytes()).hexdigest()==h else "STOP: wheel mismatch")'
-.venv-0.3.1/bin/python -m pip install ../MenaFiles/botmenagerie-0.3.1-py3-none-any.whl
-.venv-0.3.1/bin/python -m pip check
-.venv-0.3.1/bin/python -m pip show botmenagerie
-.venv-0.3.1/bin/python -I -B -c "import botmenagerie as b; from pathlib import Path; from importlib.metadata import version; from hashlib import sha256; from botmenagerie import page_text as p, setup_wizard as w; print(version('botmenagerie'), b.__version__, p.__file__); print(*(sha256(Path(m.__file__).read_bytes()).hexdigest() for m in (p,w)), sep=chr(10))"
-.venv-0.3.1/bin/botmenagerie init --apply
-.venv-0.3.1/bin/python -m botmenagerie.setup_wizard gui
+python3 -m venv .venv-0.3.2
+.venv-0.3.2/bin/python -m pip install --only-binary=:all: "pip>=26.3.1"
+.venv-0.3.2/bin/python -I -B -c 'from pathlib import Path; import hashlib, re; h=input("Wheel SHA-256: ").strip().lower(); f=Path("../MenaFiles/botmenagerie-0.3.2-py3-none-any.whl"); raise SystemExit(0 if re.fullmatch("[0-9a-f]{64}",h) and hashlib.sha256(f.read_bytes()).hexdigest()==h else "STOP: wheel mismatch")'
+.venv-0.3.2/bin/python -m pip install ../MenaFiles/botmenagerie-0.3.2-py3-none-any.whl
+.venv-0.3.2/bin/python -m pip check
+.venv-0.3.2/bin/python -m pip show botmenagerie
+.venv-0.3.2/bin/python -I -B -c "import botmenagerie as b; from pathlib import Path; from importlib.metadata import version; from hashlib import sha256; from botmenagerie import page_text as p, setup_wizard as w; print(version('botmenagerie'), b.__version__, p.__file__); print(*(sha256(Path(m.__file__).read_bytes()).hexdigest() for m in (p,w)), sep=chr(10))"
+.venv-0.3.2/bin/botmenagerie init --apply
+.venv-0.3.2/bin/python -m botmenagerie.setup_wizard gui
 ```
 
 The virtual environment holds the application. `init --apply` creates `.env` and `persona.txt` in the current directory. Run it once. If `.env` already exists, keep it and reopen the wizard. Protect this folder, including backups.
@@ -82,29 +80,42 @@ The GUI starts in Traditional Chinese. The current source tree provides 77 setti
 - **Features** → set `EXTRA_ENABLED`, `HISTORY_ENABLED`, `URL_READ_ENABLED`, `SEARCH_ENABLED`, `ATTACHMENTS_ENABLED`, `YOUTUBE_ENABLED` and `JSON_ENABLED` to `false`. Set `LOCAL_TOOLS_ENABLED=false` and `AUTO_SEARCH_TOOL_ENABLED=false` for this trial. Both default to `true`. Leave `ONEMIN_INTERACTIVE_ENABLED=false` and `ONEMIN_MODEL_CHECK_ENABLED=false`. These are [trial overrides](CONFIGURATION.md#daily).
 - **Validate** → **Save** → **Confirm**. This saves settings without starting the service. Keep the default persona for the first run. Later, use **Prompt** → **Preview** → **Save + backup** and restart to apply edits. The program expands only `{{BOT_NAME}}` and appends the configured name as authoritative. Remove conflicting instructions yourself. The model can still make mistakes. Keep secrets out of the prompt.
 
+**Without Tk**, open the [terminal wizard](SETUP-PROMPT.md#operate). Enter `g` then `a` for a single channel, answer N to Allow members, and keep the role ID at 0. Use `r` for provider, model and base URL. Blank keeps the current value. Set `API_KEY`, credentials and other trial values by field number. Press `v` to validate, `s` then `y` to save and `q` to exit.
+
 ## 4. Connect and send one question
 
-Close the wizard and run the local check from your data folder. If you changed `COMMAND_GROUP`, substitute the new group for `menagerie` throughout. On Linux or macOS replace `.\.venv-0.3.1\Scripts\botmenagerie.exe` with `.venv-0.3.1/bin/botmenagerie`.
+Close the wizard and run `check` from the same data folder and environment as `run`. Process variables override settings in the file. If you changed `COMMAND_GROUP`, substitute the new group for `menagerie` throughout. On Linux or macOS replace `.\.venv-0.3.2\Scripts\botmenagerie.exe` with `.venv-0.3.2/bin/botmenagerie`.
 
 ```powershell
-.\.venv-0.3.1\Scripts\botmenagerie.exe check
+.\.venv-0.3.2\Scripts\botmenagerie.exe check
 ```
 
 Continue only after `Configuration OK` and a review of permissions and costs. Stop any old process before starting this one.
 
 ```powershell
-.\.venv-0.3.1\Scripts\botmenagerie.exe run
+.\.venv-0.3.2\Scripts\botmenagerie.exe run
 ```
 
 1. `Configuration OK` confirms local validation only. A compatible endpoint can pass without a key, so check that you filled `API_KEY`. After authorized startup wait for `Bot connected`. Confirm sync in every guild, close any old form and reopen `ask`. Cancel if `public` is missing.
 2. In `#mena-test`, select `/menagerie help`, `/menagerie about` and `/menagerie usage`. These commands do not request AI generation. Expect **Explicit link reading disabled**. The `ask` form always lists `read_links`. Actual reads need `EXTRA_ENABLED`, `URL_READ_ENABLED` and text support. Automatic selection also requires compatible tools. Keep link reading off during setup.
-3. With quota confirmed, select `/menagerie ask` and enter `Give me one name for a green cat.` in `question`. Select `public=False`. Keep `web=off` and leave `read_links`, `json_output` and files unset. A private reply limits Discord visibility. The provider still receives your question and persona.
+3. With quota confirmed, select `/menagerie ask` and enter `Give me one name for a green cat.` in `question`. Select `public=False`. Select **No search** (`web=off`). Omitting `web` selects `auto`. Leave `read_links`, `json_output` and files unset. A private reply limits Discord visibility. The provider still receives your question and persona.
 4. Look for a relevant answer. Check `/menagerie usage`, the owner’s `/menagerie usage_stats` (UTC) and provider usage separately. Press **Ctrl+C** in the terminal to stop. To reconnect, return to the same folder and run `check`, `run` and `/menagerie help` without reinstalling.
 
-For a supported YouTube question, put up to three videos in `ask` and leave page reading off. Check each transcript status, look for description-only labels and use linked quotes to verify context. Replies quote only the inline model answer. Resend video links on follow-up. [Video evidence and optional lookup](YOUTUBE.md#english-guide)
+<a id="next"></a>
+### After the first reply
+
+The trial disables optional features. Compare [factory and trial settings](CONFIGURATION.md#daily), model support and costs. Have the owner save only the changes needed, run `check`, restart when authorised and inspect `about`. The Cloudflare text example does not provide built-in search or YouTube.
+
+- **Continue privately.** Select `public=False` in each `/menagerie ask`. Enable history to carry context. Mentions and message replies are public. `/menagerie reset` clears both your private and public local chats in this channel or thread.
+- **Bring material.** Compare files with `attachment` and `attachment2`. For a separate page read, choose `read_links=true` and `web=off`. Supply files or links again on follow-up. To request a provider search, choose `web=on` in a supported setup. See [examples, JSON downloads and usage](CONFIGURATION.md#ask-en).
+- **Check video evidence.** Put up to three videos in `ask` and leave page reading off. Send other web links separately. Check each transcript status. An excerpt may be all that was obtained. Description excerpts and chapters are separate. Use any linked quote to verify context and corrections. There may be no reliable quote. With readable quotes enabled, replies include only the inline model answer from that page. Resend video links on follow-up. [Video evidence and optional lookup](YOUTUBE.md#english-guide)
+
+Long replies sent as files, JSON and CSV require Attach Files permission. A failed attachment or later page can leave earlier pages visible. An incompletely delivered answer stays out of ordinary history. Check `usage` before trying again.
+
+### Troubleshooting
 
 Missing commands? Check Guild Install, the application, server ID and channel permissions. Sync runs per server. Failure on the first server stops startup. An additional server can log `Additional guild command sync failed` with only a status code while others continue. Check every server. For API errors, verify token and account (401/403), model and base URL (404) or available quota (429). Keep IDs, local paths, tokens, chat text and account URLs private. Rotate exposed keys at their issuer, update the wizard and restart.
 
-**Verification scope**　The [v0.2.0 R3 release receipt](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978) records one private text response with an existing test account. Usage moved from 0/1 to 1/1 and remained 1/1 after a Windows stop and reconnect. This guide suggests a cap of three. v0.3.1 checks are offline. New accounts, general free access, final billing, live page reading, other providers and platforms still need separate checks.
+**Verification scope**　The [v0.2.0 R3 release receipt](https://github.com/HaruLerrz/BotMenagerie/pull/24#issuecomment-7900395978) records one private text response with an existing test account. Usage moved from 0/1 to 1/1 and remained 1/1 after a Windows stop and reconnect. This guide suggests a cap of three. v0.3.2 checks are offline. New accounts, general free access, final billing, live page reading, other providers and platforms still need separate checks.
 
 [繁中完整教學](GETTING-STARTED.zh-TW.md) · [Free plans and Groq fallback (繁中)](FREE-PROVIDERS.zh-TW.md#groq-備援) · [Advanced configuration](CONFIGURATION.md) · [Provider adapters](PROVIDERS.md) · [Backup and restore](SETUP-PROMPT.md)
